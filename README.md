@@ -22,4 +22,4 @@ To provide accessible, useful and quality educational resources that help studen
 
 **Learn • Practice • Succeed**
 
-Website: https://gktestportal.github.io/
+Website: https://gktest.io/
