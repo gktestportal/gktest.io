@@ -392,7 +392,7 @@
         document.getElementById('studentDashboard').style.display = 'none';
         document.getElementById('studentSessionBar').style.display = 'none';
         document.getElementById('studentAuthShell').style.display = 'block';
-        document.getElementById('portalHeroHeading').textContent = 'Aspirant Student Portal';
+        document.getElementById('portalHeroHeading').textContent = 'GKTest Student Portal';
         document.getElementById('portalHeroSubtitle').textContent = 'GKTest Academy • Personalized Learning & Bookmarks';
       });
     }
@@ -437,7 +437,7 @@
     const targetExam = state.profile?.target_exam || 'UPSC Civil Services Examination';
 
     document.getElementById('portalHeroHeading').textContent = `Welcome, ${displayName}`;
-    document.getElementById('portalHeroSubtitle').textContent = 'GKTest Academy • Aspirant Learning Dashboard';
+    document.getElementById('portalHeroSubtitle').textContent = 'GKTest Academy • GKTest Student Dashboard';
     document.getElementById('heroTargetExamPill').innerHTML = `<i class="fas fa-bullseye"></i> Target: ${escapeHtml(targetExam)}`;
 
     const examSel = document.getElementById('profileTargetExamSelect');
