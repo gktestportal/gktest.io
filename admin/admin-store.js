@@ -1,5 +1,5 @@
 /**
- * GK India Academy - Admin Central Data Store
+ * GKTEST ACADEMY - Admin Central Data Store
  * Provides persistent local state, rich initial datasets, full CRUD operations,
  * Draft/Publish toggling, filtering, search helpers, and stats.
  */
@@ -439,7 +439,7 @@
         name: 'Saurabh Pandey',
         email: 'saurabh.pandey98@gmail.com',
         subject: 'Question on UPSC CSE Prelims 2026 Mock Test Schedule',
-        message: 'Dear GK India Academy Team, I have been using your subject MCQs daily. Will you be organizing a full-length All-India Mock Test Series before May 2026? Also, can we download PDF answer keys with detailed explanations?',
+        message: 'Dear GKTEST ACADEMY Team, I have been using your subject MCQs daily. Will you be organizing a full-length All-India Mock Test Series before May 2026? Also, can we download PDF answer keys with detailed explanations?',
         date: '2026-03-25T11:24:00',
         status: 'unread',
         replyNote: ''

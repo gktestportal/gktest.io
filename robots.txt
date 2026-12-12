@@ -1,4 +1,4 @@
-# robots.txt for GK India Academy (https://gkindiaacademy.com)
+# robots.txt for GKTEST ACADEMY (https://gktest.io)
 # User-agent directives and sitemap reference
 
 User-agent: *
@@ -8,6 +8,7 @@ Allow: /gk.html
 Allow: /government-exams.html
 Allow: /government-exams/
 Allow: /mcqs/
+Allow: /student/
 Allow: /subjects/
 Allow: /assets/
 Allow: /styles.css
@@ -25,4 +26,4 @@ Disallow: /supabase/
 Crawl-delay: 1
 
 # XML Sitemap location
-Sitemap: https://gkindiaacademy.com/sitemap.xml
+Sitemap: https://gktest.io/sitemap.xml

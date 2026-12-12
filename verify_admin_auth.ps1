@@ -1,5 +1,5 @@
 # ==============================================================================
-# GK INDIA ACADEMY — VERIFY ADMIN AUTHENTICATION FLOW
+# GKTEST ACADEMY — VERIFY ADMIN AUTHENTICATION FLOW
 # ==============================================================================
 $ErrorActionPreference = "Stop"
 

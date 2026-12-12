@@ -1,6 +1,6 @@
-# GK India Academy — Supabase Backend & Database Architecture
+# GKTEST ACADEMY — Supabase Backend & Database Architecture
 
-This directory contains the production-grade PostgreSQL / Supabase backend architecture, Row Level Security (RLS) policies, storage bucket configurations, and automated backup/recovery tooling for **GK India Academy**.
+This directory contains the production-grade PostgreSQL / Supabase backend architecture, Row Level Security (RLS) policies, storage bucket configurations, and automated backup/recovery tooling for **GKTEST ACADEMY**.
 
 ---
 
@@ -21,26 +21,26 @@ This directory contains the production-grade PostgreSQL / Supabase backend archi
 
 ### Step 1: Create Supabase Project
 1. Log in to [Supabase](https://supabase.com).
-2. Create a new project (e.g., `gk-india-academy`).
+2. Create a new project (e.g., `gktest-academy`).
 3. Note your **Project URL** and **API Keys** (`anon` public key and `service_role` secret).
 
 ### Step 2: Run Database Schema
 1. In your Supabase Dashboard, navigate to the **SQL Editor** tab.
-2. Open [supabase/schema.sql](file:///c:/Users/urmil/OneDrive/Desktop/MyApps/gk-india-academy/supabase/schema.sql), copy all contents, and click **Run**.
+2. Open [supabase/schema.sql](file:///c:/Users/urmil/OneDrive/Desktop/MyApps/gktest-academy/supabase/schema.sql), copy all contents, and click **Run**.
 3. This creates all 7 tables, indexes, updated_at triggers, and initial seed data.
 
 ### Step 3: Apply Row Level Security (RLS) Policies
-1. In the **SQL Editor**, open [supabase/rls-policies.sql](file:///c:/Users/urmil/OneDrive/Desktop/MyApps/gk-india-academy/supabase/rls-policies.sql), copy all contents, and click **Run**.
+1. In the **SQL Editor**, open [supabase/rls-policies.sql](file:///c:/Users/urmil/OneDrive/Desktop/MyApps/gktest-academy/supabase/rls-policies.sql), copy all contents, and click **Run**.
 2. This defines `public.is_admin()` and applies strict access rules across all tables.
 
 ### Step 4: Configure Storage Buckets
-1. In the **SQL Editor**, open [supabase/storage-setup.sql](file:///c:/Users/urmil/OneDrive/Desktop/MyApps/gk-india-academy/supabase/storage-setup.sql), copy all contents, and click **Run**.
+1. In the **SQL Editor**, open [supabase/storage-setup.sql](file:///c:/Users/urmil/OneDrive/Desktop/MyApps/gktest-academy/supabase/storage-setup.sql), copy all contents, and click **Run**.
 2. This creates:
    - `study-materials`: For candidate revision guides, formula sheets, maps, and PDFs.
    - `media-uploads`: For question diagrams, current affairs photos, and logos.
 
 ### Step 5: Configure Environment Variables
-1. Copy [.env.example](file:///c:/Users/urmil/OneDrive/Desktop/MyApps/gk-india-academy/.env.example) to `.env`:
+1. Copy [.env.example](file:///c:/Users/urmil/OneDrive/Desktop/MyApps/gktest-academy/.env.example) to `.env`:
    ```powershell
    Copy-Item .env.example .env
    ```

@@ -1,5 +1,5 @@
 /**
- * GK INDIA ACADEMY — Main Interactive JavaScript
+ * GKTEST ACADEMY — Main Interactive JavaScript
  * Modular, Accessible, and Production-Ready
  */
 
@@ -604,7 +604,7 @@ const mcqQuestions = [
 let currentQuestionIndex = 0;
 let userAnswers = {}; // { 0: { selected: 1, isCorrect: true } }
 let totalScore = 0;
-let bookmarkedQuestionIds = JSON.parse(localStorage.getItem('gkindia_bookmarks') || '[]');
+let bookmarkedQuestionIds = JSON.parse(localStorage.getItem('gktest_bookmarks') || '[]');
 
 function initMcqEngine() {
   const qNumElem = document.getElementById('mcqQNum');
@@ -673,7 +673,7 @@ function initMcqEngine() {
       } else {
         bookmarkedQuestionIds.push(q.id);
       }
-      localStorage.setItem('gkindia_bookmarks', JSON.stringify(bookmarkedQuestionIds));
+      localStorage.setItem('gktest_bookmarks', JSON.stringify(bookmarkedQuestionIds));
       updateBookmarkUI();
       renderBookmarksList();
     });
@@ -1093,7 +1093,7 @@ window.removeBookmark = function(id) {
   const idx = bookmarkedQuestionIds.indexOf(id);
   if (idx > -1) {
     bookmarkedQuestionIds.splice(idx, 1);
-    localStorage.setItem('gkindia_bookmarks', JSON.stringify(bookmarkedQuestionIds));
+    localStorage.setItem('gktest_bookmarks', JSON.stringify(bookmarkedQuestionIds));
     updateBookmarkBadge();
     renderBookmarksList();
     const currentQ = mcqQuestions[currentQuestionIndex];
@@ -1109,7 +1109,7 @@ window.removeBookmark = function(id) {
 
 window.handleLoginSubmit = function() {
   const email = document.getElementById('loginEmail').value;
-  alert(`Welcome back to GK India Academy!\nLogged in successfully as: ${email}`);
+  alert(`Welcome back to GKTEST ACADEMY!\nLogged in successfully as: ${email}`);
   closeStudentPortal();
 };
 
@@ -1345,7 +1345,7 @@ window.openExamModal = function(examName, subtitle, description) {
     <h4 style="font-size:1rem; color:#1d4ed8; font-weight:600; margin-bottom:14px;">${subtitle}</h4>
     <p style="color:#475569; line-height:1.65; margin-bottom:20px;">${description}</p>
     <div style="background:#eff6ff; border:1px solid #bfdbfe; border-radius:10px; padding:16px;">
-      <strong style="color:#0f2744; display:block; margin-bottom:8px;"><i class="fas fa-check-circle text-accent"></i> GK India Academy Highlights:</strong>
+      <strong style="color:#0f2744; display:block; margin-bottom:8px;"><i class="fas fa-check-circle text-accent"></i> GKTEST ACADEMY Highlights:</strong>
       <ul style="padding-left: 20px; list-style: disc; font-size:0.9rem; color:#334155;">
         <li>100% Free daily topic capsules and standard syllabus revision sets.</li>
         <li>Practice sets with negative marking simulation.</li>
@@ -1366,7 +1366,7 @@ window.openVideoPlayer = function(title, description) {
       <div style="text-align:center; padding:20px;">
         <i class="fab fa-youtube" style="font-size:3.5rem; color:#ff0000; margin-bottom:12px; display:block;"></i>
         <h4 style="font-size:1.1rem; margin-bottom:6px;">Watch on YouTube Official Channel</h4>
-        <p style="font-size:0.85rem; color:#cbd5e1;">GK India Academy — Free High Definition Video Lectures</p>
+        <p style="font-size:0.85rem; color:#cbd5e1;">GKTEST ACADEMY — Free High Definition Video Lectures</p>
       </div>
     </div>
     <h3 style="font-size:1.2rem; color:#0f2744; margin-bottom:10px;">${title}</h3>
@@ -1394,7 +1394,7 @@ window.openContactModal = function() {
   const formHtml = `
     <div style="font-family: inherit;">
       <p style="font-size: 0.9rem; color: #475569; margin-bottom: 12px;">
-        Have questions about civil services or government exam preparation, syllabus topics, or quiz issues? Send our team a message below or email directly to <strong><a href="mailto:gkindiaacademy100@gmail.com" style="color:#2563eb;">gkindiaacademy100@gmail.com</a></strong>.
+        Have questions about civil services or government exam preparation, syllabus topics, or quiz issues? Send our team a message below or email directly to <strong><a href="mailto:contact@gktest.io" style="color:#2563eb;">contact@gktest.io</a></strong>.
       </p>
       <div style="margin-bottom: 14px; text-align: right;">
         <a href="contact.html" style="font-size: 0.82rem; color: #2563eb; font-weight: 600; text-decoration: none;">
@@ -1424,7 +1424,7 @@ window.openContactModal = function() {
       </form>
     </div>
   `;
-  showAppModal('Contact GK India Academy', formHtml, 'Cancel', hideAppModal);
+  showAppModal('Contact GKTEST ACADEMY', formHtml, 'Cancel', hideAppModal);
 };
 
 window.handlePublicContactSubmit = function() {
@@ -1466,7 +1466,7 @@ window.handlePublicContactSubmit = function() {
       </div>
       <h3 style="color:#0f2744; font-size:1.2rem; margin-bottom:8px;">Thank You, ${name}!</h3>
       <p style="color:#475569; font-size:0.9rem; line-height:1.6;">
-        Your inquiry has been submitted directly to the GK India Academy administration desk. Our educators will review it and reply to <strong>${email}</strong>.
+        Your inquiry has been submitted directly to the GKTEST ACADEMY administration desk. Our educators will review it and reply to <strong>${email}</strong>.
       </p>
     </div>
   `;
@@ -1526,7 +1526,7 @@ function initCookieConsent() {
       <span class="cookie-banner-title">Cookie &amp; Privacy Notice</span>
     </div>
     <p class="cookie-banner-desc">
-      GK India Academy uses local storage and minimal cookies to remember your bookmarks and mock test progress. We do not track you across external sites. Review our <a href="${prefix}cookie-policy.html">Cookie Policy</a> and <a href="${prefix}privacy-policy.html">Privacy Policy</a>.
+      GKTEST ACADEMY uses local storage and minimal cookies to remember your bookmarks and mock test progress. We do not track you across external sites. Review our <a href="${prefix}cookie-policy.html">Cookie Policy</a> and <a href="${prefix}privacy-policy.html">Privacy Policy</a>.
     </p>
     <div class="cookie-banner-actions">
       <button type="button" class="cookie-btn-accept" id="btnAcceptCookies">Accept All</button>

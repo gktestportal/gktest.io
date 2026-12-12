@@ -1,5 +1,5 @@
 /* ==========================================================================
-   GK INDIA ACADEMY — STYLESHEET
+   GKTEST ACADEMY — STYLESHEET
    Design Theme: Modern Educational Deep Blue with Saffron/Gold Accents
    ========================================================================== */
 
@@ -91,6 +91,7 @@ html {
   scroll-behavior: smooth;
   font-size: 16px;
   -webkit-text-size-adjust: 100%;
+  overflow-x: clip;
 }
 
 body {
@@ -444,10 +445,15 @@ h1, h2, h3, h4, h5, h6 {
   height: 70px;
 }
 
+.site-header .container {
+  max-width: 1320px;
+}
+
 .header-container {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 16px;
   width: 100%;
 }
 
@@ -455,14 +461,17 @@ h1, h2, h3, h4, h5, h6 {
 .brand-logo-wrap {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   text-decoration: none;
+  flex-shrink: 0;
+  min-width: 0;
 }
 
 .brand-logo-img {
-  height: 48px;
-  width: auto;
-  border-radius: var(--radius-sm);
+  height: 46px;
+  width: 46px;
+  flex-shrink: 0;
+  border-radius: 50%;
   object-fit: contain;
   transition: transform var(--transition-fast);
 }
@@ -475,6 +484,7 @@ h1, h2, h3, h4, h5, h6 {
   display: none;
   width: 44px;
   height: 44px;
+  flex-shrink: 0;
   border-radius: var(--radius-sm);
   background: linear-gradient(135deg, var(--navy-primary), var(--blue-primary));
   color: #fff;
@@ -490,15 +500,17 @@ h1, h2, h3, h4, h5, h6 {
 .brand-text-block {
   display: flex;
   flex-direction: column;
+  flex-shrink: 0;
 }
 
 .brand-title {
   font-family: var(--font-heading);
-  font-size: 1.25rem;
+  font-size: 1.2rem;
   font-weight: 800;
   letter-spacing: -0.02em;
   color: var(--navy-primary);
   line-height: 1.15;
+  white-space: nowrap;
 }
 
 .brand-tagline {
@@ -506,18 +518,21 @@ h1, h2, h3, h4, h5, h6 {
   font-weight: 600;
   color: var(--blue-primary);
   letter-spacing: 0.02em;
+  white-space: nowrap;
 }
 
 /* Desktop Nav Links */
 .desktop-nav {
   display: flex;
   align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
 }
 
 .nav-links-list {
   display: flex;
   align-items: center;
-  gap: 22px;
+  gap: 16px;
 }
 
 .nav-link {
@@ -526,6 +541,7 @@ h1, h2, h3, h4, h5, h6 {
   color: var(--text-body);
   position: relative;
   padding: 8px 2px;
+  white-space: nowrap;
   transition: color var(--transition-fast);
 }
 
@@ -553,7 +569,8 @@ h1, h2, h3, h4, h5, h6 {
 .header-actions {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .search-toggle-btn {
@@ -982,12 +999,12 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .hero-main-heading {
-  font-size: 3.4rem;
+  font-size: 3.1rem;
   font-weight: 800;
   line-height: 1.14;
   letter-spacing: -0.03em;
   color: var(--navy-primary);
-  margin-bottom: 20px;
+  margin-bottom: 14px;
 }
 
 .gradient-text {
@@ -997,8 +1014,18 @@ h1, h2, h3, h4, h5, h6 {
   -webkit-text-fill-color: transparent;
 }
 
+.hero-subheading {
+  font-family: var(--font-heading);
+  font-size: 1.28rem;
+  font-weight: 700;
+  color: var(--navy-medium);
+  line-height: 1.4;
+  margin-bottom: 14px;
+  max-width: 580px;
+}
+
 .hero-supporting-text {
-  font-size: 1.15rem;
+  font-size: 1.04rem;
   color: var(--text-body);
   line-height: 1.65;
   margin-bottom: 22px;
@@ -1048,9 +1075,14 @@ h1, h2, h3, h4, h5, h6 {
 .hero-cta-buttons {
   display: flex;
   align-items: center;
-  gap: 18px;
-  margin-bottom: 40px;
+  gap: 12px;
+  margin-bottom: 36px;
   flex-wrap: wrap;
+}
+
+.hero-cta-buttons .btn-lg {
+  padding: 13px 20px;
+  font-size: 0.96rem;
 }
 
 .hero-trust-metrics {
@@ -2161,7 +2193,7 @@ h1, h2, h3, h4, h5, h6 {
   gap: 10px;
 }
 
-/* --- 16. WHY CHOOSE GK INDIA ACADEMY? --- */
+/* --- 16. WHY CHOOSE GKTEST ACADEMY? --- */
 .why-us-grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -2603,6 +2635,21 @@ h1, h2, h3, h4, h5, h6 {
   font-weight: 600;
 }
 
+.footer-motto-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  background: rgba(245, 158, 11, 0.14);
+  border: 1px solid rgba(245, 158, 11, 0.35);
+  color: #fbbf24;
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  margin-bottom: 18px;
+}
+
 .footer-about-text {
   font-size: 0.9rem;
   line-height: 1.65;
@@ -2832,8 +2879,41 @@ h1, h2, h3, h4, h5, h6 {
    RESPONSIVE DESIGN BREAKPOINTS
    ========================================================================== */
 
+/* Compact Header for Laptops & Medium Desktops (<= 1400px) */
+@media (max-width: 1400px) {
+  .btn-global-search-trigger .search-trigger-text,
+  .btn-global-search-trigger .search-kbd-badge {
+    display: none;
+  }
+
+  .btn-global-search-trigger {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+    justify-content: center;
+  }
+
+  .nav-links-list {
+    gap: 14px;
+  }
+
+  .btn-portal-header,
+  .btn-header-cta {
+    padding: 9px 14px;
+    font-size: 0.85rem;
+  }
+}
+
 /* Tablet & Smaller Laptops (<= 1100px) */
 @media (max-width: 1100px) {
+  .desktop-nav {
+    display: none;
+  }
+
+  .hamburger-btn {
+    display: flex;
+  }
+
   .hero-main-heading {
     font-size: 2.8rem;
   }
@@ -2870,6 +2950,7 @@ h1, h2, h3, h4, h5, h6 {
     text-align: center;
   }
 
+  .hero-subheading,
   .hero-supporting-text {
     margin-left: auto;
     margin-right: auto;
@@ -2959,11 +3040,15 @@ h1, h2, h3, h4, h5, h6 {
   }
 
   .hero-main-heading {
-    font-size: 2.2rem;
+    font-size: 2.15rem;
+  }
+
+  .hero-subheading {
+    font-size: 1.08rem;
   }
 
   .hero-supporting-text {
-    font-size: 1rem;
+    font-size: 0.98rem;
   }
 
   .hero-study-mantra {

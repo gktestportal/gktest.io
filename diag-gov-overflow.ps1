@@ -1,5 +1,5 @@
 # ==============================================================================
-# GK INDIA ACADEMY — GOVERNMENT EXAMS RESPONSIVE OVERFLOW DIAGNOSTIC
+# GKTEST ACADEMY — GOVERNMENT EXAMS RESPONSIVE OVERFLOW DIAGNOSTIC
 # ==============================================================================
 $ErrorActionPreference = "Stop"
 

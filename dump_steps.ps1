@@ -1,5 +1,5 @@
 # ==============================================================================
-# GK INDIA ACADEMY — TRANSCRIPT STEP INSPECTOR
+# GKTEST ACADEMY — TRANSCRIPT STEP INSPECTOR
 # ==============================================================================
 
 function Get-TranscriptStep {

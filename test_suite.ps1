@@ -1,5 +1,5 @@
 # ==============================================================================
-# GK INDIA ACADEMY — COMPREHENSIVE RESPONSIVE & USER EXPERIENCE TEST SUITE
+# GKTEST ACADEMY — COMPREHENSIVE RESPONSIVE & USER EXPERIENCE TEST SUITE
 # ==============================================================================
 $ErrorActionPreference = "Stop"
 

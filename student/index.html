@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aspirant Student Portal | GKTest Academy</title>
+  <meta name="description" content="Sign in or register free on GKTest Academy Aspirant Student Portal to practice subject-wise MCQs, save bookmarks, track your exam accuracy, and take the Daily 1-Minute Rapid Sprint." />
+  <meta name="author" content="GKTest Academy" />
+  <link rel="canonical" href="https://gktest.io/student/" />
+  <meta name="robots" content="index, follow" />
+  <meta name="theme-color" content="#0f2744" />
+
+  <!-- Open Graph -->
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://gktest.io/student/" />
+  <meta property="og:title" content="Aspirant Student Portal | GKTest Academy" />
+  <meta property="og:description" content="GKTest Academy • Personalized Learning, MCQ Practice, Bookmarks & Daily Speed Challenge." />
+  <meta property="og:image" content="https://gktest.io/assets/banner.png" />
+  <meta property="og:site_name" content="GKTest Academy" />
+
+  <!-- Twitter Card -->
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="Aspirant Student Portal | GKTest Academy" />
+  <meta name="twitter:description" content="Prepare Smart. Learn More. Succeed. Access your personalized GKTest Academy student dashboard." />
+  <meta name="twitter:image" content="https://gktest.io/assets/banner.png" />
+
+  <!-- Favicons -->
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg" />
+  <link rel="icon" type="image/png" href="../assets/favicon.png" />
+  <link rel="apple-touch-icon" href="../assets/logo.png" />
+
+  <!-- Fonts & Icons -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css" />
+
+  <!-- Stylesheets -->
+  <link rel="stylesheet" href="../styles.css" />
+  <link rel="stylesheet" href="../search.css" />
+  <link rel="stylesheet" href="student.css" />
+</head>
+<body>
+
+  <!-- Top Announcement Bar -->
+  <div class="top-announcement-bar">
+    <div class="container announcement-content">
+      <div class="announcement-left">
+        <span class="badge-new">PORTAL</span>
+        <span class="announcement-text"><i class="fas fa-graduation-cap"></i> Prepare Smart. Learn More. Succeed. — Free Aspirant Learning Hub</span>
+      </div>
+      <div class="announcement-right">
+        <a href="../mcqs/index.html" class="announcement-link"><i class="fas fa-list-check"></i> Practice MCQs</a>
+        <span class="divider-dot">•</span>
+        <a href="../government-exams.html" class="announcement-link"><i class="fas fa-landmark"></i> Govt Exams</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- Header -->
+  <header class="site-header" id="siteHeader">
+    <div class="container header-container">
+      <a href="../index.html" class="brand-logo-wrap" aria-label="GKTest Academy Home">
+        <img src="../assets/logo.png" alt="GKTest Academy Logo" class="brand-logo-img" onerror="this.style.display='none'; this.nextElementSibling.classList.add('logo-fallback-visible');" />
+        <div class="brand-logo-fallback"><i class="fas fa-graduation-cap"></i></div>
+        <div class="brand-text-block">
+          <span class="brand-title">GKTEST ACADEMY</span>
+          <span class="brand-tagline">Prepare Smart. Learn More. Succeed.</span>
+        </div>
+      </a>
+
+      <nav class="desktop-nav" aria-label="Main Navigation">
+        <ul class="nav-links-list">
+          <li><a href="../index.html" class="nav-link">Home</a></li>
+          <li><a href="../gk.html" class="nav-link">GK</a></li>
+          <li><a href="../index.html#current-affairs" class="nav-link">Current Affairs</a></li>
+          <li><a href="../government-exams.html" class="nav-link">Exams</a></li>
+          <li><a href="../mcqs/index.html" class="nav-link">MCQs</a></li>
+          <li><a href="../contact.html" class="nav-link">Contact</a></li>
+        </ul>
+      </nav>
+
+      <div class="header-actions">
+        <button class="btn-global-search-trigger" id="globalSearchBtn" aria-label="Search Topics, MCQs & Exams" title="Search Academy (Ctrl+K)">
+          <i class="fas fa-search"></i>
+          <span class="search-trigger-text">Search topics...</span>
+          <kbd class="search-kbd-badge">Ctrl+K</kbd>
+        </button>
+        <a href="../mcqs/index.html" class="btn btn-primary btn-header-cta">
+          <span>Practice MCQs</span>
+          <i class="fas fa-arrow-right"></i>
+        </a>
+        <button class="hamburger-btn" id="hamburgerBtn" aria-label="Toggle Navigation Menu" aria-expanded="false">
+          <span class="hamburger-line"></span>
+          <span class="hamburger-line"></span>
+          <span class="hamburger-line"></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Mobile Drawer -->
+  <div class="mobile-drawer-overlay" id="drawerOverlay"></div>
+  <aside class="mobile-nav-drawer" id="mobileDrawer" aria-label="Mobile Navigation">
+    <div class="drawer-header">
+      <div class="drawer-brand">
+        <img src="../assets/logo.png" alt="GKTest Academy Logo" class="drawer-logo-img" onerror="this.style.display='none'" />
+        <div>
+          <strong class="drawer-brand-title">GKTEST ACADEMY</strong>
+          <p class="drawer-brand-sub">Prepare Smart. Learn More. Succeed.</p>
+        </div>
+      </div>
+      <button class="drawer-close-btn" id="drawerCloseBtn" aria-label="Close Menu"><i class="fas fa-times"></i></button>
+    </div>
+    <ul class="drawer-links-list">
+      <li><a href="../index.html" class="drawer-link"><i class="fas fa-home"></i> Home</a></li>
+      <li><a href="../gk.html" class="drawer-link"><i class="fas fa-book-open"></i> GK Subjects</a></li>
+      <li><a href="../index.html#current-affairs" class="drawer-link"><i class="fas fa-newspaper"></i> Current Affairs</a></li>
+      <li><a href="../government-exams.html" class="drawer-link"><i class="fas fa-landmark"></i> Government Exams</a></li>
+      <li><a href="../mcqs/index.html" class="drawer-link"><i class="fas fa-circle-question"></i> Practice MCQs</a></li>
+      <li><a href="../contact.html" class="drawer-link"><i class="fas fa-envelope"></i> Contact Us</a></li>
+    </ul>
+  </aside>
+
+  <!-- Portal Hero Banner -->
+  <section class="student-portal-hero">
+    <div class="container student-hero-flex">
+      <div>
+        <div class="student-hero-badge"><i class="fas fa-user-graduate"></i> LEARN • PRACTICE • SUCCEED</div>
+        <h1 class="student-hero-title" id="portalHeroHeading">Aspirant Student Portal</h1>
+        <p class="student-hero-subtitle" id="portalHeroSubtitle">GKTest Academy • Personalized Learning &amp; Bookmarks</p>
+      </div>
+      <div class="student-session-bar" id="studentSessionBar" style="display: none;">
+        <span class="student-exam-pill" id="heroTargetExamPill"><i class="fas fa-bullseye"></i> Target: UPSC</span>
+        <button type="button" class="btn btn-secondary-white btn-sm" id="studentLogoutBtn">
+          <i class="fas fa-sign-out-alt"></i> Sign Out
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Main Portal Content -->
+  <main class="student-main-section">
+    <div class="container">
+
+      <!-- Global Portal Alert -->
+      <div id="portalGlobalAlert" class="student-alert" role="alert"></div>
+
+      <!-- 1. UNAUTHENTICATED AUTH SHELL -->
+      <div id="studentAuthShell" class="student-auth-card">
+        <div class="student-auth-tabs" role="tablist">
+          <button type="button" class="student-auth-tab active" data-auth-tab="signin" role="tab" aria-selected="true">
+            <i class="fas fa-sign-in-alt"></i> Sign In
+          </button>
+          <button type="button" class="student-auth-tab" data-auth-tab="register" role="tab" aria-selected="false">
+            <i class="fas fa-user-plus"></i> Register Free
+          </button>
+          <button type="button" class="student-auth-tab" data-auth-tab="saved" role="tab" aria-selected="false">
+            <i class="fas fa-bookmark"></i> Saved MCQs <span class="student-tab-badge" id="authSavedCount">0</span>
+          </button>
+        </div>
+
+        <div class="student-auth-body">
+          <!-- TAB 1: SIGN IN -->
+          <div class="student-tab-panel active" id="authPanelSignin">
+            <div id="signinAlert" class="student-alert" role="alert"></div>
+            <form id="studentLoginForm" novalidate>
+              <div class="student-form-group">
+                <label for="loginIdentifier" class="student-form-label">Email Address or Mobile Number</label>
+                <input type="text" id="loginIdentifier" class="student-input" placeholder="e.g. aspirant@example.com or +919876543210" autocomplete="username" required />
+              </div>
+              <div class="student-form-group">
+                <label for="loginPassword" class="student-form-label">Password</label>
+                <div class="student-input-wrap">
+                  <input type="password" id="loginPassword" class="student-input has-toggle" placeholder="Enter your password" autocomplete="current-password" required />
+                  <button type="button" class="student-pw-toggle" data-toggle-pw="loginPassword" aria-label="Show password">
+                    <i class="far fa-eye"></i>
+                  </button>
+                </div>
+              </div>
+              <div class="student-form-row">
+                <label class="student-check-label" for="keepSignedIn">
+                  <input type="checkbox" id="keepSignedIn" checked />
+                  <span>Keep me signed in</span>
+                </label>
+                <button type="button" class="student-link-btn" id="forgotPasswordBtn">Forgot Password?</button>
+              </div>
+              <button type="submit" class="btn btn-primary btn-block" id="loginSubmitBtn">
+                <span>Sign In to Dashboard</span>
+                <i class="fas fa-arrow-right"></i>
+              </button>
+            </form>
+
+            <!-- Forgot Password Inline Form -->
+            <div id="forgotPasswordBox" style="display:none; margin-top:20px; padding-top:18px; border-top:1px solid #e2e8f0;">
+              <h3 style="font-size:1rem; margin-bottom:8px; color:#0f2744;">Reset Your Password</h3>
+              <p style="font-size:0.85rem; color:#64748b; margin-bottom:12px;">Enter your registered email address to receive a secure password reset link.</p>
+              <div class="student-form-group">
+                <label for="resetEmailInput" class="student-form-label">Registered Email</label>
+                <input type="email" id="resetEmailInput" class="student-input" placeholder="you@example.com" />
+              </div>
+              <div style="display:flex; gap:10px;">
+                <button type="button" class="btn btn-primary btn-sm" id="sendResetBtn">Send Reset Link</button>
+                <button type="button" class="btn btn-secondary btn-sm" id="cancelResetBtn">Cancel</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB 2: REGISTER FREE -->
+          <div class="student-tab-panel" id="authPanelRegister">
+            <div id="registerAlert" class="student-alert" role="alert"></div>
+            <form id="studentRegisterForm" novalidate>
+              <div class="student-form-group">
+                <label for="regFullName" class="student-form-label">Full Name *</label>
+                <input type="text" id="regFullName" class="student-input" placeholder="e.g. Ananya Verma" autocomplete="name" required />
+              </div>
+              <div class="student-form-group">
+                <label for="regTargetExam" class="student-form-label">Target Government Exam *</label>
+                <select id="regTargetExam" class="student-select" required>
+                  <option value="UPSC Civil Services Examination">UPSC Civil Services Examination</option>
+                  <option value="SSC CGL / CHSL / CPO">SSC CGL / CHSL / CPO</option>
+                  <option value="RRB NTPC / Group D / JE">RRB NTPC / Group D / JE</option>
+                  <option value="IBPS / SBI / RBI Officer">IBPS / SBI / RBI Officer</option>
+                  <option value="State Public Service Commission">State Public Service Commission</option>
+                  <option value="CTET / State TET">CTET / State TET</option>
+                  <option value="Other Government Examinations">Other Government Examinations</option>
+                </select>
+              </div>
+              <div class="student-form-group">
+                <label for="regEmail" class="student-form-label">Email Address or Mobile Number *</label>
+                <input type="text" id="regEmail" class="student-input" placeholder="e.g. aspirant@example.com" autocomplete="email" required />
+              </div>
+              <div class="student-form-group">
+                <label for="regPassword" class="student-form-label">Password (min 6 characters) *</label>
+                <div class="student-input-wrap">
+                  <input type="password" id="regPassword" class="student-input has-toggle" placeholder="Create a strong password" autocomplete="new-password" required />
+                  <button type="button" class="student-pw-toggle" data-toggle-pw="regPassword" aria-label="Show password">
+                    <i class="far fa-eye"></i>
+                  </button>
+                </div>
+              </div>
+              <div class="student-form-group">
+                <label for="regConfirmPassword" class="student-form-label">Confirm Password *</label>
+                <div class="student-input-wrap">
+                  <input type="password" id="regConfirmPassword" class="student-input has-toggle" placeholder="Re-enter password" autocomplete="new-password" required />
+                  <button type="button" class="student-pw-toggle" data-toggle-pw="regConfirmPassword" aria-label="Show confirm password">
+                    <i class="far fa-eye"></i>
+                  </button>
+                </div>
+              </div>
+              <div class="student-form-group">
+                <label class="student-check-label" for="regAcceptTerms">
+                  <input type="checkbox" id="regAcceptTerms" required />
+                  <span>I accept the <a href="../terms.html" target="_blank" style="color:#1d4ed8; font-weight:600;">Terms &amp; Conditions</a> and <a href="../privacy-policy.html" target="_blank" style="color:#1d4ed8; font-weight:600;">Privacy Policy</a>.</span>
+                </label>
+              </div>
+              <button type="submit" class="btn btn-gold btn-block" id="registerSubmitBtn">
+                <span>Create Free Aspirant Account</span>
+                <i class="fas fa-check"></i>
+              </button>
+            </form>
+          </div>
+
+          <!-- TAB 3: SAVED MCQs PREVIEW (SIGNED OUT) -->
+          <div class="student-tab-panel" id="authPanelSaved">
+            <div class="student-empty-state">
+              <i class="fas fa-bookmark"></i>
+              <h3 style="color:#0f2744; margin-bottom:8px;">Sync Your Saved MCQs Across Devices</h3>
+              <p style="font-size:0.9rem; margin-bottom:18px;">Sign in or create a free aspirant account to bookmark important questions, filter by subject &amp; topic, and track your accuracy.</p>
+              <button type="button" class="btn btn-primary btn-sm" onclick="document.querySelector('[data-auth-tab=signin]').click()">
+                <i class="fas fa-sign-in-alt"></i> Sign In Now
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. AUTHENTICATED STUDENT DASHBOARD -->
+      <div id="studentDashboard" style="display: none;">
+
+        <!-- Stats Strip -->
+        <div class="student-stats-grid">
+          <div class="student-stat-card">
+            <div class="student-stat-icon navy"><i class="fas fa-circle-question"></i></div>
+            <div>
+              <div class="student-stat-val" id="statTotalPracticed">0</div>
+              <div class="student-stat-label">Total MCQs Practiced</div>
+            </div>
+          </div>
+          <div class="student-stat-card">
+            <div class="student-stat-icon green"><i class="fas fa-check-double"></i></div>
+            <div>
+              <div class="student-stat-val" id="statCorrectAnswers">0</div>
+              <div class="student-stat-label">Correct Answers</div>
+            </div>
+          </div>
+          <div class="student-stat-card">
+            <div class="student-stat-icon blue"><i class="fas fa-chart-line"></i></div>
+            <div>
+              <div class="student-stat-val" id="statAccuracy">0%</div>
+              <div class="student-stat-label">Accuracy Percentage</div>
+            </div>
+          </div>
+          <div class="student-stat-card">
+            <div class="student-stat-icon gold"><i class="fas fa-bookmark"></i></div>
+            <div>
+              <div class="student-stat-val" id="statSavedCount">0</div>
+              <div class="student-stat-label">Saved MCQs</div>
+            </div>
+          </div>
+          <div class="student-stat-card">
+            <div class="student-stat-icon orange"><i class="fas fa-fire"></i></div>
+            <div>
+              <div class="student-stat-val" id="statStreak">0 Days</div>
+              <div class="student-stat-label">Current Learning Streak</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Dashboard Navigation Pills -->
+        <div class="student-dash-nav" role="tablist">
+          <button type="button" class="student-dash-tab active" data-dash-tab="overview"><i class="fas fa-house"></i> Dashboard</button>
+          <button type="button" class="student-dash-tab" data-dash-tab="practice"><i class="fas fa-pen-to-square"></i> Subject-Wise Practice</button>
+          <button type="button" class="student-dash-tab" data-dash-tab="challenge"><i class="fas fa-bolt"></i> Daily Speed Challenge</button>
+          <button type="button" class="student-dash-tab" data-dash-tab="bookmarks"><i class="fas fa-bookmark"></i> Saved MCQs (<span id="dashBookmarkBadge">0</span>)</button>
+          <button type="button" class="student-dash-tab" data-dash-tab="history"><i class="fas fa-clock-rotate-left"></i> Practice History</button>
+        </div>
+
+        <!-- PANEL: OVERVIEW (Sections A, B preview, C preview, D preview, E preview, F) -->
+        <div class="student-dash-panel active" id="dashPanelOverview">
+          <div class="student-overview-grid">
+            <div>
+              <!-- A. Continue Learning -->
+              <div class="student-card">
+                <div class="student-card-header">
+                  <h2 class="student-card-title"><i class="fas fa-book-open-reader"></i> Continue Learning</h2>
+                  <a href="../gk.html" class="student-link-btn">Browse All GK Subjects →</a>
+                </div>
+                <div class="continue-learning-grid" id="continueLearningGrid">
+                  <div class="continue-tile">
+                    <span class="continue-tile-tag">Core Subject</span>
+                    <div class="continue-tile-title">Indian Polity &amp; Constitution</div>
+                    <button type="button" class="btn btn-primary btn-sm" onclick="window.StudentPortal.jumpToSubject('Indian Polity')">Practice MCQs</button>
+                  </div>
+                  <div class="continue-tile">
+                    <span class="continue-tile-tag">High Weightage</span>
+                    <div class="continue-tile-title">Indian History &amp; Freedom Struggle</div>
+                    <button type="button" class="btn btn-primary btn-sm" onclick="window.StudentPortal.jumpToSubject('Indian History')">Practice MCQs</button>
+                  </div>
+                  <div class="continue-tile">
+                    <span class="continue-tile-tag">Daily Revision</span>
+                    <div class="continue-tile-title">Current Affairs 2026</div>
+                    <button type="button" class="btn btn-primary btn-sm" onclick="window.StudentPortal.jumpToSubject('Current Affairs')">Practice MCQs</button>
+                  </div>
+                  <div class="continue-tile">
+                    <span class="continue-tile-tag">SSC &amp; RRB Special</span>
+                    <div class="continue-tile-title">General Science &amp; ISRO</div>
+                    <button type="button" class="btn btn-primary btn-sm" onclick="window.StudentPortal.jumpToSubject('General Science')">Practice MCQs</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- B. Recommended MCQ Practice -->
+              <div class="student-card">
+                <div class="student-card-header">
+                  <h2 class="student-card-title"><i class="fas fa-star"></i> Recommended MCQ Practice</h2>
+                  <button type="button" class="student-link-btn" onclick="window.StudentPortal.switchDashTab('practice')">Open Full Practice →</button>
+                </div>
+                <div id="recommendedMcqContainer"></div>
+              </div>
+            </div>
+
+            <div>
+              <!-- C. Daily Speed Challenge Card -->
+              <div class="student-card" style="background:linear-gradient(135deg,#0f2744,#1e3a8a); color:#fff;">
+                <div class="student-hero-badge"><i class="fas fa-bolt"></i> 1-Minute Rapid Sprint</div>
+                <h2 style="color:#fff; font-size:1.3rem; margin-bottom:8px;">Daily Speed Challenge</h2>
+                <p style="color:#cbd5e1; font-size:0.88rem; margin-bottom:16px;">Test your exam reflexes with 60-second timed MCQs from today's curated set.</p>
+                <button type="button" class="btn btn-gold btn-block" onclick="window.StudentPortal.switchDashTab('challenge')">
+                  <i class="fas fa-stopwatch"></i> Go to Daily Speed Challenge
+                </button>
+              </div>
+
+              <!-- F. My Target Government Exam -->
+              <div class="student-card">
+                <div class="student-card-header">
+                  <h2 class="student-card-title"><i class="fas fa-bullseye"></i> My Target Government Exam</h2>
+                </div>
+                <div class="student-form-group">
+                  <label for="profileTargetExamSelect" class="student-form-label">Active Target Exam</label>
+                  <select id="profileTargetExamSelect" class="student-select">
+                    <option value="UPSC Civil Services Examination">UPSC Civil Services Examination</option>
+                    <option value="SSC CGL / CHSL / CPO">SSC CGL / CHSL / CPO</option>
+                    <option value="RRB NTPC / Group D / JE">RRB NTPC / Group D / JE</option>
+                    <option value="IBPS / SBI / RBI Officer">IBPS / SBI / RBI Officer</option>
+                    <option value="State Public Service Commission">State Public Service Commission</option>
+                    <option value="CTET / State TET">CTET / State TET</option>
+                    <option value="Other Government Examinations">Other Government Examinations</option>
+                  </select>
+                </div>
+                <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                  <button type="button" class="btn btn-primary btn-sm" id="saveTargetExamBtn"><i class="fas fa-save"></i> Update Target</button>
+                  <a href="../government-exams.html" class="btn btn-secondary btn-sm"><i class="fas fa-landmark"></i> Explore Exam Guides</a>
+                </div>
+              </div>
+
+              <!-- E. Recent Practice History Preview -->
+              <div class="student-card">
+                <div class="student-card-header">
+                  <h2 class="student-card-title"><i class="fas fa-history"></i> Recent Practice History</h2>
+                  <button type="button" class="student-link-btn" onclick="window.StudentPortal.switchDashTab('history')">View All</button>
+                </div>
+                <div id="recentHistoryPreview"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- PANEL: SUBJECT-WISE PRACTICE -->
+        <div class="student-dash-panel" id="dashPanelPractice">
+          <div class="student-card">
+            <div class="student-card-header">
+              <h2 class="student-card-title"><i class="fas fa-layer-group"></i> Subject-Wise MCQ Practice</h2>
+            </div>
+
+            <div class="practice-filters-bar">
+              <div>
+                <label for="practiceSubjectSelect" class="student-form-label">Subject</label>
+                <select id="practiceSubjectSelect" class="student-select">
+                  <option value="all">All Subjects</option>
+                  <option value="Indian History">Indian History</option>
+                  <option value="Indian Geography">Indian Geography</option>
+                  <option value="Indian Polity">Indian Polity</option>
+                  <option value="Indian Economy">Indian Economy</option>
+                  <option value="General Science">General Science</option>
+                  <option value="Computer Knowledge">Computer Knowledge</option>
+                  <option value="Static GK">Static GK</option>
+                  <option value="Current Affairs">Current Affairs</option>
+                  <option value="Reasoning">Reasoning</option>
+                  <option value="Mathematics">Mathematics</option>
+                  <option value="English">English</option>
+                </select>
+              </div>
+              <div>
+                <label for="practiceTopicSelect" class="student-form-label">Topic</label>
+                <select id="practiceTopicSelect" class="student-select">
+                  <option value="all">All Topics</option>
+                </select>
+              </div>
+              <div>
+                <label for="practiceDifficultySelect" class="student-form-label">Difficulty</label>
+                <select id="practiceDifficultySelect" class="student-select">
+                  <option value="all">All Levels</option>
+                  <option value="Easy">Easy</option>
+                  <option value="Medium">Medium</option>
+                  <option value="Hard">Hard</option>
+                </select>
+              </div>
+              <button type="button" class="btn btn-primary" id="applyPracticeFilterBtn">
+                <i class="fas fa-filter"></i> Load MCQs
+              </button>
+            </div>
+
+            <div id="practiceMcqList"></div>
+          </div>
+        </div>
+
+        <!-- PANEL: DAILY SPEED CHALLENGE -->
+        <div class="student-dash-panel" id="dashPanelChallenge">
+          <div class="challenge-banner">
+            <div>
+              <div class="student-hero-badge"><i class="fas fa-bolt"></i> 1-Minute Rapid Sprint</div>
+              <h2 style="color:#fff; font-size:1.6rem; margin-bottom:4px;">Daily Speed Challenge</h2>
+              <p style="color:#cbd5e1; font-size:0.92rem;" id="challengeTitleText">Answer as many MCQs accurately as you can within 60 seconds.</p>
+            </div>
+            <div class="challenge-timer-box">
+              <div class="challenge-timer-val" id="challengeTimerDisplay">60s</div>
+              <div class="challenge-timer-lbl">Remaining</div>
+            </div>
+          </div>
+
+          <div class="student-card" id="challengeStageCard">
+            <div id="challengeStageBody">
+              <!-- Populated by JS -->
+            </div>
+          </div>
+        </div>
+
+        <!-- PANEL: SAVED MCQs -->
+        <div class="student-dash-panel" id="dashPanelBookmarks">
+          <div class="student-card">
+            <div class="student-card-header">
+              <h2 class="student-card-title"><i class="fas fa-bookmark"></i> Saved MCQs (<span id="savedSectionCount">0</span>)</h2>
+              <div style="display:flex; gap:10px; flex-wrap:wrap;">
+                <select id="bookmarkSubjectFilter" class="student-select" style="width:auto; min-width:170px;" aria-label="Filter saved MCQs by subject">
+                  <option value="all">All Subjects</option>
+                </select>
+                <select id="bookmarkTopicFilter" class="student-select" style="width:auto; min-width:170px;" aria-label="Filter saved MCQs by topic">
+                  <option value="all">All Topics</option>
+                </select>
+              </div>
+            </div>
+            <div id="savedMcqsContainer"></div>
+          </div>
+        </div>
+
+        <!-- PANEL: PRACTICE HISTORY -->
+        <div class="student-dash-panel" id="dashPanelHistory">
+          <div class="student-card">
+            <div class="student-card-header">
+              <h2 class="student-card-title"><i class="fas fa-clock-rotate-left"></i> Practice &amp; Challenge History</h2>
+            </div>
+            <div id="fullHistoryContainer"></div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </main>
+
+  <!-- Footer -->
+  <footer class="site-footer">
+    <div class="container footer-bottom-bar" style="border-top:none;">
+      <div class="footer-bottom-flex">
+        <p class="copyright-text">
+          &copy; 2026 GKTest Academy. All Rights Reserved. Official Email: <a href="mailto:contact@gktest.io" style="color:#fbbf24;">contact@gktest.io</a>
+        </p>
+        <div class="footer-bottom-links">
+          <span>LEARN • PRACTICE • SUCCEED</span>
+        </div>
+      </div>
+    </div>
+  </footer>
+
+  <!-- Environment Config & Supabase JS v2 -->
+  <script src="/admin/env.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="../search.js"></script>
+  <script src="student.js"></script>
+</body>
+</html>

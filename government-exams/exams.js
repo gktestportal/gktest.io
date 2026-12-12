@@ -1,5 +1,5 @@
 /**
- * GK INDIA ACADEMY — Government Exams Interactive Portal Engine
+ * GKTEST ACADEMY — Government Exams Interactive Portal Engine
  * Modular, Accessible, and High-Performance
  */
 

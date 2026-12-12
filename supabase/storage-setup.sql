@@ -1,5 +1,5 @@
 -- ==============================================================================
--- GK INDIA ACADEMY - SUPABASE FILE & IMAGE STORAGE CONFIGURATION
+-- GKTEST ACADEMY - SUPABASE FILE & IMAGE STORAGE CONFIGURATION
 -- ==============================================================================
 -- Creates storage buckets for study materials (PDFs, notes) and media assets,
 -- and assigns Row Level Security (RLS) rules to storage.objects.

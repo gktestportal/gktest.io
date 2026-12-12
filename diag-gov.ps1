@@ -1,5 +1,5 @@
 # ==============================================================================
-# GK INDIA ACADEMY — GOVERNMENT EXAMS PAGE LAYOUT DIAGNOSTIC
+# GKTEST ACADEMY — GOVERNMENT EXAMS PAGE LAYOUT DIAGNOSTIC
 # Retained for VS Code workspace consistency. Use diag-gov-overflow.ps1 for
 # the full responsive overflow diagnostic.
 # ==============================================================================

@@ -1,5 +1,5 @@
 /**
- * GK India Academy - Admin Application Controller
+ * GKTEST ACADEMY - Admin Application Controller
  * Handles SPA navigation, views rendering, search, filters, CRUD modals,
  * Draft/Publish toggles, contact message workflow, and toast notifications.
  */
@@ -64,7 +64,7 @@
   function initRouter() {
     function handleRoute() {
       const hash = window.location.hash.replace('#', '') || 'dashboard';
-      const validViews = ['dashboard', 'topics', 'questions', 'current-affairs', 'exams', 'study-materials', 'contact-messages'];
+      const validViews = ['dashboard', 'topics', 'questions', 'current-affairs', 'exams', 'study-materials', 'contact-messages', 'students', 'daily-challenges'];
       const target = validViews.includes(hash) ? hash : 'dashboard';
       switchView(target);
     }
@@ -97,7 +97,9 @@
         'current-affairs': 'Current Affairs Management',
         'exams': 'Government Exams Management',
         'study-materials': 'Study Materials Management',
-        'contact-messages': 'Contact Messages Management'
+        'contact-messages': 'Contact Messages Management',
+        'students': 'Registered Students & Practice Stats',
+        'daily-challenges': 'Daily Speed Challenges Manager'
       };
       breadcrumbActive.textContent = labels[viewName] || 'Dashboard';
     }
@@ -825,6 +827,12 @@
       case 'contact-messages':
         renderMessages();
         break;
+      case 'students':
+        renderStudentsView();
+        break;
+      case 'daily-challenges':
+        renderDailyChallengesView();
+        break;
     }
   }
 
@@ -1460,12 +1468,132 @@
     });
   }
 
+  // --- Students & Daily Challenges Supabase Integration ---
+  async function renderStudentsView() {
+    const tbody = document.getElementById('students-table-body');
+    if (!tbody) return;
+    const client = window.AdminAuth && window.AdminAuth.getClient ? await window.AdminAuth.getClient() : null;
+    if (!client) {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:24px; color:#64748b;">Connect Supabase in .env to view live registered students and practice statistics.</td></tr>';
+      return;
+    }
+
+    const [profilesRes, attemptsRes, resultsRes] = await Promise.all([
+      client.from('student_profiles').select('*').order('created_at', { ascending: false }),
+      client.from('practice_attempts').select('student_id, is_correct'),
+      client.from('challenge_results').select('id')
+    ]);
+
+    const students = profilesRes.data || [];
+    const attempts = attemptsRes.data || [];
+    const completions = (resultsRes.data || []).length;
+
+    const totalAttempts = attempts.length;
+    const totalCorrect = attempts.filter(a => a.is_correct).length;
+    const avgAcc = totalAttempts > 0 ? Math.round((totalCorrect / totalAttempts) * 100) : 0;
+
+    const setVal = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+    setVal('admin-stat-students', students.length);
+    setVal('admin-stat-attempts', totalAttempts);
+    setVal('admin-stat-accuracy', avgAcc + '%');
+    setVal('admin-stat-completions', completions);
+    setVal('sidebar-students-badge', students.length);
+
+    if (students.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding:24px; color:#64748b;">No registered students found yet.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = students.map(s => {
+      const stuAtt = attempts.filter(a => a.student_id === s.id);
+      const stuCorr = stuAtt.filter(a => a.is_correct).length;
+      const stuAcc = stuAtt.length > 0 ? Math.round((stuCorr / stuAtt.length) * 100) + '%' : '—';
+      const dateStr = s.created_at ? new Date(s.created_at).toLocaleDateString() : '—';
+      return `
+        <tr>
+          <td><strong>${escapeHtml(s.full_name)}</strong></td>
+          <td>${escapeHtml(s.email || '—')}</td>
+          <td><span class="admin-badge admin-badge-published">${escapeHtml(s.target_exam)}</span></td>
+          <td>${escapeHtml(dateStr)}</td>
+          <td>${stuAtt.length}</td>
+          <td>${stuAcc}</td>
+        </tr>`;
+    }).join('');
+  }
+
+  async function renderDailyChallengesView() {
+    const tbody = document.getElementById('challenges-table-body');
+    if (!tbody) return;
+    const client = window.AdminAuth && window.AdminAuth.getClient ? await window.AdminAuth.getClient() : null;
+    if (!client) {
+      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:24px; color:#64748b;">Connect Supabase in .env to create and manage Daily Speed Challenges.</td></tr>';
+      return;
+    }
+
+    const { data } = await client.from('daily_challenges').select('*').order('challenge_date', { ascending: false });
+    const list = data || [];
+    const badge = document.getElementById('sidebar-challenges-badge');
+    if (badge) badge.textContent = list.length;
+
+    if (list.length === 0) {
+      tbody.innerHTML = '<tr><td colspan="4" style="text-align:center; padding:24px; color:#64748b;">No daily challenges scheduled yet.</td></tr>';
+      return;
+    }
+
+    tbody.innerHTML = list.map(c => {
+      const qIds = Array.isArray(c.question_ids) ? c.question_ids.join(', ') : String(c.question_ids || '');
+      return `
+        <tr>
+          <td><strong>${escapeHtml(c.challenge_date)}</strong></td>
+          <td>${escapeHtml(c.title || '1-Minute Rapid Sprint')}</td>
+          <td><code>${escapeHtml(qIds)}</code></td>
+          <td>${c.created_at ? new Date(c.created_at).toLocaleDateString() : '—'}</td>
+        </tr>`;
+    }).join('');
+  }
+
+  function initStudentPortalAdminControls() {
+    document.getElementById('btn-refresh-students')?.addEventListener('click', renderStudentsView);
+    const dcForm = document.getElementById('admin-daily-challenge-form');
+    if (dcForm) {
+      const dateInput = document.getElementById('dc-date');
+      if (dateInput && !dateInput.value) dateInput.value = new Date().toISOString().slice(0, 10);
+      dcForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const client = window.AdminAuth && window.AdminAuth.getClient ? await window.AdminAuth.getClient() : null;
+        if (!client) {
+          showToast('Supabase must be configured to save Daily Challenges.', 'error');
+          return;
+        }
+        const challengeDate = document.getElementById('dc-date').value;
+        const title = document.getElementById('dc-title').value.trim();
+        const qids = document.getElementById('dc-qids').value.split(',').map(s => s.trim()).filter(Boolean);
+        if (!challengeDate || !title || qids.length === 0) {
+          showToast('Please enter date, title, and at least one question ID.', 'error');
+          return;
+        }
+        const { error } = await client.from('daily_challenges').upsert({
+          challenge_date: challengeDate,
+          title,
+          question_ids: qids
+        }, { onConflict: 'challenge_date' });
+        if (error) {
+          showToast(error.message || 'Failed to save challenge.', 'error');
+        } else {
+          showToast('Daily Challenge saved for ' + challengeDate + '!', 'success');
+          renderDailyChallengesView();
+        }
+      });
+    }
+  }
+
   // --- Initializer ---
   function init() {
     initRouter();
     initFilterListeners();
     initModalForms();
     initDeleteConfirmModal();
+    initStudentPortalAdminControls();
     updateSidebarBadges();
     setupContactNotifications();
 

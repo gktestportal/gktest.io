@@ -352,7 +352,7 @@ foreach ($s in $subjects) {
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>$($s.Title) | GK India Academy</title>
+  <title>$($s.Title) | GKTEST ACADEMY</title>
   <meta name="description" content="$($s.Intro)" />
   <link rel="icon" type="image/png" href="../assets/logo.png" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -381,11 +381,11 @@ foreach ($s in $subjects) {
   <!-- Header -->
   <header class="site-header" id="siteHeader">
     <div class="container header-container">
-      <a href="../index.html" class="brand-logo-wrap" aria-label="GK India Academy Home">
-        <img src="../assets/logo.png" alt="GK India Academy Logo" class="brand-logo-img" onerror="this.style.display='none'; this.nextElementSibling.classList.add('logo-fallback-visible');" />
+      <a href="../index.html" class="brand-logo-wrap" aria-label="GKTEST ACADEMY Home">
+        <img src="../assets/logo.png" alt="GKTEST ACADEMY Logo" class="brand-logo-img" onerror="this.style.display='none'; this.nextElementSibling.classList.add('logo-fallback-visible');" />
         <div class="brand-logo-fallback"><i class="fas fa-graduation-cap"></i></div>
         <div class="brand-text-block">
-          <span class="brand-title">GK INDIA ACADEMY</span>
+          <span class="brand-title">GKTEST ACADEMY</span>
           <span class="brand-tagline">Prepare Smart. Learn More. Succeed.</span>
         </div>
       </a>
@@ -441,7 +441,7 @@ foreach ($s in $subjects) {
     <div class="drawer-header">
       <div class="drawer-brand">
         <img src="../assets/logo.png" alt="Logo" class="drawer-logo-img" onerror="this.style.display='none'" />
-        <div><strong class="drawer-brand-title">GK INDIA ACADEMY</strong><p class="drawer-brand-sub">Prepare Smart. Learn More. Succeed.</p></div>
+        <div><strong class="drawer-brand-title">GKTEST ACADEMY</strong><p class="drawer-brand-sub">Prepare Smart. Learn More. Succeed.</p></div>
       </div>
       <button class="drawer-close-btn" id="drawerCloseBtn" aria-label="Close Menu"><i class="fas fa-times"></i></button>
     </div>
@@ -593,9 +593,9 @@ $topicCardsHtml
       <div class="footer-grid">
         <div class="footer-col col-brand">
           <div class="footer-logo-block">
-            <img src="../assets/logo.png" alt="GK India Academy" class="footer-logo-img" onerror="this.style.display='none'" />
+            <img src="../assets/logo.png" alt="GKTEST ACADEMY" class="footer-logo-img" onerror="this.style.display='none'" />
             <div>
-              <span class="footer-brand-name">GK INDIA ACADEMY</span>
+              <span class="footer-brand-name">GKTEST ACADEMY</span>
               <span class="footer-tagline">Prepare Smart. Learn More. Succeed.</span>
             </div>
           </div>
@@ -636,7 +636,7 @@ $topicCardsHtml
     </div>
     <div class="footer-bottom-bar">
       <div class="container footer-bottom-flex">
-        <p class="copyright-text">&copy; 2026 GK India Academy. All Rights Reserved.</p>
+        <p class="copyright-text">&copy; 2026 GKTEST ACADEMY. All Rights Reserved.</p>
         <div class="footer-bottom-links">
           <span>Made with <i class="fas fa-heart text-red"></i> for Indian Students &amp; Aspirants</span>
         </div>

@@ -1,5 +1,5 @@
 # ==============================================================================
-# GK INDIA ACADEMY - DATABASE & CONTENT BACKUP SCRIPT
+# GKTEST ACADEMY - DATABASE & CONTENT BACKUP SCRIPT
 # ==============================================================================
 # Creates an automated timestamped backup of all academy tables:
 # Topics, Questions (MCQs), Current Affairs, Exams, Materials, Messages
@@ -15,7 +15,7 @@ $root = Resolve-Path (Join-Path $PSScriptRoot "..")
 $envPath = Join-Path $root ".env"
 
 Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host "  GK India Academy - Automated Database Backup" -ForegroundColor Cyan
+Write-Host "  GKTEST ACADEMY - Automated Database Backup" -ForegroundColor Cyan
 Write-Host "==========================================================" -ForegroundColor Cyan
 
 # 1. Parse .env
@@ -71,7 +71,7 @@ $backupSummary = @{
 
 $sqlDumpPath = Join-Path $OutputDir "restore-dump.sql"
 $sqlStatements = [System.Collections.Generic.List[string]]::new()
-$sqlStatements.Add("-- GK India Academy Automated Database Dump: $timestamp")
+$sqlStatements.Add("-- GKTEST ACADEMY Automated Database Dump: $timestamp")
 $sqlStatements.Add("BEGIN;")
 
 $hasCloudConfig = ($config["SUPABASE_URL"] -and $config["SUPABASE_KEY"] -and $config["SUPABASE_URL"] -ne "https://your-project-id.supabase.co")

@@ -1,5 +1,5 @@
 /**
- * GK India Academy - Admin Authentication & Authorization Module
+ * GKTEST ACADEMY - Admin Authentication & Authorization Module
  * 
  * Powered by Supabase Authentication.
  * Handles client initialization, session management, role verification,
@@ -209,12 +209,12 @@
     if (!client) {
       // Local Demo Administrator fallback for development and preview
       const cleanEmail = email.trim().toLowerCase();
-      if (cleanEmail === 'admin@gkindiaacademy.com' && (password === 'admin123' || password === 'admin' || password === 'admin@2026')) {
+      if (cleanEmail === 'admin@gktest.io' && (password === 'admin123' || password === 'admin' || password === 'admin@2026')) {
         return loginDemo();
       }
       return {
         success: false,
-        message: 'Supabase is not configured yet. You can sign in using Demo Admin (admin@gkindiaacademy.com / admin123) or click "Demo Admin Sign In" below.',
+        message: 'Supabase is not configured yet. You can sign in using Demo Admin (admin@gktest.io / admin123) or click "Demo Admin Sign In" below.',
         isConfigError: true
       };
     }
@@ -229,7 +229,7 @@
       if (error) {
         // Fallback check for demo credentials even if Supabase project is not yet provisioned with admin user
         const cleanEmail = email.trim().toLowerCase();
-        if (cleanEmail === 'admin@gkindiaacademy.com' && (password === 'admin123' || password === 'admin')) {
+        if (cleanEmail === 'admin@gktest.io' && (password === 'admin123' || password === 'admin')) {
           return loginDemo();
         }
 
@@ -272,7 +272,7 @@
 
     } catch (err) {
       // Check demo admin fallback
-      if (email.trim().toLowerCase() === 'admin@gkindiaacademy.com' && (password === 'admin123' || password === 'admin')) {
+      if (email.trim().toLowerCase() === 'admin@gktest.io' && (password === 'admin123' || password === 'admin')) {
         return loginDemo();
       }
       return {
@@ -288,7 +288,7 @@
   async function loginDemo() {
     const demoUser = {
       id: 'admin_usr_001',
-      email: 'admin@gkindiaacademy.com',
+      email: 'admin@gktest.io',
       role: 'admin',
       app_metadata: { role: 'admin', roles: ['admin'] },
       user_metadata: { full_name: 'Academy Administrator', role: 'admin', is_admin: true }

@@ -1,5 +1,5 @@
 -- ==============================================================================
--- GK INDIA ACADEMY - ROW LEVEL SECURITY (RLS) POLICIES
+-- GKTEST ACADEMY - ROW LEVEL SECURITY (RLS) POLICIES
 -- ==============================================================================
 -- Provides enterprise-grade access control:
 -- 1. Public candidates have read-only access to published content.

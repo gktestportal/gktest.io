@@ -1,5 +1,5 @@
 -- ==============================================================================
--- GK INDIA ACADEMY - PRODUCTION DATABASE SCHEMA (POSTGRESQL / SUPABASE)
+-- GKTEST ACADEMY - PRODUCTION DATABASE SCHEMA (POSTGRESQL / SUPABASE)
 -- ==============================================================================
 -- Enables full data management for GK topics, questions (MCQs), current affairs,
 -- government exams, study materials repository, contact messages, and admin profiles.
@@ -263,7 +263,7 @@ ON CONFLICT (id) DO NOTHING;
 
 INSERT INTO public.contact_messages (id, name, email, subject, message, date, status, reply_note)
 VALUES
-  ('msg-1', 'Saurabh Pandey', 'saurabh.pandey98@gmail.com', 'Question on UPSC CSE Prelims 2026 Mock Test Schedule', 'Dear GK India Academy Team, I have been using your subject MCQs daily. Will you be organizing a full-length All-India Mock Test Series before May 2026? Also, can we download PDF answer keys with detailed explanations?', '2026-03-25T11:24:00Z', 'unread', ''),
+  ('msg-1', 'Saurabh Pandey', 'saurabh.pandey98@gmail.com', 'Question on UPSC CSE Prelims 2026 Mock Test Schedule', 'Dear GKTEST ACADEMY Team, I have been using your subject MCQs daily. Will you be organizing a full-length All-India Mock Test Series before May 2026? Also, can we download PDF answer keys with detailed explanations?', '2026-03-25T11:24:00Z', 'unread', ''),
   ('msg-2', 'Priyanka Ghosh', 'priyanka.ghosh.wb@outlook.com', 'Suggestion for West Bengal PSC & State Exam Material', 'Hello Sir/Madam, could you please add state-specific GK and previous year question papers for WBPSC WBCS exams? The current Indian Geography section is exceptionally well structured.', '2026-03-23T16:45:00Z', 'replied', 'Noted and sent to content research team; WBPSC module slated for Q2 2026.'),
   ('msg-3', 'Ankit Verma', 'ankit.verma_rrb@yahoo.com', 'Inquiry regarding RRB NTPC Study Notes Download Link', 'Hi, I tried downloading the Railway Formula Guide yesterday but faced a network timeout. Could you please verify the cloud download link? Thank you for the great free resources.', '2026-03-20T09:12:00Z', 'unread', '')
 ON CONFLICT (id) DO NOTHING;

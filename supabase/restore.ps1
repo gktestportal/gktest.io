@@ -1,5 +1,5 @@
 # ==============================================================================
-# GK INDIA ACADEMY - DATABASE RESTORATION SCRIPT
+# GKTEST ACADEMY - DATABASE RESTORATION SCRIPT
 # ==============================================================================
 # Restores database records from a previously generated backup directory.
 # Usage:
@@ -16,7 +16,7 @@ $root = Resolve-Path (Join-Path $PSScriptRoot "..")
 $envPath = Join-Path $root ".env"
 
 Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host "  GK India Academy - Database Restoration Utility" -ForegroundColor Cyan
+Write-Host "  GKTEST ACADEMY - Database Restoration Utility" -ForegroundColor Cyan
 Write-Host "==========================================================" -ForegroundColor Cyan
 
 # 1. Determine which backup folder to use

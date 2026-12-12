@@ -6,13 +6,15 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
   <meta http-equiv="Pragma" content="no-cache" />
   <meta http-equiv="Expires" content="0" />
-  <title>Admin Dashboard | GK India Academy</title>
-  <meta name="description" content="GK India Academy Administrative Dashboard." />
+  <title>Admin Dashboard | GKTEST ACADEMY</title>
+  <meta name="description" content="GKTEST ACADEMY Administrative Dashboard." />
   <meta name="robots" content="noindex, nofollow" />
   <meta name="theme-color" content="#0a1c36" />
 
   <!-- Favicon -->
-  <link rel="icon" type="image/png" href="../assets/logo.png" />
+  <link rel="icon" type="image/svg+xml" href="../assets/favicon.svg" />
+  <link rel="icon" type="image/png" href="../assets/favicon.png" />
+  <link rel="apple-touch-icon" href="../assets/logo.png" />
 
   <!-- Google Fonts: Outfit & Plus Jakarta Sans -->
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -86,9 +88,9 @@
       <!-- Sidebar Header -->
       <div class="admin-sidebar-header">
         <a href="#dashboard" class="admin-sidebar-brand">
-          <img src="../assets/logo.png" alt="GK India Academy Logo" class="admin-sidebar-logo" />
+          <img src="../assets/logo.png" alt="GKTEST ACADEMY Logo" class="admin-sidebar-logo" />
           <div class="admin-sidebar-brand-text">
-            <span class="admin-sidebar-brand-name">GK India Academy</span>
+            <span class="admin-sidebar-brand-name">GKTEST ACADEMY</span>
             <span class="admin-sidebar-badge">Administration</span>
           </div>
         </a>
@@ -153,6 +155,20 @@
               <span class="admin-nav-badge" id="sidebar-msg-badge">0</span>
             </a>
           </li>
+          <li class="admin-nav-item">
+            <a href="#students" class="admin-nav-link" title="Registered Students & Practice Stats">
+              <span class="admin-nav-icon"><i class="fas fa-user-graduate"></i></span>
+              <span>Students &amp; Stats</span>
+              <span class="admin-nav-badge" id="sidebar-students-badge">0</span>
+            </a>
+          </li>
+          <li class="admin-nav-item">
+            <a href="#daily-challenges" class="admin-nav-link" title="Daily Speed Challenges">
+              <span class="admin-nav-icon"><i class="fas fa-bolt"></i></span>
+              <span>Daily Challenges</span>
+              <span class="admin-nav-badge" id="sidebar-challenges-badge">0</span>
+            </a>
+          </li>
         </ul>
 
         <div class="admin-nav-category">Quick Shortcuts</div>
@@ -161,6 +177,12 @@
             <a href="/" target="_blank" class="admin-nav-link">
               <span class="admin-nav-icon"><i class="fas fa-arrow-up-right-from-square"></i></span>
               <span>Public Website</span>
+            </a>
+          </li>
+          <li class="admin-nav-item">
+            <a href="../student/index.html" target="_blank" class="admin-nav-link">
+              <span class="admin-nav-icon"><i class="fas fa-user-graduate"></i></span>
+              <span>Student Portal</span>
             </a>
           </li>
           <li class="admin-nav-item">
@@ -177,7 +199,7 @@
         <div class="admin-user-profile">
           <div class="admin-avatar" id="sidebar-user-avatar">A</div>
           <div class="admin-user-details">
-            <span class="admin-user-email" id="sidebar-user-email">admin@gkindiaacademy.com</span>
+            <span class="admin-user-email" id="sidebar-user-email">admin@gktest.io</span>
             <span class="admin-user-role-badge"><i class="fas fa-shield-alt"></i> Administrator</span>
           </div>
         </div>
@@ -247,7 +269,7 @@
             <div class="admin-hero-eyebrow">
               <i class="fas fa-shield-halved"></i> Management Console
             </div>
-            <h1 class="admin-hero-heading">GK India Academy Administration</h1>
+            <h1 class="admin-hero-heading">GKTEST ACADEMY Administration</h1>
             <p class="admin-hero-welcome">
               Welcome back, <strong id="admin-display-name">Academy Administrator</strong>. Manage topics, questions, current affairs, exams, and candidate inquiries.
             </p>
@@ -768,6 +790,119 @@
               </thead>
               <tbody id="messages-table-body">
                 <!-- Rendered dynamically -->
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- ===================================================================
+             VIEW 8: REGISTERED STUDENTS & PRACTICE STATISTICS
+             =================================================================== -->
+        <section id="view-students" class="admin-view-panel">
+          <div class="admin-section-header">
+            <div>
+              <h2 class="admin-section-title">Registered Students &amp; Practice Statistics</h2>
+              <p class="admin-section-subtitle">View aspirant registrations, target exams, and live MCQ practice metrics from Supabase</p>
+            </div>
+            <button type="button" class="admin-btn-action" id="btn-refresh-students">
+              <i class="fas fa-rotate"></i> Refresh Data
+            </button>
+          </div>
+
+          <div class="admin-stats-grid" style="margin-bottom:24px;">
+            <div class="admin-stat-card">
+              <div class="admin-stat-icon blue"><i class="fas fa-user-graduate"></i></div>
+              <div class="admin-stat-info">
+                <span class="admin-stat-val" id="admin-stat-students">0</span>
+                <span class="admin-stat-label">Registered Students</span>
+              </div>
+            </div>
+            <div class="admin-stat-card">
+              <div class="admin-stat-icon green"><i class="fas fa-circle-question"></i></div>
+              <div class="admin-stat-info">
+                <span class="admin-stat-val" id="admin-stat-attempts">0</span>
+                <span class="admin-stat-label">Total MCQ Attempts</span>
+              </div>
+            </div>
+            <div class="admin-stat-card">
+              <div class="admin-stat-icon gold"><i class="fas fa-bullseye"></i></div>
+              <div class="admin-stat-info">
+                <span class="admin-stat-val" id="admin-stat-accuracy">0%</span>
+                <span class="admin-stat-label">Avg Student Accuracy</span>
+              </div>
+            </div>
+            <div class="admin-stat-card">
+              <div class="admin-stat-icon purple"><i class="fas fa-bolt"></i></div>
+              <div class="admin-stat-info">
+                <span class="admin-stat-val" id="admin-stat-completions">0</span>
+                <span class="admin-stat-label">Speed Challenge Runs</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="admin-table-container">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Full Name</th>
+                  <th>Email</th>
+                  <th>Target Government Exam</th>
+                  <th>Registered Date</th>
+                  <th>MCQs Attempted</th>
+                  <th>Accuracy</th>
+                </tr>
+              </thead>
+              <tbody id="students-table-body">
+                <tr><td colspan="6" style="text-align:center; padding:24px; color:#64748b;">Open this tab when connected to Supabase to view registered students.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- ===================================================================
+             VIEW 9: DAILY CHALLENGES MANAGER
+             =================================================================== -->
+        <section id="view-daily-challenges" class="admin-view-panel">
+          <div class="admin-section-header">
+            <div>
+              <h2 class="admin-section-title">Daily Speed Challenges (1-Minute Rapid Sprint)</h2>
+              <p class="admin-section-subtitle">Schedule daily timed MCQ challenges for the Aspirant Student Portal</p>
+            </div>
+          </div>
+
+          <div class="admin-card" style="background:#fff; border:1px solid var(--admin-border); border-radius:14px; padding:20px; margin-bottom:24px;">
+            <h3 style="font-size:1.05rem; margin-bottom:14px;">Create / Update Daily Challenge</h3>
+            <form id="admin-daily-challenge-form" style="display:grid; grid-template-columns:180px 1fr 1fr auto; gap:12px; align-items:end;">
+              <div>
+                <label for="dc-date" class="admin-form-label">Challenge Date</label>
+                <input type="date" id="dc-date" class="admin-input" required />
+              </div>
+              <div>
+                <label for="dc-title" class="admin-form-label">Challenge Title</label>
+                <input type="text" id="dc-title" class="admin-input" placeholder="e.g. Daily Speed Challenge — Polity & History" required />
+              </div>
+              <div>
+                <label for="dc-qids" class="admin-form-label">Question IDs (comma-separated)</label>
+                <input type="text" id="dc-qids" class="admin-input" placeholder="q-1, q-2, q-3, q-4, q-5" required />
+              </div>
+              <button type="submit" class="admin-btn-primary" style="height:42px; padding:0 18px;">
+                <i class="fas fa-plus"></i> Save Challenge
+              </button>
+            </form>
+          </div>
+
+          <div class="admin-table-container">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>Date</th>
+                  <th>Title</th>
+                  <th>Question IDs</th>
+                  <th>Created</th>
+                </tr>
+              </thead>
+              <tbody id="challenges-table-body">
+                <tr><td colspan="4" style="text-align:center; padding:24px; color:#64748b;">No daily challenges loaded yet.</td></tr>
               </tbody>
             </table>
           </div>

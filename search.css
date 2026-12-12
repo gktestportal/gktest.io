@@ -1,16 +1,16 @@
 /* ==============================================================================
-   GK INDIA ACADEMY — GLOBAL SEARCH & OMNI-PALETTE STYLES
+   GKTEST ACADEMY — GLOBAL SEARCH & OMNI-PALETTE STYLES
    ============================================================================== */
 
 /* 1. Header Search Trigger Button */
 .btn-global-search-trigger {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  color: #94a3b8;
-  padding: 8px 16px;
+  gap: 8px;
+  background: #f1f5f9;
+  border: 1px solid #cbd5e1;
+  color: #475569;
+  padding: 8px 14px;
   border-radius: var(--radius-pill, 9999px);
   font-size: 0.85rem;
   font-family: inherit;
@@ -18,31 +18,32 @@
   cursor: pointer;
   transition: all 0.2s ease;
   outline: none;
+  flex-shrink: 0;
 }
 
 .btn-global-search-trigger:hover {
-  background: rgba(255, 255, 255, 0.14);
-  border-color: var(--gold-primary, #f59e0b);
-  color: #ffffff;
+  background: #eff6ff;
+  border-color: var(--blue-primary, #1d4ed8);
+  color: var(--navy-primary, #0f2744);
   transform: translateY(-1px);
 }
 
 .btn-global-search-trigger i {
-  color: var(--gold-primary, #f59e0b);
+  color: var(--blue-primary, #1d4ed8);
   font-size: 0.9rem;
 }
 
 .search-trigger-text {
-  max-width: 170px;
+  max-width: 110px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .search-kbd-badge {
-  background: rgba(0, 0, 0, 0.35);
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  color: #cbd5e1;
+  background: #e2e8f0;
+  border: 1px solid #cbd5e1;
+  color: #334155;
   padding: 2px 7px;
   border-radius: 6px;
   font-size: 0.72rem;

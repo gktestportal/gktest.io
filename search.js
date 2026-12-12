@@ -1,5 +1,5 @@
 /**
- * GK INDIA ACADEMY — GLOBAL SEARCH & OMNI-PALETTE CONTROLLER
+ * GKTEST ACADEMY — GLOBAL SEARCH & OMNI-PALETTE CONTROLLER
  * Comprehensive search across:
  * 1. Topics
  * 2. Questions (MCQs)
@@ -367,12 +367,12 @@
       id: 'page-contact',
       type: 'topic',
       category: 'Help Desk & Support',
-      title: 'Contact GK India Academy — Official Academic Email & Inquiries',
-      description: 'Reach our editorial desk at gkindiaacademy100@gmail.com. Submit question key corrections, exam syllabus queries, and join YouTube & Telegram groups.',
+      title: 'Contact GKTEST ACADEMY — Official Academic Email & Inquiries',
+      description: 'Reach our editorial desk at contact@gktest.io. Submit question key corrections, exam syllabus queries, and join YouTube & Telegram groups.',
       url: '/contact.html',
       badgeClass: 'badge-topic',
       icon: 'fa-headset',
-      keywords: ['contact', 'email', 'support', 'help', 'gkindiaacademy100@gmail.com', 'inquiry', 'correction', 'feedback', 'telegram', 'youtube channel']
+      keywords: ['contact', 'email', 'support', 'help', 'contact@gktest.io', 'inquiry', 'correction', 'feedback', 'telegram', 'youtube channel']
     }
   ];
 
@@ -455,7 +455,7 @@
               <span class="shortcut-hint"><kbd>ESC</kbd> Close</span>
             </div>
             <div>
-              <strong>GK India Academy</strong> Search Engine
+              <strong>GKTEST ACADEMY</strong> Search Engine
             </div>
           </div>
 

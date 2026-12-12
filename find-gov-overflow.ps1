@@ -1,5 +1,5 @@
 # ==============================================================================
-# GK INDIA ACADEMY — FIND OVERFLOWING ELEMENTS ON GOVERNMENT EXAMS PAGE
+# GKTEST ACADEMY — FIND OVERFLOWING ELEMENTS ON GOVERNMENT EXAMS PAGE
 # ==============================================================================
 $ErrorActionPreference = "Stop"
 

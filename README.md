@@ -1,1 +1,1 @@
-# gk-india-academy
+# gktest-academy

@@ -1,5 +1,5 @@
 # ==============================================================================
-# GK INDIA ACADEMY — GLOBAL SEARCH MODAL & INTERACTION TEST
+# GKTEST ACADEMY — GLOBAL SEARCH MODAL & INTERACTION TEST
 # ==============================================================================
 $ErrorActionPreference = "Stop"
 

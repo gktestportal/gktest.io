@@ -6,7 +6,7 @@
 
   <!-- 1. Home Page -->
   <url>
-    <loc>https://gkindiaacademy.com/</loc>
+    <loc>https://gktest.io/</loc>
     <lastmod>2026-09-30</lastmod>
     <changefreq>daily</changefreq>
     <priority>1.0</priority>
@@ -14,7 +14,7 @@
 
   <!-- 2. Government Examinations Hub -->
   <url>
-    <loc>https://gkindiaacademy.com/government-exams</loc>
+    <loc>https://gktest.io/government-exams</loc>
     <lastmod>2026-09-30</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.9</priority>
@@ -22,15 +22,23 @@
 
   <!-- 3. Practice MCQs Portal -->
   <url>
-    <loc>https://gkindiaacademy.com/mcqs/</loc>
-    <lastmod>2026-09-30</lastmod>
+    <loc>https://gktest.io/mcqs/</loc>
+    <lastmod>2026-12-12</lastmod>
     <changefreq>daily</changefreq>
     <priority>0.9</priority>
   </url>
 
+  <!-- 3b. Aspirant Student Portal -->
+  <url>
+    <loc>https://gktest.io/student/</loc>
+    <lastmod>2026-12-12</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
   <!-- 4. General Knowledge Subjects Overview -->
   <url>
-    <loc>https://gkindiaacademy.com/gk.html</loc>
+    <loc>https://gktest.io/gk.html</loc>
     <lastmod>2026-09-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
@@ -38,84 +46,84 @@
 
   <!-- 5. Subject Portals -->
   <url>
-    <loc>https://gkindiaacademy.com/subjects/indian-geography.html</loc>
+    <loc>https://gktest.io/subjects/indian-geography.html</loc>
     <lastmod>2026-09-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
 
   <url>
-    <loc>https://gkindiaacademy.com/subjects/indian-history.html</loc>
+    <loc>https://gktest.io/subjects/indian-history.html</loc>
     <lastmod>2026-09-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
 
   <url>
-    <loc>https://gkindiaacademy.com/subjects/indian-polity.html</loc>
+    <loc>https://gktest.io/subjects/indian-polity.html</loc>
     <lastmod>2026-09-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
 
   <url>
-    <loc>https://gkindiaacademy.com/subjects/indian-economy.html</loc>
+    <loc>https://gktest.io/subjects/indian-economy.html</loc>
     <lastmod>2026-09-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
 
   <url>
-    <loc>https://gkindiaacademy.com/subjects/general-science.html</loc>
+    <loc>https://gktest.io/subjects/general-science.html</loc>
     <lastmod>2026-09-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
 
   <url>
-    <loc>https://gkindiaacademy.com/subjects/environment-ecology.html</loc>
+    <loc>https://gktest.io/subjects/environment-ecology.html</loc>
     <lastmod>2026-09-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
 
   <url>
-    <loc>https://gkindiaacademy.com/subjects/art-culture.html</loc>
+    <loc>https://gktest.io/subjects/art-culture.html</loc>
     <lastmod>2026-09-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
 
   <url>
-    <loc>https://gkindiaacademy.com/subjects/static-gk.html</loc>
+    <loc>https://gktest.io/subjects/static-gk.html</loc>
     <lastmod>2026-09-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
 
   <url>
-    <loc>https://gkindiaacademy.com/subjects/computer-knowledge.html</loc>
+    <loc>https://gktest.io/subjects/computer-knowledge.html</loc>
     <lastmod>2026-09-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
 
   <url>
-    <loc>https://gkindiaacademy.com/subjects/sports.html</loc>
+    <loc>https://gktest.io/subjects/sports.html</loc>
     <lastmod>2026-09-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
 
   <url>
-    <loc>https://gkindiaacademy.com/subjects/awards-honours.html</loc>
+    <loc>https://gktest.io/subjects/awards-honours.html</loc>
     <lastmod>2026-09-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
 
   <url>
-    <loc>https://gkindiaacademy.com/subjects/important-days.html</loc>
+    <loc>https://gktest.io/subjects/important-days.html</loc>
     <lastmod>2026-09-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
@@ -123,35 +131,35 @@
 
   <!-- 6. Legal & Compliance Portals -->
   <url>
-    <loc>https://gkindiaacademy.com/privacy-policy.html</loc>
+    <loc>https://gktest.io/privacy-policy.html</loc>
     <lastmod>2026-09-30</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
 
   <url>
-    <loc>https://gkindiaacademy.com/terms.html</loc>
+    <loc>https://gktest.io/terms.html</loc>
     <lastmod>2026-09-30</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
 
   <url>
-    <loc>https://gkindiaacademy.com/disclaimer.html</loc>
+    <loc>https://gktest.io/disclaimer.html</loc>
     <lastmod>2026-09-30</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>
   </url>
 
   <url>
-    <loc>https://gkindiaacademy.com/contact.html</loc>
+    <loc>https://gktest.io/contact.html</loc>
     <lastmod>2026-09-30</lastmod>
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>
 
   <url>
-    <loc>https://gkindiaacademy.com/cookie-policy.html</loc>
+    <loc>https://gktest.io/cookie-policy.html</loc>
     <lastmod>2026-09-30</lastmod>
     <changefreq>monthly</changefreq>
     <priority>0.5</priority>

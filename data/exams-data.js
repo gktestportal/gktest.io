@@ -1,5 +1,5 @@
 /**
- * GK INDIA ACADEMY — Centralized Government Exams Data Store
+ * GKTEST ACADEMY — Centralized Government Exams Data Store
  * Modular, extensible and future-database ready (REST / Firebase / Supabase / SQL)
  */
 
