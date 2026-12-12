@@ -1373,7 +1373,7 @@ window.openVideoPlayer = function(title, description) {
     <p style="color:#64748b; font-size:0.92rem; line-height:1.6;">${description}</p>
   `;
   showAppModal('Video Lecture Preview', modalContent, 'Watch on YouTube', () => {
-    window.open('https://www.youtube.com', '_blank');
+    window.open('https://www.youtube.com/@GKIndia-Academy', '_blank');
   });
 };
 
