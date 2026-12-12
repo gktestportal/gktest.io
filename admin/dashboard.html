@@ -1447,7 +1447,7 @@
         if (loadingText) loadingText.textContent = 'Verifying Administrator Access...';
 
         AdminAuth.requireAuth(
-          function (user) {
+          async function (user, session) {
             // Authenticated Admin Verified
             const email = user.email || 'Admin';
             const name = user.user_metadata?.full_name || email.split('@')[0] || 'Admin';
@@ -1455,6 +1455,19 @@
             if (displayName) displayName.textContent = name;
             if (sidebarEmail) sidebarEmail.textContent = email;
             if (sidebarAvatar) sidebarAvatar.textContent = name.charAt(0).toUpperCase();
+
+            const isDemoSession = !!(session && session.access_token && String(session.access_token).startsWith('demo_admin_jwt_'));
+            const unconfiguredAlert = document.getElementById('admin-unconfigured-alert');
+
+            if (!isDemoSession) {
+              const client = await AdminAuth.getClient().catch(() => null);
+              if (client && window.AdminStore && window.AdminStore.syncFromSupabase) {
+                await window.AdminStore.syncFromSupabase(client).catch(() => {});
+              }
+              if (unconfiguredAlert) unconfiguredAlert.style.display = 'none';
+            } else if (unconfiguredAlert) {
+              unconfiguredAlert.style.display = 'flex';
+            }
 
             // Reveal dashboard, remove cloak
             if (loadingCloak) loadingCloak.style.display = 'none';

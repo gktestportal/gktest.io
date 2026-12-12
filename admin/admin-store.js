@@ -559,6 +559,171 @@
     }
   }
 
+  let activeSupabaseClient = null;
+
+  function getTableName(collectionName) {
+    switch (collectionName) {
+      case 'topics': return 'topics';
+      case 'questions': return 'questions';
+      case 'currentAffairs':
+      case 'affairs': return 'current_affairs';
+      case 'exams': return 'government_exams';
+      case 'studyMaterials':
+      case 'materials': return 'study_materials';
+      case 'messages':
+      case 'contactMessages': return 'contact_messages';
+      default: return null;
+    }
+  }
+
+  function mapFromDb(table, row) {
+    if (!row) return row;
+    switch (table) {
+      case 'topics':
+        return {
+          id: row.id, title: row.title, slug: row.slug, subject: row.subject,
+          description: row.description, questionsCount: row.questions_count ?? 0,
+          status: row.status, createdAt: (row.created_at || '').slice(0, 10)
+        };
+      case 'questions':
+        return {
+          id: row.id, question: row.question, topicId: row.topic_id || '',
+          subject: row.subject, options: Array.isArray(row.options) ? row.options : [],
+          correctIndex: row.correct_index ?? 0, explanation: row.explanation,
+          difficulty: row.difficulty || 'Medium', status: row.status,
+          createdAt: (row.created_at || '').slice(0, 10)
+        };
+      case 'current_affairs':
+        return {
+          id: row.id, title: row.title, category: row.category, date: row.date,
+          summary: row.summary, content: row.content,
+          tags: Array.isArray(row.tags) ? row.tags : [], imageUrl: row.image_url || '',
+          status: row.status, createdAt: (row.created_at || '').slice(0, 10)
+        };
+      case 'government_exams':
+        return {
+          id: row.id, title: row.title, agency: row.agency, category: row.category,
+          eligibility: row.eligibility, totalVacancies: row.total_vacancies,
+          examDates: row.exam_dates, stages: row.stages,
+          syllabusSummary: row.syllabus_summary, notificationUrl: row.notification_url || '',
+          status: row.status, createdAt: (row.created_at || '').slice(0, 10)
+        };
+      case 'study_materials':
+        return {
+          id: row.id, title: row.title, subject: row.subject, fileType: row.file_type,
+          fileSize: row.file_size, pages: row.pages, downloadUrl: row.download_url,
+          description: row.description, status: row.status,
+          createdAt: (row.created_at || '').slice(0, 10)
+        };
+      case 'contact_messages':
+        return {
+          id: row.id, name: row.name, email: row.email, subject: row.subject,
+          message: row.message, date: row.date, status: row.status,
+          replyNote: row.reply_note || ''
+        };
+      default:
+        return row;
+    }
+  }
+
+  function mapToDb(table, item) {
+    switch (table) {
+      case 'topics':
+        return {
+          id: item.id, title: item.title, slug: item.slug, subject: item.subject,
+          description: item.description, questions_count: Number(item.questionsCount) || 0,
+          status: item.status || 'published'
+        };
+      case 'questions':
+        return {
+          id: item.id, question: item.question, topic_id: item.topicId || null,
+          subject: item.subject, options: item.options || [],
+          correct_index: Number(item.correctIndex) || 0, explanation: item.explanation || '',
+          difficulty: item.difficulty || 'Medium', status: item.status || 'published'
+        };
+      case 'current_affairs':
+        return {
+          id: item.id, title: item.title, category: item.category,
+          date: item.date || new Date().toISOString().slice(0, 10),
+          summary: item.summary, content: item.content || item.summary,
+          tags: item.tags || [], image_url: item.imageUrl || null,
+          status: item.status || 'published'
+        };
+      case 'government_exams':
+        return {
+          id: item.id, title: item.title, agency: item.agency, category: item.category,
+          eligibility: item.eligibility, total_vacancies: item.totalVacancies,
+          exam_dates: item.examDates, stages: item.stages,
+          syllabus_summary: item.syllabusSummary, notification_url: item.notificationUrl || null,
+          status: item.status || 'published'
+        };
+      case 'study_materials':
+        return {
+          id: item.id, title: item.title, subject: item.subject,
+          file_type: item.fileType || 'PDF Document', file_size: item.fileSize || '1.0 MB',
+          pages: item.pages || '10 Pages', download_url: item.downloadUrl || '#',
+          description: item.description, status: item.status || 'published'
+        };
+      case 'contact_messages':
+        return {
+          id: item.id, name: item.name, email: item.email, subject: item.subject,
+          message: item.message, date: item.date || new Date().toISOString(),
+          status: item.status || 'unread', reply_note: item.replyNote || ''
+        };
+      default:
+        return item;
+    }
+  }
+
+  async function syncFromSupabase(client) {
+    if (!client) return false;
+    activeSupabaseClient = client;
+
+    const pairs = [
+      ['topics', STORAGE_KEYS.TOPICS],
+      ['questions', STORAGE_KEYS.QUESTIONS],
+      ['current_affairs', STORAGE_KEYS.AFFAIRS],
+      ['government_exams', STORAGE_KEYS.EXAMS],
+      ['study_materials', STORAGE_KEYS.MATERIALS],
+      ['contact_messages', STORAGE_KEYS.MESSAGES]
+    ];
+
+    const results = await Promise.all(
+      pairs.map(([table]) => client.from(table).select('*').order('created_at', { ascending: false }))
+    );
+
+    results.forEach((res, idx) => {
+      const [table, storageKey] = pairs[idx];
+      if (!res.error && Array.isArray(res.data)) {
+        const mapped = res.data.map(row => mapFromDb(table, row));
+        saveCollection(storageKey, mapped);
+      }
+    });
+
+    emitChange('sync', {});
+    return true;
+  }
+
+  function pushToSupabase(action, collectionName, payload) {
+    if (!activeSupabaseClient) return;
+    const table = getTableName(collectionName);
+    if (!table) return;
+
+    if (action === 'add') {
+      activeSupabaseClient.from(table).insert(mapToDb(table, payload)).then(({ error }) => {
+        if (error) console.error('Supabase insert error:', table, error.message);
+      });
+    } else if (action === 'update') {
+      activeSupabaseClient.from(table).update(mapToDb(table, payload)).eq('id', payload.id).then(({ error }) => {
+        if (error) console.error('Supabase update error:', table, error.message);
+      });
+    } else if (action === 'delete') {
+      activeSupabaseClient.from(table).delete().eq('id', payload).then(({ error }) => {
+        if (error) console.error('Supabase delete error:', table, error.message);
+      });
+    }
+  }
+
   // --- CRUD Operations ---
 
   // 1. ADD
@@ -577,6 +742,7 @@
 
     items.unshift(newItem);
     saveCollection(key, items);
+    pushToSupabase('add', collectionName, newItem);
     emitChange('add', { collection: collectionName, item: newItem });
     return newItem;
   }
@@ -598,6 +764,7 @@
     };
 
     saveCollection(key, items);
+    pushToSupabase('update', collectionName, items[index]);
     emitChange('update', { collection: collectionName, item: items[index] });
     return items[index];
   }
@@ -614,6 +781,7 @@
 
     const removed = items.splice(index, 1)[0];
     saveCollection(key, items);
+    pushToSupabase('delete', collectionName, id);
     emitChange('delete', { collection: collectionName, id, removed });
     return true;
   }
@@ -632,6 +800,7 @@
     item.updatedAt = new Date().toISOString();
 
     saveCollection(key, items);
+    pushToSupabase('update', collectionName, item);
     emitChange('togglePublish', { collection: collectionName, item });
     return item;
   }
@@ -649,6 +818,7 @@
     msg.updatedAt = new Date().toISOString();
 
     saveCollection(STORAGE_KEYS.MESSAGES, messages);
+    pushToSupabase('update', 'messages', msg);
     emitChange('updateMessageStatus', { message: msg });
     return msg;
   }
@@ -745,6 +915,7 @@
     addContactMessage,
 
     // System
+    syncFromSupabase,
     resetAllData,
     subscribe
   };

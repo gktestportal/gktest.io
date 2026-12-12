@@ -52,11 +52,11 @@
         <span id="login-alert-message"></span>
       </div>
 
-      <!-- Config Notice (Displayed when Supabase is not configured in .env) -->
+      <!-- Config Notice (Displayed when Supabase is not configured in .env or GitHub Actions) -->
       <div id="config-notice-box" class="admin-alert admin-alert-warning" role="alert" style="display: none;">
         <i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
         <div>
-          <strong>Configuration Required:</strong> Supabase authentication is not configured yet. Please configure your <code>SUPABASE_URL</code> and <code>SUPABASE_ANON_KEY</code> in the <code>.env</code> file.
+          <strong>Supabase Configuration Required:</strong> Set <code>SUPABASE_URL</code> and <code>SUPABASE_ANON_KEY</code> (Publishable or Anon Public Key) in your local <code>.env</code> file or GitHub Actions repository secrets to enable administrator authentication.
         </div>
       </div>
 
@@ -118,20 +118,19 @@
           <span id="btn-spinner" class="admin-btn-spinner" style="display: none;" aria-hidden="true"></span>
         </button>
 
-        <div style="display: flex; align-items: center; margin: 16px 0 12px; gap: 10px;">
-          <div style="flex: 1; height: 1px; background: var(--admin-border);"></div>
-          <span style="font-size: 0.75rem; color: var(--admin-text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;">or</span>
-          <div style="flex: 1; height: 1px; background: var(--admin-border);"></div>
-        </div>
+        <!-- Local Dev Only Demo Admin Button (Hidden in production and when Supabase is configured) -->
+        <div id="demo-login-container" style="display: none;">
+          <div style="display: flex; align-items: center; margin: 16px 0 12px; gap: 10px;">
+            <div style="flex: 1; height: 1px; background: var(--admin-border);"></div>
+            <span style="font-size: 0.75rem; color: var(--admin-text-muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em;">local dev</span>
+            <div style="flex: 1; height: 1px; background: var(--admin-border);"></div>
+          </div>
 
-        <!-- 1-Click Demo Admin Login Button -->
-        <button type="button" id="demo-login-btn" class="admin-btn-secondary" style="width: 100%; padding: 11px 16px; background: #fff8eb; border: 1.5px dashed #f59e0b; color: #92400e; border-radius: 10px; font-weight: 700; font-size: 0.88rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; transition: all 0.2s ease;">
-          <i class="fas fa-bolt" style="color: #f59e0b;"></i>
-          <span>Instant Demo Admin Access</span>
-        </button>
-        <p style="text-align: center; margin-top: 8px; font-size: 0.74rem; color: var(--admin-text-muted);">
-          Credentials: <code>admin@gktest.io</code> • Password: <code>admin123</code>
-        </p>
+          <button type="button" id="demo-login-btn" class="admin-btn-secondary" style="width: 100%; padding: 11px 16px; background: #fff8eb; border: 1.5px dashed #f59e0b; color: #92400e; border-radius: 10px; font-weight: 700; font-size: 0.88rem; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 8px; transition: all 0.2s ease;">
+            <i class="fas fa-bolt" style="color: #f59e0b;"></i>
+            <span>Local Demo Admin Preview</span>
+          </button>
+        </div>
 
       </form>
 
@@ -243,9 +242,13 @@
       AdminAuth.redirectIfAuthenticated();
 
       // Check if Supabase client config is available
+      const demoLoginContainer = document.getElementById('demo-login-container');
       AdminAuth.getClient().then(function (client) {
         if (!client) {
           configNoticeBox.style.display = 'flex';
+          if (demoLoginContainer && AdminAuth.isLocalDevHost && AdminAuth.isLocalDevHost()) {
+            demoLoginContainer.style.display = 'block';
+          }
         }
       });
 

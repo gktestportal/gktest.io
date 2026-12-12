@@ -158,31 +158,59 @@
     return { valid: true };
   }
 
+  function isLocalDevHost() {
+    if (typeof window === 'undefined' || !window.location) return false;
+    const host = window.location.hostname;
+    return host === 'localhost' || host === '127.0.0.1';
+  }
+
   /**
-   * Check if user possesses the required administrator role
-   * @param {object} user 
+   * Check if user possesses the required administrator role from JWT app_metadata
+   * @param {object} user
    * @returns {boolean}
    */
   function isUserAdmin(user) {
     if (!user) return false;
 
-    // Check app_metadata (preferred Supabase security practice)
+    // Only trust server-controlled app_metadata (never user_metadata alone)
     const appRole = user.app_metadata?.role || user.app_metadata?.roles;
-    if (appRole === 'admin' || (Array.isArray(appRole) && appRole.includes('admin'))) {
+    if (appRole === 'admin' || appRole === 'super_admin' || appRole === 'editor' ||
+        (Array.isArray(appRole) && (appRole.includes('admin') || appRole.includes('super_admin')))) {
       return true;
     }
 
-    // Check user_metadata (custom user claims)
-    const userRole = user.user_metadata?.role;
-    if (userRole === 'admin' || user.user_metadata?.is_admin === true) {
-      return true;
-    }
-
-    // Supabase service / elevated role check
     if (user.role === 'admin' || user.role === 'service_role') {
       return true;
     }
 
+    return false;
+  }
+
+  /**
+   * Verify administrator role via JWT app_metadata OR public.admin_profiles table
+   * @param {object} client
+   * @param {object} user
+   * @returns {Promise<boolean>}
+   */
+  async function verifyAdminRole(client, user) {
+    if (!user) return false;
+    if (isUserAdmin(user)) return true;
+    if (!client) return false;
+
+    try {
+      const { data, error } = await client
+        .from('admin_profiles')
+        .select('role, is_active')
+        .eq('id', user.id)
+        .eq('is_active', true)
+        .maybeSingle();
+
+      if (!error && data && ['admin', 'super_admin', 'editor'].includes(data.role)) {
+        return true;
+      }
+    } catch (_) {
+      // Table may not be reachable
+    }
     return false;
   }
 
@@ -207,14 +235,9 @@
     // 2. Client Initialization Check
     const client = await getClient();
     if (!client) {
-      // Local Demo Administrator fallback for development and preview
-      const cleanEmail = email.trim().toLowerCase();
-      if (cleanEmail === 'admin@gktest.io' && (password === 'admin123' || password === 'admin' || password === 'admin@2026')) {
-        return loginDemo();
-      }
       return {
         success: false,
-        message: 'Supabase is not configured yet. You can sign in using Demo Admin (admin@gktest.io / admin123) or click "Demo Admin Sign In" below.',
+        message: 'Supabase is not configured yet. Please configure SUPABASE_URL and SUPABASE_ANON_KEY in your .env file (or GitHub Actions repository secrets).',
         isConfigError: true
       };
     }
@@ -227,13 +250,6 @@
       });
 
       if (error) {
-        // Fallback check for demo credentials even if Supabase project is not yet provisioned with admin user
-        const cleanEmail = email.trim().toLowerCase();
-        if (cleanEmail === 'admin@gktest.io' && (password === 'admin123' || password === 'admin')) {
-          return loginDemo();
-        }
-
-        // Sanitize error messages: never reveal database details or whether email exists
         if (
           error.status === 400 || 
           error.message.toLowerCase().includes('invalid login credentials') ||
@@ -253,10 +269,9 @@
         return { success: false, message: 'Invalid email or password.' };
       }
 
-      // 4. Role Authorization Verification
-      const hasAdminRole = isUserAdmin(data.user);
+      // 4. Role Authorization Verification (app_metadata or admin_profiles)
+      const hasAdminRole = await verifyAdminRole(client, data.user);
       if (!hasAdminRole) {
-        // Immediately sign out unauthorized non-admin user
         await client.auth.signOut();
         return {
           success: false,
@@ -271,10 +286,6 @@
       };
 
     } catch (err) {
-      // Check demo admin fallback
-      if (email.trim().toLowerCase() === 'admin@gktest.io' && (password === 'admin123' || password === 'admin')) {
-        return loginDemo();
-      }
       return {
         success: false,
         message: 'Unable to connect to the authentication service. Please check your network connection.'
@@ -283,9 +294,16 @@
   }
 
   /**
-   * One-click Demo Admin Sign In
+   * Local Development Demo Admin Sign In (Disabled in Production & when Supabase is configured)
    */
   async function loginDemo() {
+    if (!isLocalDevHost()) {
+      return { success: false, message: 'Demo admin login is disabled in production.' };
+    }
+    const client = await getClient().catch(() => null);
+    if (client) {
+      return { success: false, message: 'Supabase is configured. Please sign in with your administrator account.' };
+    }
     const demoUser = {
       id: 'admin_usr_001',
       email: 'admin@gktest.io',
@@ -354,18 +372,7 @@
    * @returns {Promise<{ session: object|null, user: object|null, isAdmin: boolean, isConfigured: boolean, isDemo?: boolean, error: string|null }>}
    */
   async function getCurrentSession() {
-    // 1. Check local demo admin session first
-    try {
-      const stored = localStorage.getItem('GK_ADMIN_SESSION') || sessionStorage.getItem('GK_ADMIN_SESSION');
-      if (stored) {
-        const parsed = JSON.parse(stored);
-        if (parsed && parsed.user && parsed.session) {
-          return { session: parsed.session, user: parsed.user, isAdmin: true, isConfigured: true, isDemo: true, error: null };
-        }
-      }
-    } catch (_) {}
-
-    // 2. Check Supabase client
+    // 1. Check Supabase client first
     let client = null;
     try {
       client = await withTimeout(getClient(), 3500, 'Supabase client initialization timed out.');
@@ -374,7 +381,18 @@
     }
 
     if (!client) {
-      // Supabase is not configured yet
+      // Local demo session only allowed on localhost when Supabase is not configured
+      if (isLocalDevHost()) {
+        try {
+          const stored = localStorage.getItem('GK_ADMIN_SESSION') || sessionStorage.getItem('GK_ADMIN_SESSION');
+          if (stored) {
+            const parsed = JSON.parse(stored);
+            if (parsed && parsed.user && parsed.session) {
+              return { session: parsed.session, user: parsed.user, isAdmin: true, isConfigured: false, isDemo: true, error: null };
+            }
+          }
+        } catch (_) {}
+      }
       return { session: null, user: null, isAdmin: false, isConfigured: false, error: null };
     }
 
@@ -391,7 +409,7 @@
       }
 
       const user = data.session.user;
-      const isAdmin = isUserAdmin(user);
+      const isAdmin = await verifyAdminRole(client, user);
       return { session: data.session, user, isAdmin, isConfigured: true, error: null };
     } catch (err) {
       return { session: null, user: null, isAdmin: false, isConfigured: true, error: err.message || 'Authentication service error' };
@@ -520,6 +538,8 @@
     validateEmail,
     validatePassword,
     isUserAdmin,
+    verifyAdminRole,
+    isLocalDevHost,
     login,
     loginDemo,
     logout,
