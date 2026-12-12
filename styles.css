@@ -943,7 +943,10 @@ h1, h2, h3, h4, h5, h6 {
   position: relative;
   padding-top: 64px;
   padding-bottom: 90px;
-  background: linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
+  background:
+    radial-gradient(circle at 88% 12%, rgba(37, 99, 235, 0.08) 0%, transparent 45%),
+    radial-gradient(circle at 10% 85%, rgba(245, 158, 11, 0.07) 0%, transparent 42%),
+    linear-gradient(180deg, #ffffff 0%, #f8fafc 100%);
   overflow: hidden;
 }
 
@@ -1142,14 +1145,15 @@ h1, h2, h3, h4, h5, h6 {
 .hero-graphic-card {
   background-color: #ffffff;
   border-radius: var(--radius-xl);
-  box-shadow: var(--shadow-xl);
+  box-shadow: 0 24px 48px -12px rgba(15, 39, 68, 0.16), 0 0 0 1px rgba(191, 219, 254, 0.6);
   border: 1px solid var(--border-subtle);
   overflow: hidden;
-  transition: transform var(--transition-normal);
+  transition: transform var(--transition-smooth), box-shadow var(--transition-smooth);
 }
 
 .hero-graphic-card:hover {
-  transform: translateY(-4px);
+  transform: translateY(-6px);
+  box-shadow: 0 28px 56px -12px rgba(29, 78, 216, 0.2), 0 0 0 1px rgba(59, 130, 246, 0.35);
 }
 
 .graphic-header-bar {
@@ -1342,10 +1346,10 @@ h1, h2, h3, h4, h5, h6 {
 
 /* --- 10. STATISTICS STRIP --- */
 .stats-strip-section {
-  background-color: var(--navy-primary);
+  background: linear-gradient(135deg, var(--navy-darkest) 0%, var(--navy-primary) 55%, var(--navy-medium) 100%);
   color: #ffffff;
   padding: 44px 0;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 2px solid rgba(245, 158, 11, 0.45);
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
 }
 
@@ -2206,11 +2210,11 @@ h1, h2, h3, h4, h5, h6 {
   border-radius: var(--radius-lg);
   padding: 32px 26px;
   box-shadow: var(--shadow-sm);
-  transition: all var(--transition-normal);
+  transition: all var(--transition-smooth);
 }
 
 .why-card:hover {
-  transform: translateY(-5px);
+  transform: translateY(-6px);
   box-shadow: var(--shadow-hover);
   border-color: var(--blue-border);
 }
@@ -2225,6 +2229,11 @@ h1, h2, h3, h4, h5, h6 {
   font-size: 1.5rem;
   margin-bottom: 22px;
   color: #ffffff;
+  transition: transform var(--transition-normal);
+}
+
+.why-card:hover .why-icon-box {
+  transform: scale(1.08) rotate(-3deg);
 }
 
 .blue-grad { background: linear-gradient(135deg, #1d4ed8, #3b82f6); }
