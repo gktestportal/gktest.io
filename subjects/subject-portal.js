@@ -158,8 +158,45 @@
 
     renderActivePanel();
 
-    // 3. Fetch additional published items from Supabase in background & re-render
-    const client = await loadPublicSupabaseClient();
+    // 3. Fetch additional published items from SQLite (if running server.py) or Supabase
+    let loadedFromSqlite = false;
+    try {
+      const hRes = await fetch('/api/sqlite/health', { cache: 'no-store' });
+      if (hRes.ok) {
+        const h = await hRes.json();
+        if (h && h.ok) {
+          loadedFromSqlite = true;
+          const sRes = await fetch('/api/public/subject?name=' + encodeURIComponent(subjectName), { cache: 'no-store' });
+          if (sRes.ok) {
+            const d = await sRes.json();
+            (d.chapters || []).forEach((c) => {
+              if (!state.chapters.some((sc) => sc.title === c.title)) {
+                state.chapters.push({ id: c.id, number: c.chapter_number || state.chapters.length + 1, title: c.title, notes: c.description || '', topics: [] });
+              }
+            });
+            (d.topics || []).forEach((t) => {
+              if (!state.chapters.some((sc) => sc.title === t.title)) {
+                state.chapters.push({ id: t.id, number: state.chapters.length + 1, title: t.title, notes: t.notes_content || t.description || '', topics: [t.title] });
+              }
+            });
+            (d.questions || []).forEach((q) => {
+              if (!state.questions.some((sq) => sq.id === q.id || sq.question === q.question)) {
+                state.questions.push({ id: q.id, chapter: q.chapter || 'General', question: q.question, options: Array.isArray(q.options) ? q.options : [], correctIndex: q.correct_index ?? 0, explanation: q.explanation || '', difficulty: q.difficulty || 'Medium', type: q.question_type || 'MCQ', exam: q.exam_tag || 'All Exams' });
+              }
+            });
+            (d.study_materials || []).forEach((m) => {
+              if (!state.pdfs.some((p) => p.id === m.id || p.title === m.title)) {
+                state.pdfs.push({ id: m.id, title: m.title, fileType: m.file_type || 'PDF Document', fileSize: m.file_size || '2.0 MB', pages: m.pages || '20 Pages', url: m.download_url || '#', description: m.description || '' });
+              }
+            });
+            populateChapterDropdown();
+            renderActivePanel();
+          }
+        }
+      }
+    } catch (_) {}
+
+    const client = loadedFromSqlite ? null : await loadPublicSupabaseClient();
     if (client) {
       const [chapRes, topRes, qRes, matRes] = await Promise.all([
         client.from('chapters').select('*').eq('subject', subjectName).eq('status', 'published').order('chapter_number'),

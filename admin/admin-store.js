@@ -679,6 +679,31 @@
     if (!client) return false;
     activeSupabaseClient = client;
 
+    if (client.__isSqlite) {
+      const token = localStorage.getItem('GK_SQLITE_ADMIN_TOKEN') || '';
+      const res = await fetch('/api/admin/sync', {
+        headers: { 'Authorization': 'Bearer ' + token },
+        cache: 'no-store'
+      });
+      if (!res.ok) return false;
+      const data = await res.json();
+      const mapPairs = [
+        ['topics', STORAGE_KEYS.TOPICS, data.topics],
+        ['questions', STORAGE_KEYS.QUESTIONS, data.questions],
+        ['current_affairs', STORAGE_KEYS.AFFAIRS, data.current_affairs],
+        ['government_exams', STORAGE_KEYS.EXAMS, data.government_exams],
+        ['study_materials', STORAGE_KEYS.MATERIALS, data.study_materials],
+        ['contact_messages', STORAGE_KEYS.MESSAGES, data.contact_messages]
+      ];
+      mapPairs.forEach(([table, storageKey, rows]) => {
+        if (Array.isArray(rows)) {
+          saveCollection(storageKey, rows.map(r => mapFromDb(table, r)));
+        }
+      });
+      emitChange('sync', {});
+      return true;
+    }
+
     const pairs = [
       ['topics', STORAGE_KEYS.TOPICS],
       ['questions', STORAGE_KEYS.QUESTIONS],
@@ -708,6 +733,22 @@
     if (!activeSupabaseClient) return;
     const table = getTableName(collectionName);
     if (!table) return;
+
+    if (activeSupabaseClient.__isSqlite) {
+      const token = localStorage.getItem('GK_SQLITE_ADMIN_TOKEN') || '';
+      const body = action === 'delete'
+        ? { action: 'delete', table, id: payload }
+        : { action, table, row: mapToDb(table, payload) };
+      fetch('/api/admin/mutate', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer ' + token
+        },
+        body: JSON.stringify(body)
+      }).catch(err => console.error('SQLite mutate error:', table, err));
+      return;
+    }
 
     if (action === 'add') {
       activeSupabaseClient.from(table).insert(mapToDb(table, payload)).then(({ error }) => {

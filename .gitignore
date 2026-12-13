@@ -23,5 +23,7 @@ desktop.ini
 *.sln
 # Database Backups & Local Snapshots
 backups/
+data/*.db
+data/*.db-*
 *.dump
 *.sql.bak

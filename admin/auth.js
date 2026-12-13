@@ -92,10 +92,29 @@
     return null;
   }
 
+  let sqliteEnabled = null;
+
+  async function isSqliteBackend() {
+    if (sqliteEnabled !== null) return sqliteEnabled;
+    try {
+      const res = await fetch('/api/sqlite/health', { cache: 'no-store' });
+      if (res.ok) {
+        const d = await res.json();
+        sqliteEnabled = Boolean(d && d.ok);
+        return sqliteEnabled;
+      }
+    } catch (_) {}
+    sqliteEnabled = false;
+    return false;
+  }
+
   /**
-   * Initialize Supabase client
+   * Initialize Supabase client (or SQLite client marker when running local SQLite server)
    */
   async function getClient() {
+    if (await isSqliteBackend()) {
+      return { __isSqlite: true };
+    }
     if (supabaseClient) return supabaseClient;
     if (initPromise) return initPromise;
 
@@ -242,6 +261,27 @@
       };
     }
 
+    // 2b. SQLite Backend Login
+    if (client.__isSqlite) {
+      try {
+        const res = await fetch('/api/admin/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: email.trim(), password })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.success) {
+          return { success: false, message: data.message || 'Invalid email or password.' };
+        }
+        try {
+          localStorage.setItem('GK_SQLITE_ADMIN_TOKEN', data.session.access_token);
+        } catch (_) {}
+        return { success: true, user: data.user, session: data.session };
+      } catch (_) {
+        return { success: false, message: 'Unable to reach local SQLite server.' };
+      }
+    }
+
     try {
       // 3. Supabase Auth Sign In
       const { data, error } = await client.auth.signInWithPassword({
@@ -349,10 +389,18 @@
    */
   async function logout() {
     try {
+      const sqliteToken = localStorage.getItem('GK_SQLITE_ADMIN_TOKEN');
+      if (sqliteToken) {
+        await fetch('/api/admin/logout', {
+          method: 'POST',
+          headers: { 'Authorization': 'Bearer ' + sqliteToken }
+        }).catch(() => null);
+        localStorage.removeItem('GK_SQLITE_ADMIN_TOKEN');
+      }
       localStorage.removeItem('GK_ADMIN_SESSION');
       sessionStorage.removeItem('GK_ADMIN_SESSION');
       const client = await getClient().catch(() => null);
-      if (client && client.auth) {
+      if (client && !client.__isSqlite && client.auth) {
         await client.auth.signOut().catch(() => null);
       }
     } catch (_) {
@@ -394,6 +442,27 @@
         } catch (_) {}
       }
       return { session: null, user: null, isAdmin: false, isConfigured: false, error: null };
+    }
+
+    if (client.__isSqlite) {
+      const token = localStorage.getItem('GK_SQLITE_ADMIN_TOKEN');
+      if (!token) {
+        return { session: null, user: null, isAdmin: false, isConfigured: true, error: null };
+      }
+      try {
+        const res = await fetch('/api/admin/session', {
+          headers: { 'Authorization': 'Bearer ' + token },
+          cache: 'no-store'
+        });
+        const data = await res.json();
+        if (!data || !data.session || !data.user) {
+          localStorage.removeItem('GK_SQLITE_ADMIN_TOKEN');
+          return { session: null, user: null, isAdmin: false, isConfigured: true, error: null };
+        }
+        return { session: data.session, user: data.user, isAdmin: Boolean(data.isAdmin), isConfigured: true, error: null };
+      } catch (err) {
+        return { session: null, user: null, isAdmin: false, isConfigured: true, error: err.message || 'SQLite session error' };
+      }
     }
 
     try {

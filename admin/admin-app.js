@@ -1478,15 +1478,27 @@
       return;
     }
 
-    const [profilesRes, attemptsRes, resultsRes] = await Promise.all([
-      client.from('student_profiles').select('*').order('created_at', { ascending: false }),
-      client.from('practice_attempts').select('student_id, is_correct'),
-      client.from('challenge_results').select('id')
-    ]);
+    let students = [];
+    let attempts = [];
+    let completions = 0;
 
-    const students = profilesRes.data || [];
-    const attempts = attemptsRes.data || [];
-    const completions = (resultsRes.data || []).length;
+    if (client.__isSqlite) {
+      const token = localStorage.getItem('GK_SQLITE_ADMIN_TOKEN') || '';
+      const res = await fetch('/api/admin/sync', { headers: { 'Authorization': 'Bearer ' + token }, cache: 'no-store' });
+      const data = res.ok ? await res.json() : {};
+      students = data.students || [];
+      attempts = data.attempts || [];
+      completions = (data.challenge_results || []).length;
+    } else {
+      const [profilesRes, attemptsRes, resultsRes] = await Promise.all([
+        client.from('student_profiles').select('*').order('created_at', { ascending: false }),
+        client.from('practice_attempts').select('student_id, is_correct'),
+        client.from('challenge_results').select('id')
+      ]);
+      students = profilesRes.data || [];
+      attempts = attemptsRes.data || [];
+      completions = (resultsRes.data || []).length;
+    }
 
     const totalAttempts = attempts.length;
     const totalCorrect = attempts.filter(a => a.is_correct).length;
@@ -1530,8 +1542,16 @@
       return;
     }
 
-    const { data } = await client.from('daily_challenges').select('*').order('challenge_date', { ascending: false });
-    const list = data || [];
+    let list = [];
+    if (client.__isSqlite) {
+      const token = localStorage.getItem('GK_SQLITE_ADMIN_TOKEN') || '';
+      const res = await fetch('/api/admin/sync', { headers: { 'Authorization': 'Bearer ' + token }, cache: 'no-store' });
+      const data = res.ok ? await res.json() : {};
+      list = data.daily_challenges || [];
+    } else {
+      const { data } = await client.from('daily_challenges').select('*').order('challenge_date', { ascending: false });
+      list = data || [];
+    }
     const badge = document.getElementById('sidebar-challenges-badge');
     if (badge) badge.textContent = list.length;
 
@@ -1572,11 +1592,27 @@
           showToast('Please enter date, title, and at least one question ID.', 'error');
           return;
         }
-        const { error } = await client.from('daily_challenges').upsert({
-          challenge_date: challengeDate,
-          title,
-          question_ids: qids
-        }, { onConflict: 'challenge_date' });
+        let error = null;
+        if (client.__isSqlite) {
+          const token = localStorage.getItem('GK_SQLITE_ADMIN_TOKEN') || '';
+          const res = await fetch('/api/admin/mutate', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+            body: JSON.stringify({
+              action: 'upsert',
+              table: 'daily_challenges',
+              row: { id: 'dc-' + challengeDate, challenge_date: challengeDate, title, question_ids: qids }
+            })
+          });
+          if (!res.ok) error = { message: 'Failed to save challenge to SQLite.' };
+        } else {
+          const res = await client.from('daily_challenges').upsert({
+            challenge_date: challengeDate,
+            title,
+            question_ids: qids
+          }, { onConflict: 'challenge_date' });
+          error = res.error;
+        }
         if (error) {
           showToast(error.message || 'Failed to save challenge.', 'error');
         } else {

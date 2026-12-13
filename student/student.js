@@ -10,6 +10,7 @@
   const PHONE_REGEX = /^\+?[1-9]\d{7,14}$/;
 
   const state = {
+    sqliteMode: false,
     supabase: null,
     user: null,
     profile: null,
@@ -58,6 +59,26 @@
       // Static host without /api/config
     }
     return null;
+  }
+
+  async function checkSqliteBackend() {
+    try {
+      const res = await fetch('/api/sqlite/health', { cache: 'no-store' });
+      if (res.ok) {
+        const d = await res.json();
+        return Boolean(d && d.ok);
+      }
+    } catch (_) {}
+    return false;
+  }
+
+  async function sqliteFetch(url, options = {}) {
+    const token = localStorage.getItem('GK_SQLITE_STUDENT_TOKEN') || sessionStorage.getItem('GK_SQLITE_STUDENT_TOKEN') || '';
+    const headers = Object.assign({ 'Content-Type': 'application/json' }, options.headers || {});
+    if (token) headers['Authorization'] = 'Bearer ' + token;
+    const res = await fetch(url, Object.assign({}, options, { headers }));
+    const data = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, data };
   }
 
   async function initSupabase(persistSession = true) {
@@ -250,7 +271,7 @@
           return;
         }
 
-        if (!state.supabase) {
+        if (!state.sqliteMode && !state.supabase) {
           showAlert('signinAlert', 'warning', 'Supabase authentication is not configured yet. Set SUPABASE_URL and SUPABASE_ANON_KEY to sign in.');
           return;
         }
@@ -279,6 +300,23 @@
 
         if (!password) {
           showAlert('signinAlert', 'error', 'Please enter your password.');
+          return;
+        }
+
+        if (state.sqliteMode) {
+          setButtonLoading(submitBtn, true);
+          const res = await sqliteFetch('/api/student/login', {
+            method: 'POST',
+            body: JSON.stringify({ email: identifier, password })
+          });
+          setButtonLoading(submitBtn, false);
+          if (!res.ok || !res.data.user) {
+            showAlert('signinAlert', 'error', res.data.error || 'Invalid email or password.');
+            return;
+          }
+          const store = keepSignedIn ? localStorage : sessionStorage;
+          store.setItem('GK_SQLITE_STUDENT_TOKEN', res.data.session.access_token);
+          await onAuthenticated(res.data.user);
           return;
         }
 
@@ -340,8 +378,24 @@
           return;
         }
 
-        if (!state.supabase) {
+        if (!state.sqliteMode && !state.supabase) {
           showAlert('registerAlert', 'warning', 'Supabase authentication is not configured yet. Configure SUPABASE_URL and SUPABASE_ANON_KEY to create accounts.');
+          return;
+        }
+
+        if (state.sqliteMode) {
+          setButtonLoading(submitBtn, true);
+          const res = await sqliteFetch('/api/student/register', {
+            method: 'POST',
+            body: JSON.stringify({ full_name: fullName, target_exam: targetExam, email: identifier, password })
+          });
+          setButtonLoading(submitBtn, false);
+          if (!res.ok || !res.data.user) {
+            showAlert('registerAlert', 'error', res.data.error || 'Unable to create account.');
+            return;
+          }
+          localStorage.setItem('GK_SQLITE_STUDENT_TOKEN', res.data.session.access_token);
+          await onAuthenticated(res.data.user);
           return;
         }
 
@@ -384,7 +438,11 @@
     if (logoutBtn) {
       logoutBtn.addEventListener('click', async () => {
         if (state.sprint.timerId) clearInterval(state.sprint.timerId);
-        if (state.supabase) {
+        if (state.sqliteMode) {
+          await sqliteFetch('/api/student/logout', { method: 'POST' }).catch(() => null);
+          localStorage.removeItem('GK_SQLITE_STUDENT_TOKEN');
+          sessionStorage.removeItem('GK_SQLITE_STUDENT_TOKEN');
+        } else if (state.supabase) {
           await state.supabase.auth.signOut();
         }
         state.user = null;
@@ -399,6 +457,13 @@
   }
 
   async function ensureStudentProfile(user, fallbackName, fallbackExam) {
+    if (state.sqliteMode) {
+      return {
+        id: user.id,
+        full_name: user.full_name || user.user_metadata?.full_name || 'Aspirant',
+        target_exam: user.target_exam || user.user_metadata?.target_exam || 'UPSC Civil Services Examination'
+      };
+    }
     if (!state.supabase || !user) return null;
     const { data: existing } = await state.supabase
       .from('student_profiles')
@@ -447,6 +512,29 @@
   }
 
   async function loadDashboardData() {
+    if (state.sqliteMode) {
+      const res = await sqliteFetch('/api/student/dashboard');
+      if (!res.ok) return;
+      const d = res.data;
+      state.topics = d.topics || [];
+      state.questions = d.questions || [];
+      state.bookmarks = d.bookmarks || [];
+      state.attempts = d.attempts || [];
+      state.challenge = d.challenge || null;
+      state.challengeHistory = d.challengeHistory || [];
+      state.challengeResult = state.challenge
+        ? state.challengeHistory.find((r) => r.challenge_id === state.challenge.id) || null
+        : null;
+      populateTopicFilters();
+      renderStats();
+      renderRecommendedPractice();
+      renderPracticeList();
+      renderBookmarksSection();
+      renderHistorySections();
+      renderChallengeStage();
+      return;
+    }
+
     if (!state.supabase || !state.user) return;
 
     const today = new Date().toISOString().slice(0, 10);
@@ -557,6 +645,24 @@
   }
 
   async function toggleBookmark(questionId) {
+    if (state.sqliteMode) {
+      const res = await sqliteFetch('/api/student/bookmarks/toggle', {
+        method: 'POST',
+        body: JSON.stringify({ question_id: questionId })
+      });
+      if (res.ok) {
+        if (res.data.saved && res.data.bookmark) {
+          state.bookmarks.unshift(res.data.bookmark);
+        } else {
+          state.bookmarks = state.bookmarks.filter((b) => b.question_id !== questionId);
+        }
+        renderStats();
+        renderRecommendedPractice();
+        renderPracticeList();
+        renderBookmarksSection();
+      }
+      return;
+    }
     if (!state.supabase || !state.user) return;
     const existing = state.bookmarks.find((b) => b.question_id === questionId);
     if (existing) {
@@ -585,7 +691,7 @@
   }
 
   async function submitMcqAnswer(question, selectedIndex, cardEl) {
-    if (!state.supabase || !state.user) return;
+    if (!state.sqliteMode && (!state.supabase || !state.user)) return;
     const buttons = cardEl.querySelectorAll('.stu-opt-btn');
     buttons.forEach((b) => { b.disabled = true; });
 
@@ -593,24 +699,38 @@
     let correctIndex = question.correct_index;
     let explanation = question.explanation;
 
-    // Prefer server-side RPC if available
-    const { data: rpcData, error: rpcErr } = await state.supabase.rpc('verify_and_record_attempt', {
-      p_question_id: question.id,
-      p_selected_answer: selectedIndex
-    });
-
-    if (!rpcErr && rpcData) {
-      isCorrect = Boolean(rpcData.is_correct);
-      correctIndex = rpcData.correct_index;
-      explanation = rpcData.explanation;
-    } else {
-      isCorrect = selectedIndex === Number(question.correct_index);
-      await state.supabase.from('practice_attempts').insert({
-        student_id: state.user.id,
-        question_id: question.id,
-        selected_answer: selectedIndex,
-        is_correct: isCorrect
+    if (state.sqliteMode) {
+      const res = await sqliteFetch('/api/student/attempts', {
+        method: 'POST',
+        body: JSON.stringify({ question_id: question.id, selected_answer: selectedIndex })
       });
+      if (res.ok) {
+        isCorrect = Boolean(res.data.is_correct);
+        correctIndex = res.data.correct_index;
+        explanation = res.data.explanation;
+      } else {
+        isCorrect = selectedIndex === Number(question.correct_index);
+      }
+    } else {
+      // Prefer server-side RPC if available
+      const { data: rpcData, error: rpcErr } = await state.supabase.rpc('verify_and_record_attempt', {
+        p_question_id: question.id,
+        p_selected_answer: selectedIndex
+      });
+
+      if (!rpcErr && rpcData) {
+        isCorrect = Boolean(rpcData.is_correct);
+        correctIndex = rpcData.correct_index;
+        explanation = rpcData.explanation;
+      } else {
+        isCorrect = selectedIndex === Number(question.correct_index);
+        await state.supabase.from('practice_attempts').insert({
+          student_id: state.user.id,
+          question_id: question.id,
+          selected_answer: selectedIndex,
+          is_correct: isCorrect
+        });
+      }
     }
 
     state.attempts.unshift({
@@ -913,7 +1033,32 @@
     const timeTaken = Math.min(60, Math.max(1, 60 - state.sprint.secondsLeft));
 
     // Persist challenge_result (unique constraint prevents duplicate submission)
-    if (state.supabase && state.user && state.challenge) {
+    if (state.sqliteMode && state.user && state.challenge) {
+      const res = await sqliteFetch('/api/student/challenge/submit', {
+        method: 'POST',
+        body: JSON.stringify({
+          challenge_id: state.challenge.id,
+          score,
+          total_questions: total,
+          time_taken: timeTaken,
+          answers: state.sprint.answers.map((a) => ({
+            question_id: a.question.id,
+            selected_answer: a.chosen,
+            is_correct: a.isCorrect
+          }))
+        })
+      });
+      if (res.ok && res.data.result) {
+        state.challengeResult = res.data.result;
+        state.challengeHistory.unshift(res.data.result);
+        state.sprint.answers.forEach((a) => state.attempts.unshift({
+          question_id: a.question.id,
+          selected_answer: a.chosen,
+          is_correct: a.isCorrect,
+          created_at: new Date().toISOString()
+        }));
+      }
+    } else if (state.supabase && state.user && state.challenge) {
       const { data } = await state.supabase
         .from('challenge_results')
         .insert({
@@ -977,7 +1122,20 @@
 
     document.getElementById('saveTargetExamBtn')?.addEventListener('click', async () => {
       const newExam = document.getElementById('profileTargetExamSelect')?.value;
-      if (!state.supabase || !state.user || !newExam) return;
+      if (!state.user || !newExam) return;
+      if (state.sqliteMode) {
+        const res = await sqliteFetch('/api/student/profile', {
+          method: 'POST',
+          body: JSON.stringify({ target_exam: newExam })
+        });
+        if (res.ok) {
+          state.profile.target_exam = newExam;
+          document.getElementById('heroTargetExamPill').innerHTML = `<i class="fas fa-bullseye"></i> Target: ${escapeHtml(newExam)}`;
+          showAlert('portalGlobalAlert', 'success', 'Target Government Exam updated to ' + newExam + '.');
+        }
+        return;
+      }
+      if (!state.supabase) return;
       const { error } = await state.supabase
         .from('student_profiles')
         .update({ target_exam: newExam })
@@ -988,6 +1146,18 @@
         showAlert('portalGlobalAlert', 'success', 'Target Government Exam updated to ' + newExam + '.');
       }
     });
+
+    state.sqliteMode = await checkSqliteBackend();
+    if (state.sqliteMode) {
+      const token = localStorage.getItem('GK_SQLITE_STUDENT_TOKEN') || sessionStorage.getItem('GK_SQLITE_STUDENT_TOKEN');
+      if (token) {
+        const res = await sqliteFetch('/api/student/dashboard');
+        if (res.ok && res.data.user) {
+          await onAuthenticated(res.data.user);
+        }
+      }
+      return;
+    }
 
     state.supabase = await initSupabase(true);
     if (!state.supabase) {
