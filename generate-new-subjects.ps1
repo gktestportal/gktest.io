@@ -1,4 +1,4 @@
-﻿$root = $PSScriptRoot
+$root = $PSScriptRoot
 $subjectsDir = Join-Path $root "subjects"
 
 $newSubjects = @(
