@@ -129,6 +129,48 @@
     <priority>0.8</priority>
   </url>
 
+  <url>
+    <loc>https://gktest.io/subjects/english-language-literature.html</loc>
+    <lastmod>2026-12-13</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gktest.io/subjects/hindi-language-literature.html</loc>
+    <lastmod>2026-12-13</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gktest.io/subjects/odia-language-literature.html</loc>
+    <lastmod>2026-12-13</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gktest.io/subjects/mathematics-quantitative-aptitude.html</loc>
+    <lastmod>2026-12-13</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gktest.io/subjects/public-administration.html</loc>
+    <lastmod>2026-12-13</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
+  <url>
+    <loc>https://gktest.io/subjects/law-legal-studies.html</loc>
+    <lastmod>2026-12-13</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>0.8</priority>
+  </url>
+
   <!-- 6. Legal & Compliance Portals -->
   <url>
     <loc>https://gktest.io/privacy-policy.html</loc>

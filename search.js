@@ -373,6 +373,72 @@
       badgeClass: 'badge-topic',
       icon: 'fa-headset',
       keywords: ['contact', 'email', 'support', 'help', 'contact@gktest.io', 'inquiry', 'correction', 'feedback', 'telegram', 'youtube channel']
+    },
+    {
+      id: 'subj-english',
+      type: 'topic',
+      category: 'Subjects',
+      title: 'English Language & Literature — Grammar, Vocabulary & Literary Devices',
+      description: 'Parts of Speech, Tenses, Voice, Narration, Reading Comprehension, Idioms, and Indian Writing in English.',
+      url: '/subjects/english-language-literature.html',
+      badgeClass: 'badge-topic',
+      icon: 'fa-language',
+      keywords: ['english', 'grammar', 'literature', 'tenses', 'voice', 'narration', 'idioms', 'comprehension']
+    },
+    {
+      id: 'subj-hindi',
+      type: 'topic',
+      category: 'Subjects',
+      title: 'Hindi Language & Literature — हिन्दी व्याकरण एवं साहित्य',
+      description: 'Sandhi, Samas, Ras, Chhand, Alankar, Muhavare, and Hindi Sahitya Ka Itihas (Adikal to Adhunik Kal).',
+      url: '/subjects/hindi-language-literature.html',
+      badgeClass: 'badge-topic',
+      icon: 'fa-book-atlas',
+      keywords: ['hindi', 'vyakaran', 'sahitya', 'sandhi', 'samas', 'alankar', 'ras', 'chhand']
+    },
+    {
+      id: 'subj-odia',
+      type: 'topic',
+      category: 'Subjects',
+      title: 'Odia Language & Literature — ଓଡ଼ିଆ ବ୍ୟାକରଣ ଓ ସାହିତ୍ୟ',
+      description: 'Odia Byakarana, Sandhi, Samasa, Rudhi, Lokabani, Sarala Das, Panchasakha, and Modern Odia Literature.',
+      url: '/subjects/odia-language-literature.html',
+      badgeClass: 'badge-topic',
+      icon: 'fa-feather-pointed',
+      keywords: ['odia', 'oriya', 'byakarana', 'sahitya', 'opsc', 'ossc', 'osssc', 'otet', 'sarala das']
+    },
+    {
+      id: 'subj-math',
+      type: 'topic',
+      category: 'Subjects',
+      title: 'Mathematics & Quantitative Aptitude — Arithmetic, Algebra & Geometry',
+      description: 'Number System, Percentage, Profit & Loss, Time & Work, Trigonometry, Mensuration, and Data Interpretation.',
+      url: '/subjects/mathematics-quantitative-aptitude.html',
+      badgeClass: 'badge-topic',
+      icon: 'fa-calculator',
+      keywords: ['mathematics', 'maths', 'quantitative aptitude', 'percentage', 'algebra', 'geometry', 'trigonometry', 'di']
+    },
+    {
+      id: 'subj-pubadmin',
+      type: 'topic',
+      category: 'Subjects',
+      title: 'Public Administration — Thinkers, Governance & Indian Administration',
+      description: 'Administrative Theories, Taylor, Fayol, Weber, Simon, Financial & Personnel Admin, PRIs, and E-Governance.',
+      url: '/subjects/public-administration.html',
+      badgeClass: 'badge-topic',
+      icon: 'fa-building-columns',
+      keywords: ['public administration', 'governance', 'weber', 'posdcorb', '2nd arc', 'upsc optional', 'e-governance']
+    },
+    {
+      id: 'subj-law',
+      type: 'topic',
+      category: 'Subjects',
+      title: 'Law & Legal Studies — Constitutional Law, BNS, Contract & Torts',
+      description: 'Jurisprudence, Legal Maxims, Constitutional Law, Bharatiya Nyaya Sanhita, Contract Act, Torts, and International Law.',
+      url: '/subjects/law-legal-studies.html',
+      badgeClass: 'badge-topic',
+      icon: 'fa-gavel',
+      keywords: ['law', 'legal studies', 'bns', 'bnss', 'bsa', 'constitution', 'contract act', 'torts', 'clat', 'ojs']
     }
   ];
 

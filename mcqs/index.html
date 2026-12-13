@@ -436,6 +436,12 @@
               <option value="Art & Culture">Art & Culture</option>
               <option value="Static GK">Static GK</option>
               <option value="Current Affairs">Current Affairs</option>
+              <option value="English Language & Literature">English Language &amp; Literature</option>
+              <option value="Hindi Language & Literature">Hindi Language &amp; Literature</option>
+              <option value="Odia Language & Literature">Odia Language &amp; Literature</option>
+              <option value="Mathematics & Quantitative Aptitude">Mathematics &amp; Quantitative Aptitude</option>
+              <option value="Public Administration">Public Administration</option>
+              <option value="Law & Legal Studies">Law &amp; Legal Studies</option>
             </select>
           </div>
 
@@ -692,6 +698,73 @@
   <script>
     // Rich categorized MCQ repository for Exams, Subjects, and Topics
     const ALL_MCQ_QUESTIONS = [
+      // 6 New Subjects Authentic Questions
+      {
+        id: 'eng1',
+        exam: 'ssc',
+        subject: 'English Language & Literature',
+        topic: 'All Topics',
+        category: 'English Language & Literature',
+        question: 'Identify the figure of speech in the sentence: "The wind whispered secrets through the tall pines."',
+        options: ['Simile', 'Metaphor', 'Personification', 'Oxymoron'],
+        correct: 2,
+        explanation: 'Personification attributes human qualities (whispering secrets) to non-human entities (the wind).'
+      },
+      {
+        id: 'hin1',
+        exam: 'teaching',
+        subject: 'Hindi Language & Literature',
+        topic: 'All Topics',
+        category: 'Hindi Language & Literature',
+        question: '"नीलकमल" शब्द में कौन-सा समास है?',
+        options: ['तत्पुरुष समास', 'कर्मधारय समास', 'द्वंद्व समास', 'अव्ययीभाव समास'],
+        correct: 1,
+        explanation: 'नीला है जो कमल — विशेषण-विशेष्य संबंध होने के कारण यहाँ कर्मधारय समास है।'
+      },
+      {
+        id: 'odia1',
+        exam: 'state-government',
+        subject: 'Odia Language & Literature',
+        topic: 'All Topics',
+        category: 'Odia Language & Literature',
+        question: 'ଓଡ଼ିଆ ସାହିତ୍ୟର ଆଦିକବି ଭାବରେ କିଏ ପରିଚିତ?',
+        options: ['ଜଗନ୍ନାଥ ଦାସ', 'ସାରଳା ଦାସ', 'ବଳରାମ ଦାସ', 'ଉପେନ୍ଦ୍ର ଭଞ୍ଜ'],
+        correct: 1,
+        explanation: 'ମହାକବି ସାରଳା ଦାସ ଓଡ଼ିଆ ମହାଭାରତର ରଚୟିତା ତଥା ଓଡ଼ିଆ ସାହିତ୍ୟର ଆଦିକବି ଭାବରେ ପରିଚିତ।'
+      },
+      {
+        id: 'math1',
+        exam: 'ssc',
+        subject: 'Mathematics & Quantitative Aptitude',
+        topic: 'All Topics',
+        category: 'Mathematics & Quantitative Aptitude',
+        question: 'If the price of an article is increased by 25% and then decreased by 20%, what is the net percentage change?',
+        options: ['5% increase', '5% decrease', 'No change (0%)', '2.5% increase'],
+        correct: 2,
+        explanation: 'Net change = +25 - 20 + (25 × -20)/100 = 5 - 5 = 0% (no change).'
+      },
+      {
+        id: 'pub1',
+        exam: 'upsc',
+        subject: 'Public Administration',
+        topic: 'All Topics',
+        category: 'Public Administration',
+        question: 'Who authored the seminal essay "The Study of Administration" (1887), widely regarded as the founding text of Public Administration?',
+        options: ['Max Weber', 'Woodrow Wilson', 'Frederick Taylor', 'Luther Gulick'],
+        correct: 1,
+        explanation: 'Woodrow Wilson published "The Study of Administration" in the Political Science Quarterly in 1887.'
+      },
+      {
+        id: 'law1',
+        exam: 'upsc',
+        subject: 'Law & Legal Studies',
+        topic: 'All Topics',
+        category: 'Law & Legal Studies',
+        question: 'Which legal maxim means "no one can be a judge in his own cause"?',
+        options: ['Audi alteram partem', 'Nemo judex in causa sua', 'Ignorantia juris non excusat', 'Ubi jus ibi remedium'],
+        correct: 1,
+        explanation: 'Nemo judex in causa sua is the rule against bias, one of the two pillars of Natural Justice.'
+      },
       // UPSC
       {
         id: 'u1',
@@ -944,13 +1017,22 @@
     }
 
     // 2. Filter Questions based on Exam, Subject, and Topic
+    const SUBJECT_SLUG_MAP = {
+      'english-language-literature': 'English Language & Literature',
+      'hindi-language-literature': 'Hindi Language & Literature',
+      'odia-language-literature': 'Odia Language & Literature',
+      'mathematics-quantitative-aptitude': 'Mathematics & Quantitative Aptitude',
+      'public-administration': 'Public Administration',
+      'law-legal-studies': 'Law & Legal Studies'
+    };
+
     function applyFilters() {
       const cat = getCategoryFromUrl();
       const subjectVal = document.getElementById('subjectFilterSelect').value;
       const topicVal = document.getElementById('topicFilterSelect').value;
 
       activeQuestions = ALL_MCQ_QUESTIONS.filter(q => {
-        const matchesExam = (cat === 'all' || q.exam === cat);
+        const matchesExam = (cat === 'all' || Boolean(SUBJECT_SLUG_MAP[cat]) || q.exam === cat);
         const matchesSubject = (subjectVal === 'all' || q.subject === subjectVal);
         const matchesTopic = (topicVal === 'all' || q.topic === topicVal);
         return matchesExam && matchesSubject && matchesTopic;
@@ -1391,6 +1473,19 @@
           applyFilters();
         });
       });
+
+      const SUBJECT_SLUG_MAP = {
+        'english-language-literature': 'English Language & Literature',
+        'hindi-language-literature': 'Hindi Language & Literature',
+        'odia-language-literature': 'Odia Language & Literature',
+        'mathematics-quantitative-aptitude': 'Mathematics & Quantitative Aptitude',
+        'public-administration': 'Public Administration',
+        'law-legal-studies': 'Law & Legal Studies'
+      };
+      if (SUBJECT_SLUG_MAP[cat]) {
+        const subjSel = document.getElementById('subjectFilterSelect');
+        if (subjSel) subjSel.value = SUBJECT_SLUG_MAP[cat];
+      }
 
       if (cat !== 'all') {
         const formatted = cat.replace(/-/g, ' ').toUpperCase();
