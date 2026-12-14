@@ -19,6 +19,7 @@ export const DIFFICULTY_POINTS = {
 export const DIFFICULTY_LEVELS = ['Simple', 'Medium', 'Hard', 'Very Difficult'];
 
 export const CATEGORY_TREE = {
+  Mathematics: ['Arithmetic & Number System', 'Algebra', 'Geometry & Trigonometry', 'Probability & Statistics', 'Quantitative Aptitude', 'Calculus & Logic'],
   Science: ['Physics', 'Chemistry', 'Biology', 'Space & Astronomy', 'Environmental Science'],
   History: ['Ancient India', 'Medieval India', 'Modern India', 'World History', 'Art & Culture'],
   Engineering: ['Computer Science', 'Mechanical Engineering', 'Electrical & Electronics', 'Civil Engineering', 'Software & Systems'],
@@ -26,10 +27,18 @@ export const CATEGORY_TREE = {
   India: ['Indian Constitution', 'Current Affairs', 'Government Schemes', 'Indian Economy', 'Awards & Sports'],
   Geography: ['Indian Geography', 'World Geography', 'Rivers & Mountains', 'Climate & Ecology'],
   'Politics & Law': ['Indian Polity', 'Constitution', 'Public Administration', 'International Relations', 'Legal Studies'],
-  'General Knowledge': ['Static GK', 'Mathematics & Aptitude', 'English & Reasoning'],
+  'General Knowledge': ['Static GK', 'English & Reasoning'],
 };
 
 export const MAIN_CATEGORIES = Object.keys(CATEGORY_TREE);
+
+export const GEN_DEFAULTS = {
+  MAIN_CATEGORY: 'Default (Mixed All Categories)',
+  SUB_CATEGORY: 'Default (Mixed Topics)',
+  DIFFICULTY: 'Default (Balanced Mix)',
+  AGE_GROUP: 'Default (All Ages)',
+  EDUCATION_LEVEL: 'Default (All Education Levels)',
+};
 
 export const AGE_GROUPS = [
   'All Ages',

@@ -31,7 +31,7 @@ export default function RootLayout({ children }) {
       <body>
         <QuizProvider>
           <Navbar />
-          <main>{children}</main>
+          <main className="site-main">{children}</main>
           <Footer />
         </QuizProvider>
       </body>

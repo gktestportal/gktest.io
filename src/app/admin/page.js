@@ -10,6 +10,7 @@ import {
   KeyRound,
   Loader2,
   Lock,
+  LogOut,
   Mail,
   Plus,
   RefreshCw,
@@ -25,6 +26,7 @@ import {
   DIFFICULTY_LEVELS,
   DIFFICULTY_POINTS,
   EDUCATION_LEVELS,
+  GEN_DEFAULTS,
   MAIN_CATEGORIES,
 } from '@/data/questions';
 import {
@@ -46,6 +48,8 @@ import {
 import { useQuiz } from '@/context/QuizContext';
 
 const AI_CONFIG_KEY = 'gk_india_academy_ai_keys_v1';
+const ADMIN_SESSION_KEY = 'gk_india_academy_admin_session_v1';
+const GEN_SETTINGS_KEY = 'gk_india_academy_gen_settings_v1';
 
 function buildDefaultAiConfig() {
   const obj = {};
@@ -54,6 +58,18 @@ function buildDefaultAiConfig() {
   }
   return obj;
 }
+
+const defaultGenSettings = {
+  genProvider: 'gemini',
+  genMainCat: GEN_DEFAULTS.MAIN_CATEGORY,
+  genSubCat: GEN_DEFAULTS.SUB_CATEGORY,
+  genDifficulty: GEN_DEFAULTS.DIFFICULTY,
+  genAgeGroup: GEN_DEFAULTS.AGE_GROUP,
+  genEduLevel: GEN_DEFAULTS.EDUCATION_LEVEL,
+  genCount: 5,
+  genCustomTopic: '',
+  genFocus: '',
+};
 
 export default function AdminPage() {
   const {
@@ -65,28 +81,20 @@ export default function AdminPage() {
   } = useQuiz();
 
   const [authed, setAuthed] = useState(false);
+  const [sessionChecked, setSessionChecked] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
 
-  // AI Provider configs
+  // AI Provider configs (Gemini first)
   const [aiConfigs, setAiConfigs] = useState(buildDefaultAiConfig);
-  const [activeProviderTab, setActiveProviderTab] = useState('groq');
+  const [activeProviderTab, setActiveProviderTab] = useState('gemini');
   const [testResults, setTestResults] = useState({});
   const [testingProvider, setTestingProvider] = useState('');
   const [fetchingModels, setFetchingModels] = useState('');
 
-  // AI Quiz Generator state
-  const [genProvider, setGenProvider] = useState('groq');
-  const [autoCostModel, setAutoCostModel] = useState(true);
-  const [genMainCat, setGenMainCat] = useState(MAIN_CATEGORIES[0]);
-  const [genSubCat, setGenSubCat] = useState(CATEGORY_TREE[MAIN_CATEGORIES[0]][0]);
-  const [genCustomTopic, setGenCustomTopic] = useState('');
-  const [genDifficulty, setGenDifficulty] = useState('Medium');
-  const [genAgeGroup, setGenAgeGroup] = useState('Young Adults (18-25)');
-  const [genEduLevel, setGenEduLevel] = useState('Graduate');
-  const [genCount, setGenCount] = useState(5);
-  const [genFocus, setGenFocus] = useState('');
+  // AI Quiz Generator persisted state
+  const [genSettings, setGenSettings] = useState(defaultGenSettings);
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError] = useState('');
   const [drafts, setDrafts] = useState([]);
@@ -126,16 +134,40 @@ export default function AdminPage() {
 
   useEffect(() => {
     try {
-      const raw = localStorage.getItem(AI_CONFIG_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        setAiConfigs((prev) => ({ ...prev, ...parsed }));
+      const sessionRaw = localStorage.getItem(ADMIN_SESSION_KEY);
+      if (sessionRaw) {
+        const sess = JSON.parse(sessionRaw);
+        if (sess?.authed && sess?.email === 'urmilasamal100@gmail.com') {
+          setAuthed(true);
+        }
+      }
+      const rawKeys = localStorage.getItem(AI_CONFIG_KEY);
+      if (rawKeys) {
+        const parsedKeys = JSON.parse(rawKeys);
+        setAiConfigs((prev) => ({ ...prev, ...parsedKeys }));
+      }
+      const rawGen = localStorage.getItem(GEN_SETTINGS_KEY);
+      if (rawGen) {
+        const parsedGen = JSON.parse(rawGen);
+        setGenSettings((prev) => ({ ...prev, ...parsedGen }));
+        if (parsedGen.genProvider) setActiveProviderTab(parsedGen.genProvider);
       }
       setResendCfg(getResendConfig());
     } catch (_) {}
+    setSessionChecked(true);
   }, []);
 
   const sitemapUrlsCount = useMemo(() => collectSiteUrls(allQuestions).length, [allQuestions]);
+
+  function updateGenSettings(patch) {
+    setGenSettings((prev) => {
+      const next = { ...prev, ...patch };
+      try {
+        localStorage.setItem(GEN_SETTINGS_KEY, JSON.stringify(next));
+      } catch (_) {}
+      return next;
+    });
+  }
 
   function saveAiConfig(next) {
     setAiConfigs(next);
@@ -160,7 +192,7 @@ export default function AdminPage() {
     setFetchingModels(providerId);
     try {
       const models = await fetchAvailableModels(providerId, cfg.apiKey);
-      const best = pickBestCostModel(providerId, models, genDifficulty);
+      const best = pickBestCostModel(providerId, models, 'Medium');
       const nextModel = models.includes(cfg.model) ? cfg.model : best;
       const next = {
         ...aiConfigs,
@@ -216,9 +248,10 @@ export default function AdminPage() {
   }
 
   function handleGenMainCatChange(val) {
-    setGenMainCat(val);
-    const subs = CATEGORY_TREE[val] || [];
-    setGenSubCat(subs[0] || val);
+    updateGenSettings({
+      genMainCat: val,
+      genSubCat: GEN_DEFAULTS.SUB_CATEGORY,
+    });
   }
 
   function handleManMainCatChange(val) {
@@ -231,36 +264,36 @@ export default function AdminPage() {
     e.preventDefault();
     setGenError('');
     setPublishMsg('');
-    const cfg = aiConfigs[genProvider];
+    const providerId = genSettings.genProvider;
+    const cfg = aiConfigs[providerId];
     if (!cfg?.apiKey?.trim()) {
-      setGenError(`Please enter and save your ${genProvider.toUpperCase()} API key in section 1 above.`);
+      setGenError(`Please enter and save your ${providerId.toUpperCase()} API key in Section 1 above.`);
       return;
     }
 
-    const effectiveSub = genCustomTopic.trim() || genSubCat;
+    const effectiveSub = genSettings.genCustomTopic.trim() || genSettings.genSubCat;
     setGenerating(true);
     try {
       let models = cfg.availableModels || [];
-      if (autoCostModel) {
-        try {
-          models = await fetchAvailableModels(genProvider, cfg.apiKey);
-        } catch (_) {}
-      }
-      const chosenModel = autoCostModel
-        ? pickBestCostModel(genProvider, models, genDifficulty)
-        : cfg.model;
+      try {
+        models = await fetchAvailableModels(providerId, cfg.apiKey);
+      } catch (_) {}
+
+      // System automatically picks lowest-cost suitable model for the difficulty
+      const chosenModel = pickBestCostModel(providerId, models, genSettings.genDifficulty);
 
       const items = await generateGKQuestions({
-        providerId: genProvider,
+        providerId,
         apiKey: cfg.apiKey,
         model: chosenModel,
-        mainCategory: genMainCat,
+        mainCategory: genSettings.genMainCat,
         subCategory: effectiveSub,
-        difficulty: genDifficulty,
-        ageGroup: genAgeGroup,
-        educationLevel: genEduLevel,
-        count: genCount,
-        customFocus: genFocus,
+        difficulty: genSettings.genDifficulty,
+        ageGroup: genSettings.genAgeGroup,
+        educationLevel: genSettings.genEduLevel,
+        count: genSettings.genCount,
+        customFocus: genSettings.genFocus,
+        existingQuestions: [...drafts, ...allQuestions],
       });
       setDrafts(items);
       setSelectedDraftIds(items.map((q) => q.tempId));
@@ -283,8 +316,7 @@ export default function AdminPage() {
     addCustomQuestionsBatch(toPublish);
     setDrafts((prev) => prev.filter((d) => !selectedDraftIds.includes(d.tempId)));
     setSelectedDraftIds([]);
-    setPublishMsg(`Published ${toPublish.length} MCQ(s) & updated Sitemap XML index (${sitemapUrlsCount + toPublish.length} URLs)!`);
-    // Automatically ping search engines on publish
+    setPublishMsg(`Published ${toPublish.length} unique MCQ(s) & updated Sitemap XML (${sitemapUrlsCount + toPublish.length} URLs)!`);
     handlePingSearchEngines();
     setTimeout(() => setPublishMsg(''), 5000);
   }
@@ -349,12 +381,24 @@ export default function AdminPage() {
 
   function handleLogin(e) {
     e.preventDefault();
-    if (email.trim().toLowerCase() === 'urmilasamal100@gmail.com' && password === 'palai123') {
+    const cleanEmail = email.trim().toLowerCase();
+    if (cleanEmail === 'urmilasamal100@gmail.com' && password === 'palai123') {
       setAuthed(true);
       setError('');
+      try {
+        localStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify({ authed: true, email: cleanEmail }));
+      } catch (_) {}
     } else {
       setError('Invalid administrator email or password.');
     }
+  }
+
+  function handleLogout() {
+    setAuthed(false);
+    setPassword('');
+    try {
+      localStorage.removeItem(ADMIN_SESSION_KEY);
+    } catch (_) {}
   }
 
   function handleAddQuestion(e) {
@@ -381,6 +425,16 @@ export default function AdminPage() {
     setExplanation('');
     setSavedMsg('Question added to the Quiz Arena!');
     setTimeout(() => setSavedMsg(''), 3000);
+  }
+
+  if (!sessionChecked) {
+    return (
+      <section style={{ padding: '60px 20px' }}>
+        <div className="quiz-card" style={{ maxWidth: 440, margin: '0 auto', textAlign: 'center', color: '#475569' }}>
+          Checking admin session...
+        </div>
+      </section>
+    );
   }
 
   if (!authed) {
@@ -431,6 +485,11 @@ export default function AdminPage() {
   const modelChoices = activeCfg.availableModels?.length ? activeCfg.availableModels : activeProviderMeta.models;
   const activeTest = testResults[activeProviderTab];
 
+  const subCatOptions =
+    genSettings.genMainCat !== GEN_DEFAULTS.MAIN_CATEGORY && CATEGORY_TREE[genSettings.genMainCat]
+      ? CATEGORY_TREE[genSettings.genMainCat]
+      : [];
+
   return (
     <section style={{ padding: '40px 0 72px' }}>
       <div className="container">
@@ -441,8 +500,8 @@ export default function AdminPage() {
               GK India Academy — Admin &amp; AI Studio ({allQuestions.length} MCQs)
             </h1>
           </div>
-          <button type="button" className="btn btn-secondary" onClick={() => setAuthed(false)}>
-            Lock Admin
+          <button type="button" className="btn btn-secondary" onClick={handleLogout}>
+            <LogOut size={16} /> Logout
           </button>
         </div>
 
@@ -455,7 +514,7 @@ export default function AdminPage() {
             </h2>
           </div>
           <p style={{ fontSize: '0.88rem', color: '#475569', marginBottom: 16 }}>
-            Configure Groq, Google Gemini, OpenAI, or OpenRouter. Click <strong>Fetch Live Models</strong> to load the latest available models for your key and avoid unavailable model errors.
+            Google Gemini is prioritized first. Click <strong>Fetch Live Models</strong> to pull available models from the provider API. During generation, the system automatically chooses the lowest-token-cost suitable model.
           </p>
 
           <div className="mode-tabs" style={{ marginBottom: 16 }}>
@@ -552,17 +611,12 @@ export default function AdminPage() {
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <Bot size={22} color="#d97706" />
               <h2 style={{ fontSize: '1.2rem', color: '#0f2744' }}>
-                2. AI GK Question Generator &amp; Publisher
+                2. Quick AI GK Question Generator &amp; Publisher
               </h2>
             </div>
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: '0.85rem', fontWeight: 700, color: '#0f2744', cursor: 'pointer' }}>
-              <input
-                type="checkbox"
-                checked={autoCostModel}
-                onChange={(e) => setAutoCostModel(e.target.checked)}
-              />
-              Auto-select lowest-cost available model per difficulty
-            </label>
+            <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#059669', background: '#ecfdf5', padding: '5px 10px', borderRadius: 9999 }}>
+              Auto-Cost Model • Duplicate Guard On • Settings Saved
+            </span>
           </div>
 
           {genError && (
@@ -579,8 +633,12 @@ export default function AdminPage() {
           <form onSubmit={handleGenerateQuiz} style={{ display: 'grid', gap: 12 }}>
             <div className="admin-form-grid">
               <label className="admin-field">
-                <span>AI Provider</span>
-                <select className="filter-select" value={genProvider} onChange={(e) => setGenProvider(e.target.value)}>
+                <span>AI Provider (Gemini First)</span>
+                <select
+                  className="filter-select"
+                  value={genSettings.genProvider}
+                  onChange={(e) => updateGenSettings({ genProvider: e.target.value })}
+                >
                   {AI_PROVIDERS.map((p) => (
                     <option key={p.id} value={p.id}>
                       {p.name} ({aiConfigs[p.id]?.apiKey ? 'Key Set' : 'No Key'})
@@ -591,7 +649,12 @@ export default function AdminPage() {
 
               <label className="admin-field">
                 <span>Main Category</span>
-                <select className="filter-select" value={genMainCat} onChange={(e) => handleGenMainCatChange(e.target.value)}>
+                <select
+                  className="filter-select"
+                  value={genSettings.genMainCat}
+                  onChange={(e) => handleGenMainCatChange(e.target.value)}
+                >
+                  <option value={GEN_DEFAULTS.MAIN_CATEGORY}>{GEN_DEFAULTS.MAIN_CATEGORY}</option>
                   {MAIN_CATEGORIES.map((c) => (
                     <option key={c} value={c}>{c}</option>
                   ))}
@@ -600,8 +663,13 @@ export default function AdminPage() {
 
               <label className="admin-field">
                 <span>Sub-Category</span>
-                <select className="filter-select" value={genSubCat} onChange={(e) => setGenSubCat(e.target.value)}>
-                  {(CATEGORY_TREE[genMainCat] || []).map((sc) => (
+                <select
+                  className="filter-select"
+                  value={genSettings.genSubCat}
+                  onChange={(e) => updateGenSettings({ genSubCat: e.target.value })}
+                >
+                  <option value={GEN_DEFAULTS.SUB_CATEGORY}>{GEN_DEFAULTS.SUB_CATEGORY}</option>
+                  {subCatOptions.map((sc) => (
                     <option key={sc} value={sc}>{sc}</option>
                   ))}
                 </select>
@@ -609,7 +677,12 @@ export default function AdminPage() {
 
               <label className="admin-field">
                 <span>Difficulty (Simple → Very Difficult)</span>
-                <select className="filter-select" value={genDifficulty} onChange={(e) => setGenDifficulty(e.target.value)}>
+                <select
+                  className="filter-select"
+                  value={genSettings.genDifficulty}
+                  onChange={(e) => updateGenSettings({ genDifficulty: e.target.value })}
+                >
+                  <option value={GEN_DEFAULTS.DIFFICULTY}>{GEN_DEFAULTS.DIFFICULTY}</option>
                   {DIFFICULTY_LEVELS.map((d) => (
                     <option key={d} value={d}>
                       {d} (+{DIFFICULTY_POINTS[d]} pts)
@@ -620,7 +693,12 @@ export default function AdminPage() {
 
               <label className="admin-field">
                 <span>Target Age Group</span>
-                <select className="filter-select" value={genAgeGroup} onChange={(e) => setGenAgeGroup(e.target.value)}>
+                <select
+                  className="filter-select"
+                  value={genSettings.genAgeGroup}
+                  onChange={(e) => updateGenSettings({ genAgeGroup: e.target.value })}
+                >
+                  <option value={GEN_DEFAULTS.AGE_GROUP}>{GEN_DEFAULTS.AGE_GROUP}</option>
                   {AGE_GROUPS.map((ag) => (
                     <option key={ag} value={ag}>{ag}</option>
                   ))}
@@ -629,7 +707,12 @@ export default function AdminPage() {
 
               <label className="admin-field">
                 <span>Education Level</span>
-                <select className="filter-select" value={genEduLevel} onChange={(e) => setGenEduLevel(e.target.value)}>
+                <select
+                  className="filter-select"
+                  value={genSettings.genEduLevel}
+                  onChange={(e) => updateGenSettings({ genEduLevel: e.target.value })}
+                >
+                  <option value={GEN_DEFAULTS.EDUCATION_LEVEL}>{GEN_DEFAULTS.EDUCATION_LEVEL}</option>
                   {EDUCATION_LEVELS.map((ed) => (
                     <option key={ed} value={ed}>{ed}</option>
                   ))}
@@ -638,9 +721,13 @@ export default function AdminPage() {
 
               <label className="admin-field">
                 <span>Questions Count</span>
-                <select className="filter-select" value={genCount} onChange={(e) => setGenCount(Number(e.target.value))}>
+                <select
+                  className="filter-select"
+                  value={genSettings.genCount}
+                  onChange={(e) => updateGenSettings({ genCount: Number(e.target.value) })}
+                >
                   <option value={3}>3 MCQs</option>
-                  <option value={5}>5 MCQs</option>
+                  <option value={5}>5 MCQs (Default)</option>
                   <option value={8}>8 MCQs</option>
                   <option value={10}>10 MCQs</option>
                 </select>
@@ -650,9 +737,9 @@ export default function AdminPage() {
                 <span>Custom Sub-Topic (Optional)</span>
                 <input
                   className="filter-input"
-                  placeholder="e.g. Quantum Mechanics, Constitution"
-                  value={genCustomTopic}
-                  onChange={(e) => setGenCustomTopic(e.target.value)}
+                  placeholder="e.g. Algebra, Quantum Mechanics"
+                  value={genSettings.genCustomTopic}
+                  onChange={(e) => updateGenSettings({ genCustomTopic: e.target.value })}
                 />
               </label>
             </div>
@@ -660,9 +747,9 @@ export default function AdminPage() {
             <div className="filters-bar" style={{ padding: 0, border: 'none', marginBottom: 0 }}>
               <input
                 className="filter-input"
-                placeholder="Optional AI instructions (e.g. Focus on 2025-26 updates, numericals, or UPSC prelims style)"
-                value={genFocus}
-                onChange={(e) => setGenFocus(e.target.value)}
+                placeholder="Optional AI instructions (e.g. Numericals, Current Affairs 2026)"
+                value={genSettings.genFocus}
+                onChange={(e) => updateGenSettings({ genFocus: e.target.value })}
               />
               <button type="submit" className="btn btn-primary" disabled={generating}>
                 {generating ? (
@@ -671,7 +758,7 @@ export default function AdminPage() {
                   </>
                 ) : (
                   <>
-                    <Sparkles size={16} /> Generate MCQs with AI
+                    <Sparkles size={16} /> Quick Generate MCQs with AI
                   </>
                 )}
               </button>

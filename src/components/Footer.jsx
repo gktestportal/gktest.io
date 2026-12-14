@@ -17,6 +17,7 @@ export default function Footer() {
           <Link href="/privacy-policy/">Privacy Policy</Link>
           <Link href="/terms/">Terms</Link>
           <Link href="/disclaimer/">Disclaimer</Link>
+          <Link href="/admin/">Admin</Link>
           <a href="/sitemap.xml">Sitemap</a>
           <a href="https://www.youtube.com/@GKIndia-Academy" target="_blank" rel="noopener noreferrer">
             YouTube

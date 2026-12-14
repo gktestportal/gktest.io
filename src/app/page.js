@@ -197,8 +197,8 @@ export default function HomePage() {
               Test Your GK. <span>Earn Points.</span> Reach Top Levels.
             </h1>
             <p className="hero-sub">
-              Practice exam-oriented Multiple Choice Questions across Indian Polity, History,
-              Geography, Economy, Science, and Current Affairs. Unlock higher levels as you solve!
+              Practice exam-oriented Multiple Choice Questions across Mathematics, Science, History,
+              Engineering, AI, Geography, and Indian Polity. Unlock higher levels as you solve!
             </p>
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
               <a href="#quiz-arena" className="btn btn-primary">
@@ -206,6 +206,9 @@ export default function HomePage() {
               </a>
               <Link href="/levels/" className="btn btn-secondary">
                 <Trophy size={16} /> View Level Roadmap
+              </Link>
+              <Link href="/account/" className="btn btn-secondary">
+                <Sparkles size={16} /> Free Aspirant Account
               </Link>
             </div>
           </div>
@@ -268,6 +271,38 @@ export default function HomePage() {
       {/* Quiz Arena */}
       <section className="arena-section" id="quiz-arena">
         <div className="container">
+          {/* Quick Category Ribbon */}
+          <div className="category-ribbon" role="region" aria-label="Browse by Category">
+            <button
+              type="button"
+              className={`cat-chip ${mainCategory === 'All Categories' ? 'active' : ''}`}
+              onClick={() => {
+                setMainCategory('All Categories');
+                setSubCategory('All Sub-Categories');
+                setMode('practice');
+              }}
+            >
+              🌐 All Categories ({allQuestions.length})
+            </button>
+            {MAIN_CATEGORIES.map((cat) => {
+              const catCount = allQuestions.filter((q) => q.mainCategory === cat).length;
+              return (
+                <button
+                  key={cat}
+                  type="button"
+                  className={`cat-chip ${mainCategory === cat ? 'active' : ''}`}
+                  onClick={() => {
+                    setMainCategory(cat);
+                    setSubCategory('All Sub-Categories');
+                    setMode('practice');
+                  }}
+                >
+                  {cat} {catCount > 0 ? `(${catCount})` : ''}
+                </button>
+              );
+            })}
+          </div>
+
           <div className="mode-tabs" role="tablist">
             <button
               type="button"

@@ -3,13 +3,19 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Flame, GraduationCap, Menu, Trophy, X, Zap } from 'lucide-react';
+import { Bell, CheckCircle2, Flame, GraduationCap, Menu, Trophy, X, Zap } from 'lucide-react';
 import { useQuiz } from '@/context/QuizContext';
+import { sendResendEmail } from '@/lib/resendEmail';
+import { subscribeWelcomeTemplate } from '@/lib/emailTemplates';
 
 export default function Navbar() {
   const pathname = usePathname();
   const { points, streak, levelInfo, levelUpModal, dismissLevelUp } = useQuiz();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [subOpen, setSubOpen] = useState(false);
+  const [subEmail, setSubEmail] = useState('');
+  const [subLoading, setSubLoading] = useState(false);
+  const [subMsg, setSubMsg] = useState(null);
 
   const navItems = [
     { href: '/', label: 'Practice MCQs' },
@@ -17,8 +23,28 @@ export default function Navbar() {
     { href: '/about/', label: 'About' },
     { href: '/contact/', label: 'Contact' },
     { href: '/account/', label: 'Account' },
-    { href: '/admin/', label: 'Admin' },
   ];
+
+  async function handleQuickSubscribe(e) {
+    e.preventDefault();
+    if (!subEmail.trim()) return;
+    setSubLoading(true);
+    setSubMsg(null);
+    try {
+      const tpl = subscribeWelcomeTemplate({ email: subEmail.trim() });
+      await sendResendEmail({
+        to: subEmail.trim(),
+        subject: tpl.subject,
+        html: tpl.html,
+      });
+      setSubMsg({ ok: true, text: `Subscribed ${subEmail.trim()}! Welcome email sent.` });
+      setSubEmail('');
+    } catch (err) {
+      setSubMsg({ ok: false, text: err.message });
+    } finally {
+      setSubLoading(false);
+    }
+  }
 
   return (
     <>
@@ -35,6 +61,7 @@ export default function Navbar() {
                 display: 'inline-flex',
                 alignItems: 'center',
                 justifyContent: 'center',
+                flexShrink: 0,
               }}
             >
               <GraduationCap size={22} />
@@ -75,6 +102,18 @@ export default function Navbar() {
             </span>
             <button
               type="button"
+              className="subscribe-nav-btn"
+              onClick={() => {
+                setSubMsg(null);
+                setSubOpen(true);
+              }}
+              aria-label="Subscribe to GK Alerts"
+            >
+              <Bell size={14} />
+              <span>Subscribe</span>
+            </button>
+            <button
+              type="button"
               className="mobile-menu-btn"
               onClick={() => setMenuOpen((v) => !v)}
               aria-label="Toggle Menu"
@@ -109,6 +148,57 @@ export default function Navbar() {
           </div>
         )}
       </header>
+
+      {subOpen && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Subscribe to GK India Academy">
+          <div className="modal-card" style={{ textAlign: 'left' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <h2 style={{ fontSize: '1.3rem', color: '#0f2744', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Bell size={20} color="#d97706" /> Daily GK &amp; Exam Alerts
+              </h2>
+              <button
+                type="button"
+                onClick={() => setSubOpen(false)}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#64748b' }}
+                aria-label="Close Subscribe Modal"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <p style={{ color: '#475569', fontSize: '0.9rem', marginBottom: 16 }}>
+              Get curated General Knowledge MCQs, Mathematics challenges, and exam notifications right in your inbox.
+            </p>
+            {subMsg && (
+              <div
+                style={{
+                  background: subMsg.ok ? '#ecfdf5' : '#fef2f2',
+                  color: subMsg.ok ? '#065f46' : '#991b1b',
+                  padding: 10,
+                  borderRadius: 8,
+                  marginBottom: 12,
+                  fontSize: '0.88rem',
+                  fontWeight: 600,
+                }}
+              >
+                {subMsg.text}
+              </div>
+            )}
+            <form onSubmit={handleQuickSubscribe} style={{ display: 'grid', gap: 10 }}>
+              <input
+                type="email"
+                className="filter-input"
+                placeholder="Enter your email address *"
+                value={subEmail}
+                onChange={(e) => setSubEmail(e.target.value)}
+                required
+              />
+              <button type="submit" className="btn btn-gold" disabled={subLoading}>
+                <CheckCircle2 size={16} /> {subLoading ? 'Subscribing...' : 'Subscribe Free'}
+              </button>
+            </form>
+          </div>
+        </div>
+      )}
 
       {levelUpModal && (
         <div className="modal-backdrop" role="dialog" aria-modal="true">

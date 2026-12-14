@@ -26,6 +26,7 @@ const QuizContext = createContext(null);
 
 function inferMainCategory(subject = '') {
   const s = subject.toLowerCase();
+  if (s.includes('math') || s.includes('aptitude') || s.includes('algebra') || s.includes('geometry')) return 'Mathematics';
   if (s.includes('polity') || s.includes('constitution') || s.includes('law')) return 'Politics & Law';
   if (s.includes('history')) return 'History';
   if (s.includes('geography')) return 'Geography';

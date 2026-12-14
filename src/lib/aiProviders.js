@@ -1,12 +1,6 @@
+import { CATEGORY_TREE, DIFFICULTY_LEVELS, GEN_DEFAULTS, MAIN_CATEGORIES } from '@/data/questions';
+
 export const AI_PROVIDERS = [
-  {
-    id: 'groq',
-    name: 'Groq',
-    defaultModel: 'llama-3.1-8b-instant',
-    models: ['llama-3.1-8b-instant', 'llama-3.3-70b-versatile', 'mixtral-8x7b-32768'],
-    keyPlaceholder: 'gsk_...',
-    docsHint: 'console.groq.com',
-  },
   {
     id: 'gemini',
     name: 'Google Gemini',
@@ -14,6 +8,14 @@ export const AI_PROVIDERS = [
     models: ['gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-1.5-flash'],
     keyPlaceholder: 'AIza...',
     docsHint: 'aistudio.google.com',
+  },
+  {
+    id: 'groq',
+    name: 'Groq',
+    defaultModel: 'llama-3.1-8b-instant',
+    models: ['llama-3.1-8b-instant', 'llama-3.3-70b-versatile', 'mixtral-8x7b-32768'],
+    keyPlaceholder: 'gsk_...',
+    docsHint: 'console.groq.com',
   },
   {
     id: 'openai',
@@ -51,7 +53,7 @@ export async function fetchAvailableModels(providerId, apiKey) {
     const list = (data.models || [])
       .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
       .map((m) => m.name.replace(/^models\//, ''))
-      .filter((id) => !id.includes('embedding') && !id.includes('vision'));
+      .filter((id) => !id.includes('embedding') && !id.includes('vision') && !id.includes('imagen'));
     return list.length ? list : AI_PROVIDERS.find((p) => p.id === 'gemini').models;
   }
 
@@ -109,23 +111,29 @@ export function pickBestCostModel(providerId, availableModels = [], difficulty =
     if (partial) return partial;
   }
 
-  // Fallback: prefer any :free, lite, mini, or flash model to keep token costs low
   const lowCost = list.find((m) => /(:free|lite|mini|flash|8b|instant)/i.test(m));
   return lowCost || list[0] || '';
 }
 
-async function callProviderRaw(providerId, apiKey, model, prompt, maxTokens = 1400) {
+async function callProviderRaw(providerId, apiKey, model, prompt, { maxTokens = 2200, expectJson = false } = {}) {
   const key = (apiKey || '').trim();
   if (!key) throw new Error(`Please enter an API key for ${providerId.toUpperCase()}.`);
 
   if (providerId === 'gemini') {
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
+    const generationConfig = {
+      temperature: 0.6,
+      maxOutputTokens: maxTokens,
+    };
+    if (expectJson) {
+      generationConfig.responseMimeType = 'application/json';
+    }
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { temperature: 0.65, maxOutputTokens: maxTokens },
+        generationConfig,
       }),
     });
     const data = await res.json().catch(() => ({}));
@@ -152,18 +160,25 @@ async function callProviderRaw(providerId, apiKey, model, prompt, maxTokens = 14
     headers['X-Title'] = 'GK India Academy';
   }
 
+  const body = {
+    model,
+    messages: [
+      {
+        role: 'system',
+        content: expectJson
+          ? 'You are a strict JSON API. Output only valid RFC 8259 JSON with properly escaped quotes. No markdown.'
+          : 'Reply concisely.',
+      },
+      { role: 'user', content: prompt },
+    ],
+    temperature: 0.6,
+    max_tokens: maxTokens,
+  };
+
   const res = await fetch(endpoint, {
     method: 'POST',
     headers,
-    body: JSON.stringify({
-      model,
-      messages: [
-        { role: 'system', content: 'Return only valid compact JSON array of MCQs.' },
-        { role: 'user', content: prompt },
-      ],
-      temperature: 0.65,
-      max_tokens: maxTokens,
-    }),
+    body: JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
@@ -174,13 +189,10 @@ async function callProviderRaw(providerId, apiKey, model, prompt, maxTokens = 14
 
 export async function testProviderConnection(providerId, apiKey, model) {
   const started = Date.now();
-  const text = await callProviderRaw(
-    providerId,
-    apiKey,
-    model,
-    'Reply with: OK',
-    20
-  );
+  const text = await callProviderRaw(providerId, apiKey, model, 'Reply with: OK', {
+    maxTokens: 20,
+    expectJson: false,
+  });
   const latencyMs = Date.now() - started;
   return {
     ok: true,
@@ -189,17 +201,89 @@ export async function testProviderConnection(providerId, apiKey, model) {
   };
 }
 
+function tryParseJson(candidate) {
+  const noTrailingCommas = candidate.replace(/,\s*([}\]])/g, '$1');
+  return JSON.parse(noTrailingCommas);
+}
+
+// Extract individual JSON objects when an LLM returns slightly malformed wrapper array
+function recoverObjectsFromMalformedJson(text) {
+  const objects = [];
+  let depth = 0;
+  let inStr = false;
+  let escape = false;
+  let objStart = -1;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inStr) {
+      if (escape) {
+        escape = false;
+      } else if (ch === '\\') {
+        escape = true;
+      } else if (ch === '"') {
+        inStr = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inStr = true;
+    } else if (ch === '{') {
+      if (depth === 0) objStart = i;
+      depth++;
+    } else if (ch === '}') {
+      depth--;
+      if (depth === 0 && objStart !== -1) {
+        const chunk = text.slice(objStart, i + 1);
+        try {
+          const parsed = tryParseJson(chunk);
+          if (parsed && parsed.question) objects.push(parsed);
+        } catch (_) {}
+        objStart = -1;
+      }
+    }
+  }
+  return objects;
+}
+
 function extractJsonArray(rawText) {
-  const cleaned = rawText
+  const cleaned = String(rawText || '')
     .replace(/```json\s*/gi, '')
     .replace(/```\s*/g, '')
+    .replace(/[\u201C\u201D]/g, "'")
     .trim();
-  const start = cleaned.indexOf('[');
-  const end = cleaned.lastIndexOf(']');
-  if (start === -1 || end === -1 || end <= start) {
-    throw new Error('AI response did not contain a valid JSON array of MCQs.');
+
+  // Handle `{ "questions": [...] }` or direct `[...]`
+  const startArr = cleaned.indexOf('[');
+  const endArr = cleaned.lastIndexOf(']');
+  if (startArr !== -1 && endArr > startArr) {
+    const slice = cleaned.slice(startArr, endArr + 1);
+    try {
+      const parsed = tryParseJson(slice);
+      if (Array.isArray(parsed)) return parsed;
+    } catch (_) {}
   }
-  return JSON.parse(cleaned.slice(start, end + 1));
+
+  // Try whole cleaned text (e.g. object wrapper)
+  try {
+    const whole = tryParseJson(cleaned);
+    if (Array.isArray(whole)) return whole;
+    if (whole && Array.isArray(whole.questions)) return whole.questions;
+  } catch (_) {}
+
+  // Fallback recovery: extract valid individual question objects
+  const recovered = recoverObjectsFromMalformedJson(cleaned);
+  if (recovered.length > 0) return recovered;
+
+  throw new Error('Could not parse AI JSON output cleanly. Please try again.');
+}
+
+function normalizeStem(text = '') {
+  return String(text)
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 export async function generateGKQuestions({
@@ -213,36 +297,100 @@ export async function generateGKQuestions({
   educationLevel,
   count = 5,
   customFocus = '',
+  existingQuestions = [],
 }) {
   const safeCount = Math.min(15, Math.max(1, Number(count) || 5));
-  // Concise prompt to minimize input/output token charges
-  const prompt = `Create ${safeCount} accurate MCQs as a JSON array.
-Category:${mainCategory}|Sub:${subCategory}|Difficulty:${difficulty}|Age:${ageGroup}|Edu:${educationLevel}${customFocus.trim() ? `|Note:${customFocus.trim()}` : ''}
-Schema:[{"question":"...","options":["A","B","C","D"],"correctIndex":0,"explanation":"1 short sentence","exam":"tag"}]
-Rules: 4 options, correctIndex 0-3, no markdown.`;
 
-  const raw = await callProviderRaw(providerId, apiKey, model, prompt, Math.min(2600, safeCount * 240));
+  const isDefaultCat = !mainCategory || mainCategory === GEN_DEFAULTS.MAIN_CATEGORY;
+  const isDefaultSub = !subCategory || subCategory === GEN_DEFAULTS.SUB_CATEGORY;
+  const isDefaultDiff = !difficulty || difficulty === GEN_DEFAULTS.DIFFICULTY;
+  const isDefaultAge = !ageGroup || ageGroup === GEN_DEFAULTS.AGE_GROUP;
+  const isDefaultEdu = !educationLevel || educationLevel === GEN_DEFAULTS.EDUCATION_LEVEL;
+
+  // Compact list of existing stems so AI avoids regenerating duplicates
+  const recentStems = existingQuestions
+    .slice(0, 30)
+    .map((q) => q.question.replace(/\s+/g, ' ').slice(0, 65))
+    .join('; ');
+
+  const topicInstruction = isDefaultCat
+    ? `Mixed varied GK categories (${MAIN_CATEGORIES.join(', ')})`
+    : `${mainCategory}${isDefaultSub ? ` (mixed topics in ${mainCategory})` : ` -> ${subCategory}`}`;
+
+  const prompt = `Generate ${safeCount} unique accurate MCQs as a valid JSON array.
+Category: ${topicInstruction}
+Difficulty: ${isDefaultDiff ? 'Mix of Simple, Medium, Hard' : difficulty}
+Age Group: ${isDefaultAge ? 'General learners & aspirants' : ageGroup}
+Education Level: ${isDefaultEdu ? 'Mixed School to Graduate/Competitive' : educationLevel}${customFocus.trim() ? `\nExtra Note: ${customFocus.trim()}` : ''}${recentStems ? `\nDO NOT repeat or paraphrase any of these existing questions: ${recentStems}` : ''}
+
+Return strictly a JSON array matching this schema (use single quotes inside text if needed, never unescaped double quotes):
+[{"question":"...","options":["A","B","C","D"],"correctIndex":0,"explanation":"1 short sentence","exam":"tag","mainCategory":"${isDefaultCat ? 'Science' : mainCategory}","subCategory":"${isDefaultSub ? 'Physics' : subCategory}","difficulty":"${isDefaultDiff ? 'Medium' : difficulty}"}]`;
+
+  const raw = await callProviderRaw(providerId, apiKey, model, prompt, {
+    maxTokens: Math.max(1800, safeCount * 380),
+    expectJson: true,
+  });
+
   const parsed = extractJsonArray(raw);
   if (!Array.isArray(parsed) || parsed.length === 0) {
     throw new Error('No questions were returned by the AI.');
   }
 
-  return parsed
-    .filter((item) => item && typeof item.question === 'string' && Array.isArray(item.options) && item.options.length === 4)
-    .map((item, idx) => ({
+  const existingSet = new Set(existingQuestions.map((q) => normalizeStem(q.question)));
+  const seenInBatch = new Set();
+
+  const cleaned = [];
+  for (let idx = 0; idx < parsed.length; idx++) {
+    const item = parsed[idx];
+    if (!item || typeof item.question !== 'string' || !Array.isArray(item.options) || item.options.length !== 4) {
+      continue;
+    }
+    const norm = normalizeStem(item.question);
+    if (!norm || existingSet.has(norm) || seenInBatch.has(norm)) {
+      continue; // Skip duplicate of already generated or current batch questions
+    }
+    seenInBatch.add(norm);
+
+    const resolvedMain = !isDefaultCat
+      ? mainCategory
+      : MAIN_CATEGORIES.includes(item.mainCategory)
+        ? item.mainCategory
+        : 'General Knowledge';
+
+    const validSubs = CATEGORY_TREE[resolvedMain] || [];
+    const resolvedSub = !isDefaultSub
+      ? subCategory
+      : validSubs.includes(item.subCategory)
+        ? item.subCategory
+        : item.subCategory || validSubs[0] || resolvedMain;
+
+    const resolvedDiff = !isDefaultDiff
+      ? difficulty
+      : DIFFICULTY_LEVELS.includes(item.difficulty)
+        ? item.difficulty
+        : 'Medium';
+
+    cleaned.push({
       tempId: `ai-${Date.now()}-${idx}`,
-      mainCategory,
-      subCategory,
-      subject: subCategory || mainCategory,
-      difficulty,
-      ageGroup,
-      educationLevel,
-      exam: (item.exam || `${educationLevel} • ${subCategory}`).slice(0, 60),
+      mainCategory: resolvedMain,
+      subCategory: resolvedSub,
+      subject: resolvedSub,
+      difficulty: resolvedDiff,
+      ageGroup: isDefaultAge ? 'All Ages' : ageGroup,
+      educationLevel: isDefaultEdu ? 'All Levels' : educationLevel,
+      exam: String(item.exam || `${resolvedSub}`).slice(0, 60),
       question: item.question.trim(),
       options: item.options.map((o) => String(o).trim()),
       correctIndex: Math.min(3, Math.max(0, Number(item.correctIndex) || 0)),
       explanation: String(item.explanation || 'AI-verified GK India Academy answer.').trim(),
       generatedBy: providerId,
       modelUsed: model,
-    }));
+    });
+  }
+
+  if (cleaned.length === 0) {
+    throw new Error('All generated questions matched existing questions or were invalid. Please click Generate again.');
+  }
+
+  return cleaned;
 }
