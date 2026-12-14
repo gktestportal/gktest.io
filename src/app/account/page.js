@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import { KeyRound, Trophy, UserCheck } from 'lucide-react';
 import { sendResendEmail } from '@/lib/resendEmail';
+import { trackStudentRegistration } from '@/lib/analyticsStore';
 import {
   passwordResetTemplate,
   signupWelcomeTemplate,
@@ -42,6 +43,7 @@ export default function AccountPage() {
     try {
       localStorage.setItem(STUDENT_KEY, JSON.stringify(profile));
       setSavedProfile(profile);
+      trackStudentRegistration(profile);
       const tpl = signupWelcomeTemplate(profile);
       await sendResendEmail({
         to: profile.email,

@@ -23,6 +23,7 @@ import {
   MAIN_CATEGORIES,
 } from '@/data/questions';
 import { useQuiz } from '@/context/QuizContext';
+import { trackQuizStart } from '@/lib/analyticsStore';
 
 export default function HomePage() {
   const {
@@ -127,7 +128,7 @@ export default function HomePage() {
 
   useEffect(() => {
     if (sprintDone) {
-      const b = completeSprint(sprintCorrect);
+      const b = completeSprint(sprintCorrect, sprintIdx + (sprintCorrect > 0 ? 1 : 0));
       setSprintBonus(b);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -138,6 +139,13 @@ export default function HomePage() {
 
   function handleOptionClick(optIdx) {
     if (!currentQ || selectedOpt !== null) return;
+    if (currentIdx === 0) {
+      trackQuizStart({
+        mainCategory: currentQ.mainCategory,
+        subject: currentQ.subCategory || currentQ.subject,
+        totalQuestions: filteredQuestions.length,
+      });
+    }
     setSelectedOpt(optIdx);
     const res = answerQuestion(currentQ, optIdx);
     setFeedback(res);
@@ -164,6 +172,11 @@ export default function HomePage() {
     setSprintIdx(0);
     setSprintCorrect(0);
     setSprintBonus(0);
+    trackQuizStart({
+      mainCategory: 'Rapid Sprint',
+      subject: '1-Minute Rapid Sprint',
+      totalQuestions: Math.min(8, allQuestions.length),
+    });
   }
 
   function handleSprintAnswer(optIdx) {

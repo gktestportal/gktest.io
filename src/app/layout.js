@@ -3,6 +3,7 @@ import './globals.css';
 import { QuizProvider } from '@/context/QuizContext';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
+import AnalyticsTracker from '@/components/AnalyticsTracker';
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -30,6 +31,7 @@ export default function RootLayout({ children }) {
     <html lang="en" className={`${plusJakarta.variable} ${outfit.variable}`}>
       <body>
         <QuizProvider>
+          <AnalyticsTracker />
           <Navbar />
           <main className="site-main">{children}</main>
           <Footer />

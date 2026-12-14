@@ -8,6 +8,7 @@ import {
 } from '@/data/questions';
 import { sendResendEmail } from '@/lib/resendEmail';
 import { winCelebrationTemplate } from '@/lib/emailTemplates';
+import { trackQuizAttempt, trackQuizComplete } from '@/lib/analyticsStore';
 
 const STORAGE_KEY = 'gk_india_academy_progress_v1';
 
@@ -71,6 +72,7 @@ export function QuizProvider({ children }) {
 
   function answerQuestion(question, selectedIndex) {
     const isCorrect = selectedIndex === question.correctIndex;
+    const base = DIFFICULTY_POINTS[question.difficulty] || 10;
     let earnedPoints = 0;
 
     setState((prev) => {
@@ -80,7 +82,6 @@ export function QuizProvider({ children }) {
       const nextBestStreak = Math.max(prev.bestStreak, nextStreak);
 
       if (isCorrect && !alreadySolvedCorrect) {
-        const base = DIFFICULTY_POINTS[question.difficulty] || 10;
         const streakBonus = nextStreak >= 3 ? 5 : 0;
         earnedPoints = base + streakBonus;
       }
@@ -122,10 +123,16 @@ export function QuizProvider({ children }) {
       };
     });
 
+    trackQuizAttempt({
+      question,
+      isCorrect,
+      scoreDelta: isCorrect ? base : 0,
+    });
+
     return { isCorrect, earnedPoints };
   }
 
-  function completeSprint(correctCount) {
+  function completeSprint(correctCount, answeredCount = 8) {
     const bonus = correctCount * 10 + (correctCount >= 3 ? 20 : 0);
     setState((prev) => {
       const prevLevel = getLevelInfo(prev.points).current.level;
@@ -155,6 +162,12 @@ export function QuizProvider({ children }) {
         points: nextPoints,
         sprintBest: Math.max(prev.sprintBest, correctCount),
       };
+    });
+    trackQuizComplete({
+      mode: 'sprint',
+      answeredCount,
+      correctCount,
+      scoreDelta: bonus,
     });
     return bonus;
   }

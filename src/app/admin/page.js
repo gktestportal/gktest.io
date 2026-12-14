@@ -52,6 +52,7 @@ import {
   winCelebrationTemplate,
 } from '@/lib/emailTemplates';
 import { useQuiz } from '@/context/QuizContext';
+import AdminAnalyticsPanel from '@/components/AdminAnalyticsPanel';
 
 const AI_CONFIG_KEY = 'gk_india_academy_ai_keys_v1';
 const ADMIN_SESSION_KEY = 'gk_india_academy_admin_session_v1';
@@ -558,8 +559,9 @@ export default function AdminPage() {
 
   const sidebarItems = [
     { id: 'overview', label: 'Dashboard Overview', icon: LayoutDashboard },
+    { id: 'analytics', label: 'Analytics System', icon: BarChart3 },
     { id: 'ai-gen', label: 'AI Question Studio', icon: Bot },
-    { id: 'manual', label: 'Entries & Manual MCQ', icon: FilePlus2, badge: stats.customTotal },
+    { id: 'manual', label: 'Manual & Custom MCQ', icon: FilePlus2, badge: stats.customTotal },
     { id: 'providers', label: 'AI API Providers', icon: KeyRound, badge: `${stats.configuredProviders}/4` },
     { id: 'seo', label: 'SEO Sitemap & Ping', icon: Globe },
     { id: 'email', label: 'Resend Email Studio', icon: Mail },
@@ -673,7 +675,10 @@ export default function AdminPage() {
                 <div className="quiz-card" style={{ marginBottom: 22 }}>
                   <h2 style={{ fontSize: '1.1rem', color: '#0f2744', marginBottom: 12 }}>Quick Dashboard Actions</h2>
                   <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                    <button type="button" className="btn btn-primary" onClick={() => setActiveTab('ai-gen')}>
+                    <button type="button" className="btn btn-primary" onClick={() => setActiveTab('analytics')}>
+                      <BarChart3 size={15} /> Open Full Analytics System
+                    </button>
+                    <button type="button" className="btn btn-secondary" onClick={() => setActiveTab('ai-gen')}>
                       <Sparkles size={15} /> Quick Generate AI Questions
                     </button>
                     <button type="button" className="btn btn-secondary" onClick={() => setActiveTab('manual')}>
@@ -712,6 +717,14 @@ export default function AdminPage() {
                   </div>
                 </div>
               </>
+            )}
+
+            {/* TAB 1B: ANALYTICS SYSTEM */}
+            {activeTab === 'analytics' && (
+              <AdminAnalyticsPanel
+                adminEmail="urmilasamal100@gmail.com"
+                allQuestions={allQuestions}
+              />
             )}
 
             {/* TAB 2: AI QUESTION STUDIO */}
