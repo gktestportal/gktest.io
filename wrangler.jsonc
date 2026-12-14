@@ -1,12 +1,14 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "gktest-io",
+  "main": "worker.js",
   "compatibility_date": "2026-12-08",
   "build": {
     "command": "npm run build"
   },
   "assets": {
     "directory": "./out",
+    "binding": "ASSETS",
     "not_found_handling": "404-page"
   }
 }

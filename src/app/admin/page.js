@@ -1,14 +1,18 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Bot,
   CheckCircle2,
   Cpu,
+  Download,
+  Globe,
   KeyRound,
   Loader2,
   Lock,
+  Mail,
   Plus,
+  RefreshCw,
   Send,
   ShieldCheck,
   Sparkles,
@@ -25,9 +29,20 @@ import {
 } from '@/data/questions';
 import {
   AI_PROVIDERS,
+  fetchAvailableModels,
   generateGKQuestions,
+  pickBestCostModel,
   testProviderConnection,
 } from '@/lib/aiProviders';
+import { buildSitemapXml, collectSiteUrls, pingSearchEngines, SITE_URL } from '@/lib/seoSitemap';
+import { getResendConfig, saveResendConfig, sendResendEmail } from '@/lib/resendEmail';
+import {
+  contactConfirmationTemplate,
+  passwordResetTemplate,
+  signupWelcomeTemplate,
+  subscribeWelcomeTemplate,
+  winCelebrationTemplate,
+} from '@/lib/emailTemplates';
 import { useQuiz } from '@/context/QuizContext';
 
 const AI_CONFIG_KEY = 'gk_india_academy_ai_keys_v1';
@@ -35,7 +50,7 @@ const AI_CONFIG_KEY = 'gk_india_academy_ai_keys_v1';
 function buildDefaultAiConfig() {
   const obj = {};
   for (const p of AI_PROVIDERS) {
-    obj[p.id] = { apiKey: '', model: p.defaultModel };
+    obj[p.id] = { apiKey: '', model: p.defaultModel, availableModels: p.models };
   }
   return obj;
 }
@@ -59,9 +74,11 @@ export default function AdminPage() {
   const [activeProviderTab, setActiveProviderTab] = useState('groq');
   const [testResults, setTestResults] = useState({});
   const [testingProvider, setTestingProvider] = useState('');
+  const [fetchingModels, setFetchingModels] = useState('');
 
   // AI Quiz Generator state
   const [genProvider, setGenProvider] = useState('groq');
+  const [autoCostModel, setAutoCostModel] = useState(true);
   const [genMainCat, setGenMainCat] = useState(MAIN_CATEGORIES[0]);
   const [genSubCat, setGenSubCat] = useState(CATEGORY_TREE[MAIN_CATEGORIES[0]][0]);
   const [genCustomTopic, setGenCustomTopic] = useState('');
@@ -75,6 +92,21 @@ export default function AdminPage() {
   const [drafts, setDrafts] = useState([]);
   const [selectedDraftIds, setSelectedDraftIds] = useState([]);
   const [publishMsg, setPublishMsg] = useState('');
+
+  // SEO & Ping state
+  const [pingResults, setPingResults] = useState([]);
+  const [pinging, setPinging] = useState(false);
+
+  // Resend Email state
+  const [resendCfg, setResendCfg] = useState({
+    apiKey: '',
+    fromEmail: 'GK India Academy <onboarding@resend.dev>',
+    adminEmail: 'urmilasamal100@gmail.com',
+  });
+  const [testEmailTo, setTestEmailTo] = useState('urmilasamal100@gmail.com');
+  const [testTemplateType, setTestTemplateType] = useState('win');
+  const [emailTestStatus, setEmailTestStatus] = useState(null);
+  const [sendingTestEmail, setSendingTestEmail] = useState(false);
 
   // Manual Add MCQ state
   const [manMainCat, setManMainCat] = useState(MAIN_CATEGORIES[0]);
@@ -99,8 +131,11 @@ export default function AdminPage() {
         const parsed = JSON.parse(raw);
         setAiConfigs((prev) => ({ ...prev, ...parsed }));
       }
+      setResendCfg(getResendConfig());
     } catch (_) {}
   }, []);
+
+  const sitemapUrlsCount = useMemo(() => collectSiteUrls(allQuestions).length, [allQuestions]);
 
   function saveAiConfig(next) {
     setAiConfigs(next);
@@ -120,15 +155,55 @@ export default function AdminPage() {
     saveAiConfig(next);
   }
 
+  async function handleFetchModels(providerId) {
+    const cfg = aiConfigs[providerId];
+    setFetchingModels(providerId);
+    try {
+      const models = await fetchAvailableModels(providerId, cfg.apiKey);
+      const best = pickBestCostModel(providerId, models, genDifficulty);
+      const nextModel = models.includes(cfg.model) ? cfg.model : best;
+      const next = {
+        ...aiConfigs,
+        [providerId]: {
+          ...cfg,
+          availableModels: models,
+          model: nextModel,
+        },
+      };
+      saveAiConfig(next);
+      setTestResults((prev) => ({
+        ...prev,
+        [providerId]: { ok: true, msg: `Loaded ${models.length} live models. Best cost-optimized: ${best}` },
+      }));
+    } catch (err) {
+      setTestResults((prev) => ({
+        ...prev,
+        [providerId]: { ok: false, msg: err.message || 'Failed to fetch models' },
+      }));
+    } finally {
+      setFetchingModels('');
+    }
+  }
+
   async function handleTestProvider(providerId) {
     const cfg = aiConfigs[providerId];
     setTestingProvider(providerId);
     setTestResults((prev) => ({ ...prev, [providerId]: null }));
     try {
-      const res = await testProviderConnection(providerId, cfg.apiKey, cfg.model);
+      const models = await fetchAvailableModels(providerId, cfg.apiKey).catch(() => cfg.availableModels || []);
+      const modelToUse = models.includes(cfg.model)
+        ? cfg.model
+        : pickBestCostModel(providerId, models, 'Simple');
+      const res = await testProviderConnection(providerId, cfg.apiKey, modelToUse);
+      if (models.length) {
+        saveAiConfig({
+          ...aiConfigs,
+          [providerId]: { ...cfg, availableModels: models, model: modelToUse },
+        });
+      }
       setTestResults((prev) => ({
         ...prev,
-        [providerId]: { ok: true, msg: `Connected (${res.latencyMs}ms): ${res.reply}` },
+        [providerId]: { ok: true, msg: `Connected (${res.latencyMs}ms) using ${modelToUse}: ${res.reply}` },
       }));
     } catch (err) {
       setTestResults((prev) => ({
@@ -158,17 +233,27 @@ export default function AdminPage() {
     setPublishMsg('');
     const cfg = aiConfigs[genProvider];
     if (!cfg?.apiKey?.trim()) {
-      setGenError(`Please enter and save your ${genProvider.toUpperCase()} API key in the AI Providers section above.`);
+      setGenError(`Please enter and save your ${genProvider.toUpperCase()} API key in section 1 above.`);
       return;
     }
 
     const effectiveSub = genCustomTopic.trim() || genSubCat;
     setGenerating(true);
     try {
+      let models = cfg.availableModels || [];
+      if (autoCostModel) {
+        try {
+          models = await fetchAvailableModels(genProvider, cfg.apiKey);
+        } catch (_) {}
+      }
+      const chosenModel = autoCostModel
+        ? pickBestCostModel(genProvider, models, genDifficulty)
+        : cfg.model;
+
       const items = await generateGKQuestions({
         providerId: genProvider,
         apiKey: cfg.apiKey,
-        model: cfg.model,
+        model: chosenModel,
         mainCategory: genMainCat,
         subCategory: effectiveSub,
         difficulty: genDifficulty,
@@ -192,14 +277,74 @@ export default function AdminPage() {
     );
   }
 
-  function handlePublishSelected() {
+  async function handlePublishSelected() {
     const toPublish = drafts.filter((d) => selectedDraftIds.includes(d.tempId));
     if (toPublish.length === 0) return;
     addCustomQuestionsBatch(toPublish);
     setDrafts((prev) => prev.filter((d) => !selectedDraftIds.includes(d.tempId)));
     setSelectedDraftIds([]);
-    setPublishMsg(`Published ${toPublish.length} AI-generated MCQ(s) to the live Quiz Arena!`);
-    setTimeout(() => setPublishMsg(''), 4000);
+    setPublishMsg(`Published ${toPublish.length} MCQ(s) & updated Sitemap XML index (${sitemapUrlsCount + toPublish.length} URLs)!`);
+    // Automatically ping search engines on publish
+    handlePingSearchEngines();
+    setTimeout(() => setPublishMsg(''), 5000);
+  }
+
+  function handleDownloadSitemap() {
+    const xml = buildSitemapXml(allQuestions, SITE_URL);
+    const blob = new Blob([xml], { type: 'application/xml' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'sitemap.xml';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  async function handlePingSearchEngines() {
+    setPinging(true);
+    try {
+      const urls = collectSiteUrls(allQuestions, SITE_URL).map((u) => u.loc);
+      const res = await pingSearchEngines(`${SITE_URL}/sitemap.xml`, urls.slice(0, 5));
+      setPingResults(res);
+    } finally {
+      setPinging(false);
+    }
+  }
+
+  function handleSaveResend(field, val) {
+    const next = { ...resendCfg, [field]: val };
+    setResendCfg(next);
+    saveResendConfig(next);
+  }
+
+  async function handleSendTestTemplate() {
+    setSendingTestEmail(true);
+    setEmailTestStatus(null);
+    try {
+      let tpl;
+      if (testTemplateType === 'win') {
+        tpl = winCelebrationTemplate({ name: 'Aspirant', level: 4, levelTitle: 'Exam Warrior', points: 320, badge: '🛡️' });
+      } else if (testTemplateType === 'reset') {
+        tpl = passwordResetTemplate({ name: 'Aspirant', otpCode: '592841' });
+      } else if (testTemplateType === 'contact') {
+        tpl = contactConfirmationTemplate({ name: 'Aspirant', email: testEmailTo, subject: 'Quiz Feedback', message: 'Great GK platform!' });
+      } else if (testTemplateType === 'subscribe') {
+        tpl = subscribeWelcomeTemplate({ email: testEmailTo });
+      } else {
+        tpl = signupWelcomeTemplate({ name: 'Aspirant', email: testEmailTo, targetExam: 'UPSC / SSC' });
+      }
+
+      await sendResendEmail({
+        to: testEmailTo.trim(),
+        subject: tpl.subject,
+        html: tpl.html,
+      });
+      setEmailTestStatus({ ok: true, msg: `Test "${testTemplateType}" email sent to ${testEmailTo}!` });
+    } catch (err) {
+      setEmailTestStatus({ ok: false, msg: err.message });
+    } finally {
+      setSendingTestEmail(false);
+    }
   }
 
   function handleLogin(e) {
@@ -278,7 +423,12 @@ export default function AdminPage() {
   }
 
   const activeProviderMeta = AI_PROVIDERS.find((p) => p.id === activeProviderTab) || AI_PROVIDERS[0];
-  const activeCfg = aiConfigs[activeProviderTab] || { apiKey: '', model: activeProviderMeta.defaultModel };
+  const activeCfg = aiConfigs[activeProviderTab] || {
+    apiKey: '',
+    model: activeProviderMeta.defaultModel,
+    availableModels: activeProviderMeta.models,
+  };
+  const modelChoices = activeCfg.availableModels?.length ? activeCfg.availableModels : activeProviderMeta.models;
   const activeTest = testResults[activeProviderTab];
 
   return (
@@ -301,11 +451,11 @@ export default function AdminPage() {
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
             <KeyRound size={20} color="#1d4ed8" />
             <h2 style={{ fontSize: '1.2rem', color: '#0f2744' }}>
-              1. AI API Integration &amp; Connection Tester
+              1. AI API Integration, Live Models &amp; Connection Tester
             </h2>
           </div>
           <p style={{ fontSize: '0.88rem', color: '#475569', marginBottom: 16 }}>
-            Configure your API keys for Groq, Google Gemini, OpenAI, or OpenRouter. Keys are saved locally in your browser and never committed to GitHub.
+            Configure Groq, Google Gemini, OpenAI, or OpenRouter. Click <strong>Fetch Live Models</strong> to load the latest available models for your key and avoid unavailable model errors.
           </p>
 
           <div className="mode-tabs" style={{ marginBottom: 16 }}>
@@ -327,7 +477,7 @@ export default function AdminPage() {
           </div>
 
           <div style={{ display: 'grid', gap: 12, background: '#f8fafc', padding: 16, borderRadius: 12, border: '1px solid #e2e8f0' }}>
-            <div className="filters-bar" style={{ padding: 0, border: 'none', marginBottom: 0 }}>
+            <div className="admin-form-grid">
               <input
                 type="password"
                 className="filter-input"
@@ -342,10 +492,19 @@ export default function AdminPage() {
                 onChange={(e) => updateProviderField(activeProviderMeta.id, 'model', e.target.value)}
                 aria-label={`${activeProviderMeta.name} Model`}
               >
-                {activeProviderMeta.models.map((m) => (
+                {modelChoices.map((m) => (
                   <option key={m} value={m}>{m}</option>
                 ))}
               </select>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => handleFetchModels(activeProviderMeta.id)}
+                disabled={fetchingModels === activeProviderMeta.id}
+              >
+                <RefreshCw size={15} className={fetchingModels === activeProviderMeta.id ? 'spin-icon' : ''} />
+                <span>{fetchingModels === activeProviderMeta.id ? 'Fetching...' : 'Fetch Live Models'}</span>
+              </button>
               <button
                 type="button"
                 className="btn btn-primary"
@@ -389,11 +548,21 @@ export default function AdminPage() {
 
         {/* 2. AI GK Question Generator & Publisher */}
         <div className="quiz-card" style={{ marginBottom: 28 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-            <Bot size={22} color="#d97706" />
-            <h2 style={{ fontSize: '1.2rem', color: '#0f2744' }}>
-              2. AI GK Question Generator &amp; Publisher
-            </h2>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <Bot size={22} color="#d97706" />
+              <h2 style={{ fontSize: '1.2rem', color: '#0f2744' }}>
+                2. AI GK Question Generator &amp; Publisher
+              </h2>
+            </div>
+            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontSize: '0.85rem', fontWeight: 700, color: '#0f2744', cursor: 'pointer' }}>
+              <input
+                type="checkbox"
+                checked={autoCostModel}
+                onChange={(e) => setAutoCostModel(e.target.checked)}
+              />
+              Auto-select lowest-cost available model per difficulty
+            </label>
           </div>
 
           {genError && (
@@ -481,7 +650,7 @@ export default function AdminPage() {
                 <span>Custom Sub-Topic (Optional)</span>
                 <input
                   className="filter-input"
-                  placeholder="e.g. Quantum Mechanics, Fundamental Rights"
+                  placeholder="e.g. Quantum Mechanics, Constitution"
                   value={genCustomTopic}
                   onChange={(e) => setGenCustomTopic(e.target.value)}
                 />
@@ -521,7 +690,7 @@ export default function AdminPage() {
                   onClick={handlePublishSelected}
                   disabled={selectedDraftIds.length === 0}
                 >
-                  <Send size={15} /> Publish Selected to Site
+                  <Send size={15} /> Publish Selected &amp; Index Sitemap
                 </button>
               </div>
 
@@ -538,43 +707,42 @@ export default function AdminPage() {
                         background: checked ? '#f8fbff' : '#ffffff',
                       }}
                     >
-                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 10 }}>
-                        <label style={{ display: 'flex', gap: 10, cursor: 'pointer', flex: 1 }}>
-                          <input
-                            type="checkbox"
-                            checked={checked}
-                            onChange={() => toggleDraftSelection(d.tempId)}
-                            style={{ marginTop: 4 }}
-                          />
-                          <div>
-                            <div className="quiz-badges" style={{ marginBottom: 6 }}>
-                              <span className="q-pill subj">{d.mainCategory} › {d.subCategory}</span>
-                              <span className="q-pill diff">{d.difficulty}</span>
-                              <span className="q-pill exam">{d.ageGroup}</span>
-                              <span className="q-pill exam">{d.educationLevel}</span>
-                            </div>
-                            <strong style={{ color: '#0f2744', display: 'block', marginBottom: 6 }}>
-                              {idx + 1}. {d.question}
-                            </strong>
-                            <div style={{ fontSize: '0.86rem', color: '#334155', display: 'grid', gap: 3 }}>
-                              {d.options.map((opt, oi) => (
-                                <span
-                                  key={oi}
-                                  style={{
-                                    fontWeight: oi === d.correctIndex ? 700 : 400,
-                                    color: oi === d.correctIndex ? '#065f46' : '#334155',
-                                  }}
-                                >
-                                  {['A', 'B', 'C', 'D'][oi]}. {opt} {oi === d.correctIndex ? '✓' : ''}
-                                </span>
-                              ))}
-                            </div>
-                            <div style={{ fontSize: '0.82rem', color: '#64748b', marginTop: 6 }}>
-                              <strong>Explanation:</strong> {d.explanation}
-                            </div>
+                      <label style={{ display: 'flex', gap: 10, cursor: 'pointer' }}>
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() => toggleDraftSelection(d.tempId)}
+                          style={{ marginTop: 4 }}
+                        />
+                        <div>
+                          <div className="quiz-badges" style={{ marginBottom: 6 }}>
+                            <span className="q-pill subj">{d.mainCategory} › {d.subCategory}</span>
+                            <span className="q-pill diff">{d.difficulty}</span>
+                            <span className="q-pill exam">{d.ageGroup}</span>
+                            <span className="q-pill exam">{d.educationLevel}</span>
+                            {d.modelUsed && <span className="q-pill exam">{d.modelUsed}</span>}
                           </div>
-                        </label>
-                      </div>
+                          <strong style={{ color: '#0f2744', display: 'block', marginBottom: 6 }}>
+                            {idx + 1}. {d.question}
+                          </strong>
+                          <div style={{ fontSize: '0.86rem', color: '#334155', display: 'grid', gap: 3 }}>
+                            {d.options.map((opt, oi) => (
+                              <span
+                                key={oi}
+                                style={{
+                                  fontWeight: oi === d.correctIndex ? 700 : 400,
+                                  color: oi === d.correctIndex ? '#065f46' : '#334155',
+                                }}
+                              >
+                                {['A', 'B', 'C', 'D'][oi]}. {opt} {oi === d.correctIndex ? '✓' : ''}
+                              </span>
+                            ))}
+                          </div>
+                          <div style={{ fontSize: '0.82rem', color: '#64748b', marginTop: 6 }}>
+                            <strong>Explanation:</strong> {d.explanation}
+                          </div>
+                        </div>
+                      </label>
                     </div>
                   );
                 })}
@@ -583,9 +751,109 @@ export default function AdminPage() {
           )}
         </div>
 
-        {/* 3. Manual Add New MCQ */}
+        {/* 3. SEO Sitemap & Search Engine Ping */}
         <div className="quiz-card" style={{ marginBottom: 28 }}>
-          <h2 style={{ fontSize: '1.15rem', color: '#0f2744', marginBottom: 14 }}>3. Add New MCQ Manually</h2>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+            <Globe size={20} color="#0284c7" />
+            <h2 style={{ fontSize: '1.2rem', color: '#0f2744' }}>
+              3. SEO Sitemap XML ({sitemapUrlsCount} Indexed URLs) &amp; Search Engine Ping
+            </h2>
+          </div>
+          <p style={{ fontSize: '0.88rem', color: '#475569', marginBottom: 14 }}>
+            Your site automatically serves <code>/sitemap.xml</code> and <code>/robots.txt</code>. After publishing AI questions, download the updated <code>sitemap.xml</code> or ping search engines directly.
+          </p>
+          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: pingResults.length ? 12 : 0 }}>
+            <button type="button" className="btn btn-secondary" onClick={handleDownloadSitemap}>
+              <Download size={15} /> Download Updated sitemap.xml
+            </button>
+            <button type="button" className="btn btn-primary" onClick={handlePingSearchEngines} disabled={pinging}>
+              <Send size={15} /> {pinging ? 'Pinging...' : 'Ping Google, Bing & IndexNow'}
+            </button>
+          </div>
+          {pingResults.length > 0 && (
+            <div style={{ display: 'grid', gap: 6, marginTop: 10 }}>
+              {pingResults.map((r) => (
+                <div key={r.name} style={{ fontSize: '0.84rem', color: r.ok ? '#065f46' : '#991b1b', display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <CheckCircle2 size={14} />
+                  <strong>{r.name}:</strong> {r.note}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* 4. Resend Email API & Branded Templates */}
+        <div className="quiz-card" style={{ marginBottom: 28 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+            <Mail size={20} color="#7c3aed" />
+            <h2 style={{ fontSize: '1.2rem', color: '#0f2744' }}>
+              4. Resend Email API &amp; Branded Templates
+            </h2>
+          </div>
+          <p style={{ fontSize: '0.88rem', color: '#475569', marginBottom: 14 }}>
+            Powers automated branded emails for <strong>Win/Level-Up</strong>, <strong>Password Reset</strong>, <strong>Contact Us</strong>, <strong>Subscribe</strong>, and <strong>Signup</strong>. You can also set <code>RESEND_API_KEY</code> in Cloudflare Worker Secrets.
+          </p>
+          <div className="admin-form-grid" style={{ marginBottom: 12 }}>
+            <input
+              type="password"
+              className="filter-input"
+              placeholder="Resend API Key (re_...)"
+              value={resendCfg.apiKey}
+              onChange={(e) => handleSaveResend('apiKey', e.target.value)}
+            />
+            <input
+              type="text"
+              className="filter-input"
+              placeholder="From Email (e.g. GK India Academy <noreply@gktest.io>)"
+              value={resendCfg.fromEmail}
+              onChange={(e) => handleSaveResend('fromEmail', e.target.value)}
+            />
+            <input
+              type="email"
+              className="filter-input"
+              placeholder="Admin Notification Email"
+              value={resendCfg.adminEmail}
+              onChange={(e) => handleSaveResend('adminEmail', e.target.value)}
+            />
+          </div>
+          <div className="admin-form-grid">
+            <select className="filter-select" value={testTemplateType} onChange={(e) => setTestTemplateType(e.target.value)}>
+              <option value="win">Template: User Win / Level-Up</option>
+              <option value="reset">Template: Password Reset</option>
+              <option value="contact">Template: Contact Us Confirmation</option>
+              <option value="subscribe">Template: Newsletter Subscribe</option>
+              <option value="signup">Template: New Aspirant Signup</option>
+            </select>
+            <input
+              type="email"
+              className="filter-input"
+              placeholder="Recipient Email for Test"
+              value={testEmailTo}
+              onChange={(e) => setTestEmailTo(e.target.value)}
+            />
+            <button type="button" className="btn btn-primary" onClick={handleSendTestTemplate} disabled={sendingTestEmail}>
+              <Send size={15} /> {sendingTestEmail ? 'Sending...' : 'Send Test Branded Email'}
+            </button>
+          </div>
+          {emailTestStatus && (
+            <div
+              style={{
+                marginTop: 12,
+                padding: 10,
+                borderRadius: 8,
+                fontWeight: 600,
+                background: emailTestStatus.ok ? '#ecfdf5' : '#fef2f2',
+                color: emailTestStatus.ok ? '#065f46' : '#991b1b',
+              }}
+            >
+              {emailTestStatus.msg}
+            </div>
+          )}
+        </div>
+
+        {/* 5. Manual Add New MCQ */}
+        <div className="quiz-card" style={{ marginBottom: 28 }}>
+          <h2 style={{ fontSize: '1.15rem', color: '#0f2744', marginBottom: 14 }}>5. Add New MCQ Manually</h2>
           {savedMsg && (
             <div style={{ background: '#ecfdf5', color: '#065f46', padding: 10, borderRadius: 8, marginBottom: 14, fontWeight: 700 }}>
               {savedMsg}
@@ -642,7 +910,7 @@ export default function AdminPage() {
           </form>
         </div>
 
-        {/* 4. Published Custom & AI Questions */}
+        {/* 6. Published Custom & AI Questions */}
         {customQuestions.length > 0 && (
           <div className="quiz-card">
             <h2 style={{ fontSize: '1.1rem', color: '#0f2744', marginBottom: 12 }}>

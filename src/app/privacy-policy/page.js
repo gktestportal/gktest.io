@@ -1,0 +1,37 @@
+import React from 'react';
+
+export const metadata = {
+  title: 'Privacy Policy — GK India Academy (gktest.io)',
+  description: 'Privacy Policy for GK India Academy covering local progress storage, cookies, and email notifications.',
+  alternates: { canonical: 'https://gktest.io/privacy-policy/' },
+};
+
+export default function PrivacyPolicyPage() {
+  return (
+    <section style={{ padding: '48px 0 72px' }}>
+      <div className="container" style={{ maxWidth: 880 }}>
+        <div className="quiz-card">
+          <h1 style={{ fontSize: '1.9rem', color: '#0f2744', marginBottom: 14 }}>Privacy Policy</h1>
+          <p style={{ fontSize: '0.88rem', color: '#64748b', marginBottom: 20 }}>Last updated: December 2026</p>
+          <div style={{ display: 'grid', gap: 14, color: '#334155', lineHeight: 1.7 }}>
+            <p>
+              GK India Academy (<strong>https://gktest.io</strong>) respects your privacy. Your quiz points, solved questions, streaks, and saved bookmarks are stored locally in your browser&apos;s <code>localStorage</code> so your progress persists without mandatory tracking.
+            </p>
+            <h2 style={{ fontSize: '1.15rem', color: '#0f2744' }}>1. Information We Collect</h2>
+            <p>
+              When you voluntarily submit our Contact Us form, subscribe to alerts, or create an aspirant profile, we collect your name and email address solely to deliver requested notifications and support responses via Resend.
+            </p>
+            <h2 style={{ fontSize: '1.15rem', color: '#0f2744' }}>2. Cookies &amp; Analytics</h2>
+            <p>
+              Essential browser storage is used for quiz state. Third-party search or advertising partners may use standard cookies in accordance with their respective privacy policies.
+            </p>
+            <h2 style={{ fontSize: '1.15rem', color: '#0f2744' }}>3. Contact</h2>
+            <p>
+              For privacy questions or data deletion requests, contact us via <a href="/contact/" style={{ color: '#1d4ed8' }}>our Contact page</a>.
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

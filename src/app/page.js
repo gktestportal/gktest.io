@@ -50,6 +50,16 @@ export default function HomePage() {
   const [selectedOpt, setSelectedOpt] = useState(null);
   const [feedback, setFeedback] = useState(null);
 
+  useEffect(() => {
+    try {
+      const params = new URLSearchParams(window.location.search);
+      const cat = params.get('category');
+      const topic = params.get('topic');
+      if (cat && CATEGORY_TREE[cat]) setMainCategory(cat);
+      if (topic) setSubCategory(topic);
+    } catch (_) {}
+  }, []);
+
   const availableSubCategories = useMemo(() => {
     if (mainCategory !== 'All Categories' && CATEGORY_TREE[mainCategory]) {
       return CATEGORY_TREE[mainCategory];

@@ -6,6 +6,8 @@ import {
   INITIAL_QUESTIONS,
   getLevelInfo,
 } from '@/data/questions';
+import { sendResendEmail } from '@/lib/resendEmail';
+import { winCelebrationTemplate } from '@/lib/emailTemplates';
 
 const STORAGE_KEY = 'gk_india_academy_progress_v1';
 
@@ -86,6 +88,22 @@ export function QuizProvider({ children }) {
       const nextLevelInfo = getLevelInfo(nextPoints);
       if (nextLevelInfo.current.level > prevLevel) {
         setLevelUpModal(nextLevelInfo.current);
+        try {
+          const rawStudent = localStorage.getItem('gk_india_academy_student_v1');
+          if (rawStudent) {
+            const stu = JSON.parse(rawStudent);
+            if (stu?.email) {
+              const tpl = winCelebrationTemplate({
+                name: stu.name || 'Aspirant',
+                level: nextLevelInfo.current.level,
+                levelTitle: nextLevelInfo.current.title,
+                points: nextPoints,
+                badge: nextLevelInfo.current.badge,
+              });
+              sendResendEmail({ to: stu.email, subject: tpl.subject, html: tpl.html }).catch(() => {});
+            }
+          }
+        } catch (_) {}
       }
 
       return {
@@ -114,6 +132,22 @@ export function QuizProvider({ children }) {
       const nextLevelInfo = getLevelInfo(nextPoints);
       if (nextLevelInfo.current.level > prevLevel) {
         setLevelUpModal(nextLevelInfo.current);
+        try {
+          const rawStudent = localStorage.getItem('gk_india_academy_student_v1');
+          if (rawStudent) {
+            const stu = JSON.parse(rawStudent);
+            if (stu?.email) {
+              const tpl = winCelebrationTemplate({
+                name: stu.name || 'Aspirant',
+                level: nextLevelInfo.current.level,
+                levelTitle: nextLevelInfo.current.title,
+                points: nextPoints,
+                badge: nextLevelInfo.current.badge,
+              });
+              sendResendEmail({ to: stu.email, subject: tpl.subject, html: tpl.html }).catch(() => {});
+            }
+          }
+        } catch (_) {}
       }
       return {
         ...prev,
