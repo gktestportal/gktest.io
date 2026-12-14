@@ -27,7 +27,7 @@ export default function sitemap() {
     });
     subs.forEach((sub) => {
       categoryRoutes.push({
-        url: `${baseUrl}/?category=${encodeURIComponent(cat)}&topic=${encodeURIComponent(sub)}`,
+        url: `${baseUrl}/?category=${encodeURIComponent(cat)}&amp;topic=${encodeURIComponent(sub)}`,
         lastModified: now,
         changeFrequency: 'daily',
         priority: 0.7,
