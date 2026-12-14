@@ -2,12 +2,16 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  BarChart3,
   Bot,
   CheckCircle2,
   Cpu,
+  Database,
   Download,
+  FilePlus2,
   Globe,
   KeyRound,
+  LayoutDashboard,
   Loader2,
   Lock,
   LogOut,
@@ -18,6 +22,7 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  Users,
   XCircle,
 } from 'lucide-react';
 import {
@@ -87,14 +92,19 @@ export default function AdminPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
 
-  // AI Provider configs (Gemini first)
+  // Left-sidebar active section
+  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'ai-gen' | 'manual' | 'providers' | 'seo' | 'email'
+  const [bankFilter, setBankFilter] = useState('all'); // 'all' | 'ai' | 'community' | 'admin'
+  const [bankSearch, setBankSearch] = useState('');
+
+  // AI Provider configs
   const [aiConfigs, setAiConfigs] = useState(buildDefaultAiConfig);
   const [activeProviderTab, setActiveProviderTab] = useState('gemini');
   const [testResults, setTestResults] = useState({});
   const [testingProvider, setTestingProvider] = useState('');
   const [fetchingModels, setFetchingModels] = useState('');
 
-  // AI Quiz Generator persisted state
+  // AI Quiz Generator state
   const [genSettings, setGenSettings] = useState(defaultGenSettings);
   const [generating, setGenerating] = useState(false);
   const [genError, setGenError] = useState('');
@@ -171,6 +181,38 @@ export default function AdminPage() {
   }, []);
 
   const sitemapUrlsCount = useMemo(() => collectSiteUrls(allQuestions).length, [allQuestions]);
+
+  const stats = useMemo(() => {
+    const aiCount = customQuestions.filter((q) => q.source === 'ai' || q.generatedBy).length;
+    const communityCount = customQuestions.filter((q) => q.source === 'community').length;
+    const configuredProviders = AI_PROVIDERS.filter((p) => Boolean(aiConfigs[p.id]?.apiKey?.trim())).length;
+    const byCategory = MAIN_CATEGORIES.map((cat) => ({
+      name: cat,
+      count: allQuestions.filter((q) => q.mainCategory === cat).length,
+    }));
+    return {
+      total: allQuestions.length,
+      customTotal: customQuestions.length,
+      aiCount,
+      communityCount,
+      configuredProviders,
+      byCategory,
+    };
+  }, [allQuestions, customQuestions, aiConfigs]);
+
+  const filteredBank = useMemo(() => {
+    return customQuestions.filter((q) => {
+      if (bankFilter === 'ai' && q.source !== 'ai' && !q.generatedBy) return false;
+      if (bankFilter === 'community' && q.source !== 'community') return false;
+      if (bankFilter === 'admin' && q.source !== 'admin') return false;
+      if (bankSearch.trim()) {
+        const s = bankSearch.trim().toLowerCase();
+        const blob = `${q.question} ${q.mainCategory || ''} ${q.subCategory || ''} ${q.submittedBy || ''}`.toLowerCase();
+        if (!blob.includes(s)) return false;
+      }
+      return true;
+    });
+  }, [customQuestions, bankFilter, bankSearch]);
 
   function updateGenSettings(patch) {
     setGenSettings((prev) => {
@@ -279,7 +321,7 @@ export default function AdminPage() {
     const providerId = genSettings.genProvider;
     const cfg = aiConfigs[providerId];
     if (!cfg?.apiKey?.trim()) {
-      setGenError(`Please enter and save your ${providerId.toUpperCase()} API key in Section 1 above.`);
+      setGenError(`Please configure your ${providerId.toUpperCase()} API key under "AI API Providers" in the left sidebar.`);
       return;
     }
 
@@ -291,7 +333,6 @@ export default function AdminPage() {
         models = await fetchAvailableModels(providerId, cfg.apiKey);
       } catch (_) {}
 
-      // System automatically picks lowest-cost suitable model for the difficulty
       const chosenModel = pickBestCostModel(providerId, models, genSettings.genDifficulty);
 
       const items = await generateGKQuestions({
@@ -341,6 +382,17 @@ export default function AdminPage() {
     const a = document.createElement('a');
     a.href = url;
     a.download = 'sitemap.xml';
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function handleExportBankJson() {
+    const payload = JSON.stringify(allQuestions, null, 2);
+    const blob = new Blob([payload], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `gk-india-academy-mcqs-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
   }
@@ -418,6 +470,8 @@ export default function AdminPage() {
     e.preventDefault();
     if (!question.trim() || !optA.trim() || !optB.trim() || !optC.trim() || !optD.trim()) return;
     addCustomQuestion({
+      source: 'admin',
+      submittedBy: 'Admin',
       mainCategory: manMainCat,
       subCategory: manSubCat,
       subject: manSubCat,
@@ -503,545 +557,723 @@ export default function AdminPage() {
       ? CATEGORY_TREE[genSettings.genMainCat]
       : [];
 
+  const sidebarItems = [
+    { id: 'overview', label: 'Dashboard Overview', icon: LayoutDashboard },
+    { id: 'ai-gen', label: 'AI Question Studio', icon: Bot },
+    { id: 'manual', label: 'Entries & Manual MCQ', icon: FilePlus2, badge: stats.customTotal },
+    { id: 'providers', label: 'AI API Providers', icon: KeyRound, badge: `${stats.configuredProviders}/4` },
+    { id: 'seo', label: 'SEO Sitemap & Ping', icon: Globe },
+    { id: 'email', label: 'Resend Email Studio', icon: Mail },
+  ];
+
   return (
-    <section style={{ padding: '40px 0 72px' }}>
+    <section style={{ padding: '28px 0 64px' }}>
       <div className="container">
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24, flexWrap: 'wrap', gap: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <ShieldCheck size={24} color="#059669" />
-            <h1 style={{ fontSize: '1.65rem', color: '#0f2744' }}>
-              GK India Academy — Admin &amp; AI Studio ({allQuestions.length} MCQs)
-            </h1>
-          </div>
-          <button type="button" className="btn btn-secondary" onClick={handleLogout}>
-            <LogOut size={16} /> Logout
-          </button>
-        </div>
-
-        {/* 1. AI API Integration & Testing Facility */}
-        <div className="quiz-card" style={{ marginBottom: 28 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-            <KeyRound size={20} color="#1d4ed8" />
-            <h2 style={{ fontSize: '1.2rem', color: '#0f2744' }}>
-              1. AI API Integration, Live Models &amp; Connection Tester
-            </h2>
-          </div>
-          <p style={{ fontSize: '0.88rem', color: '#475569', marginBottom: 16 }}>
-            Google Gemini is prioritized first. Click <strong>Fetch Live Models</strong> to pull available models from the provider API. During generation, the system automatically chooses the lowest-token-cost suitable model.
-          </p>
-
-          <div className="mode-tabs" style={{ marginBottom: 16 }}>
-            {AI_PROVIDERS.map((p) => {
-              const hasKey = Boolean(aiConfigs[p.id]?.apiKey?.trim());
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  className={`mode-btn ${activeProviderTab === p.id ? 'active' : ''}`}
-                  onClick={() => setActiveProviderTab(p.id)}
-                >
-                  <Cpu size={15} />
-                  <span>{p.name}</span>
-                  {hasKey && <CheckCircle2 size={14} color={activeProviderTab === p.id ? '#fbbf24' : '#059669'} />}
-                </button>
-              );
-            })}
-          </div>
-
-          <div style={{ display: 'grid', gap: 12, background: '#f8fafc', padding: 16, borderRadius: 12, border: '1px solid #e2e8f0' }}>
-            <div className="admin-form-grid">
-              <input
-                type="password"
-                className="filter-input"
-                placeholder={`${activeProviderMeta.name} API Key (${activeProviderMeta.keyPlaceholder})`}
-                value={activeCfg.apiKey}
-                onChange={(e) => updateProviderField(activeProviderMeta.id, 'apiKey', e.target.value)}
-                aria-label={`${activeProviderMeta.name} API Key`}
-              />
-              <select
-                className="filter-select"
-                value={activeCfg.model}
-                onChange={(e) => updateProviderField(activeProviderMeta.id, 'model', e.target.value)}
-                aria-label={`${activeProviderMeta.name} Model`}
-              >
-                {modelChoices.map((m) => (
-                  <option key={m} value={m}>{m}</option>
-                ))}
-              </select>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => handleFetchModels(activeProviderMeta.id)}
-                disabled={fetchingModels === activeProviderMeta.id}
-              >
-                <RefreshCw size={15} className={fetchingModels === activeProviderMeta.id ? 'spin-icon' : ''} />
-                <span>{fetchingModels === activeProviderMeta.id ? 'Fetching...' : 'Fetch Live Models'}</span>
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => handleTestProvider(activeProviderMeta.id)}
-                disabled={testingProvider === activeProviderMeta.id}
-              >
-                {testingProvider === activeProviderMeta.id ? (
-                  <>
-                    <Loader2 size={16} className="spin-icon" /> Testing...
-                  </>
-                ) : (
-                  <>
-                    <Sparkles size={16} /> Test API Connection
-                  </>
-                )}
-              </button>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: '0.82rem', color: '#64748b' }}>
-              <span>Get key from: <strong>{activeProviderMeta.docsHint}</strong></span>
-              {activeTest && (
-                <span
-                  style={{
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: 6,
-                    fontWeight: 700,
-                    color: activeTest.ok ? '#065f46' : '#991b1b',
-                    background: activeTest.ok ? '#ecfdf5' : '#fef2f2',
-                    padding: '4px 10px',
-                    borderRadius: 9999,
-                  }}
-                >
-                  {activeTest.ok ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
-                  {activeTest.msg}
-                </span>
-              )}
-            </div>
-          </div>
-        </div>
-
-        {/* 2. AI GK Question Generator & Publisher */}
-        <div className="quiz-card" style={{ marginBottom: 28 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-              <Bot size={22} color="#d97706" />
-              <h2 style={{ fontSize: '1.2rem', color: '#0f2744' }}>
-                2. Quick AI GK Question Generator &amp; Publisher
-              </h2>
-            </div>
-            <span style={{ fontSize: '0.8rem', fontWeight: 700, color: '#059669', background: '#ecfdf5', padding: '5px 10px', borderRadius: 9999 }}>
-              Auto-Cost Model • Duplicate Guard On • Settings Saved
-            </span>
-          </div>
-
-          {genError && (
-            <div style={{ background: '#fef2f2', color: '#991b1b', padding: 12, borderRadius: 8, marginBottom: 14, fontSize: '0.88rem' }}>
-              {genError}
-            </div>
-          )}
-          {publishMsg && (
-            <div style={{ background: '#ecfdf5', color: '#065f46', padding: 12, borderRadius: 8, marginBottom: 14, fontWeight: 700 }}>
-              {publishMsg}
-            </div>
-          )}
-
-          <form onSubmit={handleGenerateQuiz} style={{ display: 'grid', gap: 12 }}>
-            <div className="admin-form-grid">
-              <label className="admin-field">
-                <span>AI Provider (Gemini First)</span>
-                <select
-                  className="filter-select"
-                  value={genSettings.genProvider}
-                  onChange={(e) => updateGenSettings({ genProvider: e.target.value })}
-                >
-                  {AI_PROVIDERS.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name} ({aiConfigs[p.id]?.apiKey ? 'Key Set' : 'No Key'})
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="admin-field">
-                <span>Main Category</span>
-                <select
-                  className="filter-select"
-                  value={genSettings.genMainCat}
-                  onChange={(e) => handleGenMainCatChange(e.target.value)}
-                >
-                  <option value={GEN_DEFAULTS.MAIN_CATEGORY}>{GEN_DEFAULTS.MAIN_CATEGORY}</option>
-                  {MAIN_CATEGORIES.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="admin-field">
-                <span>Sub-Category</span>
-                <select
-                  className="filter-select"
-                  value={genSettings.genSubCat}
-                  onChange={(e) => updateGenSettings({ genSubCat: e.target.value })}
-                >
-                  <option value={GEN_DEFAULTS.SUB_CATEGORY}>{GEN_DEFAULTS.SUB_CATEGORY}</option>
-                  {subCatOptions.map((sc) => (
-                    <option key={sc} value={sc}>{sc}</option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="admin-field">
-                <span>Difficulty (Simple → Very Difficult)</span>
-                <select
-                  className="filter-select"
-                  value={genSettings.genDifficulty}
-                  onChange={(e) => updateGenSettings({ genDifficulty: e.target.value })}
-                >
-                  <option value={GEN_DEFAULTS.DIFFICULTY}>{GEN_DEFAULTS.DIFFICULTY}</option>
-                  {DIFFICULTY_LEVELS.map((d) => (
-                    <option key={d} value={d}>
-                      {d} (+{DIFFICULTY_POINTS[d]} pts)
-                    </option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="admin-field">
-                <span>Target Age Group</span>
-                <select
-                  className="filter-select"
-                  value={genSettings.genAgeGroup}
-                  onChange={(e) => updateGenSettings({ genAgeGroup: e.target.value })}
-                >
-                  <option value={GEN_DEFAULTS.AGE_GROUP}>{GEN_DEFAULTS.AGE_GROUP}</option>
-                  {AGE_GROUPS.map((ag) => (
-                    <option key={ag} value={ag}>{ag}</option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="admin-field">
-                <span>Education Level</span>
-                <select
-                  className="filter-select"
-                  value={genSettings.genEduLevel}
-                  onChange={(e) => updateGenSettings({ genEduLevel: e.target.value })}
-                >
-                  <option value={GEN_DEFAULTS.EDUCATION_LEVEL}>{GEN_DEFAULTS.EDUCATION_LEVEL}</option>
-                  {EDUCATION_LEVELS.map((ed) => (
-                    <option key={ed} value={ed}>{ed}</option>
-                  ))}
-                </select>
-              </label>
-
-              <label className="admin-field">
-                <span>Questions Count</span>
-                <select
-                  className="filter-select"
-                  value={genSettings.genCount}
-                  onChange={(e) => updateGenSettings({ genCount: Number(e.target.value) })}
-                >
-                  <option value={3}>3 MCQs</option>
-                  <option value={5}>5 MCQs (Default)</option>
-                  <option value={8}>8 MCQs</option>
-                  <option value={10}>10 MCQs</option>
-                </select>
-              </label>
-
-              <label className="admin-field">
-                <span>Custom Sub-Topic (Optional)</span>
-                <input
-                  className="filter-input"
-                  placeholder="e.g. Algebra, Quantum Mechanics"
-                  value={genSettings.genCustomTopic}
-                  onChange={(e) => updateGenSettings({ genCustomTopic: e.target.value })}
-                />
-              </label>
-            </div>
-
-            <div className="filters-bar" style={{ padding: 0, border: 'none', marginBottom: 0 }}>
-              <input
-                className="filter-input"
-                placeholder="Optional AI instructions (e.g. Numericals, Current Affairs 2026)"
-                value={genSettings.genFocus}
-                onChange={(e) => updateGenSettings({ genFocus: e.target.value })}
-              />
-              <button type="submit" className="btn btn-primary" disabled={generating}>
-                {generating ? (
-                  <>
-                    <Loader2 size={16} className="spin-icon" /> Generating...
-                  </>
-                ) : (
-                  <>
-                    <Sparkles size={16} /> Quick Generate MCQs with AI
-                  </>
-                )}
-              </button>
-            </div>
-          </form>
-
-          {drafts.length > 0 && (
-            <div style={{ marginTop: 22, borderTop: '1px solid #e2e8f0', paddingTop: 18 }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
-                <h3 style={{ fontSize: '1.05rem', color: '#0f2744' }}>
-                  Preview Generated MCQs ({selectedDraftIds.length}/{drafts.length} selected)
-                </h3>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={handlePublishSelected}
-                  disabled={selectedDraftIds.length === 0}
-                >
-                  <Send size={15} /> Publish Selected &amp; Index Sitemap
-                </button>
-              </div>
-
-              <div style={{ display: 'grid', gap: 12 }}>
-                {drafts.map((d, idx) => {
-                  const checked = selectedDraftIds.includes(d.tempId);
-                  return (
-                    <div
-                      key={d.tempId}
-                      style={{
-                        border: checked ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
-                        borderRadius: 12,
-                        padding: 14,
-                        background: checked ? '#f8fbff' : '#ffffff',
-                      }}
-                    >
-                      <label style={{ display: 'flex', gap: 10, cursor: 'pointer' }}>
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() => toggleDraftSelection(d.tempId)}
-                          style={{ marginTop: 4 }}
-                        />
-                        <div>
-                          <div className="quiz-badges" style={{ marginBottom: 6 }}>
-                            <span className="q-pill subj">{d.mainCategory} › {d.subCategory}</span>
-                            <span className="q-pill diff">{d.difficulty}</span>
-                            <span className="q-pill exam">{d.ageGroup}</span>
-                            <span className="q-pill exam">{d.educationLevel}</span>
-                            {d.modelUsed && <span className="q-pill exam">{d.modelUsed}</span>}
-                          </div>
-                          <strong style={{ color: '#0f2744', display: 'block', marginBottom: 6 }}>
-                            {idx + 1}. {d.question}
-                          </strong>
-                          <div style={{ fontSize: '0.86rem', color: '#334155', display: 'grid', gap: 3 }}>
-                            {d.options.map((opt, oi) => (
-                              <span
-                                key={oi}
-                                style={{
-                                  fontWeight: oi === d.correctIndex ? 700 : 400,
-                                  color: oi === d.correctIndex ? '#065f46' : '#334155',
-                                }}
-                              >
-                                {['A', 'B', 'C', 'D'][oi]}. {opt} {oi === d.correctIndex ? '✓' : ''}
-                              </span>
-                            ))}
-                          </div>
-                          <div style={{ fontSize: '0.82rem', color: '#64748b', marginTop: 6 }}>
-                            <strong>Explanation:</strong> {d.explanation}
-                          </div>
-                        </div>
-                      </label>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* 3. SEO Sitemap & Search Engine Ping */}
-        <div className="quiz-card" style={{ marginBottom: 28 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-            <Globe size={20} color="#0284c7" />
-            <h2 style={{ fontSize: '1.2rem', color: '#0f2744' }}>
-              3. SEO Sitemap XML ({sitemapUrlsCount} Indexed URLs) &amp; Search Engine Ping
-            </h2>
-          </div>
-          <p style={{ fontSize: '0.88rem', color: '#475569', marginBottom: 14 }}>
-            Your site automatically serves <code>/sitemap.xml</code> and <code>/robots.txt</code>. After publishing AI questions, download the updated <code>sitemap.xml</code> or ping search engines directly.
-          </p>
-          <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: pingResults.length ? 12 : 0 }}>
-            <button type="button" className="btn btn-secondary" onClick={handleDownloadSitemap}>
-              <Download size={15} /> Download Updated sitemap.xml
-            </button>
-            <button type="button" className="btn btn-primary" onClick={handlePingSearchEngines} disabled={pinging}>
-              <Send size={15} /> {pinging ? 'Pinging...' : 'Ping Google, Bing & IndexNow'}
-            </button>
-          </div>
-          {pingResults.length > 0 && (
-            <div style={{ display: 'grid', gap: 6, marginTop: 10 }}>
-              {pingResults.map((r) => (
-                <div key={r.name} style={{ fontSize: '0.84rem', color: r.ok ? '#065f46' : '#991b1b', display: 'flex', gap: 8, alignItems: 'center' }}>
-                  <CheckCircle2 size={14} />
-                  <strong>{r.name}:</strong> {r.note}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* 4. Resend Email API & Branded Templates */}
-        <div className="quiz-card" style={{ marginBottom: 28 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
-            <Mail size={20} color="#7c3aed" />
-            <h2 style={{ fontSize: '1.2rem', color: '#0f2744' }}>
-              4. Resend Email API &amp; Branded Templates
-            </h2>
-          </div>
-          <p style={{ fontSize: '0.88rem', color: '#475569', marginBottom: 14 }}>
-            Powers automated branded emails for <strong>Win/Level-Up</strong>, <strong>Password Reset</strong>, <strong>Contact Us</strong>, <strong>Subscribe</strong>, and <strong>Signup</strong>. You can also set <code>RESEND_API_KEY</code> in Cloudflare Worker Secrets.
-          </p>
-          <div className="admin-form-grid" style={{ marginBottom: 12 }}>
-            <input
-              type="password"
-              className="filter-input"
-              placeholder="Resend API Key (re_...)"
-              value={resendCfg.apiKey}
-              onChange={(e) => handleSaveResend('apiKey', e.target.value)}
-            />
-            <input
-              type="text"
-              className="filter-input"
-              placeholder="From Email (e.g. GK India Academy <noreply@gktest.io>)"
-              value={resendCfg.fromEmail}
-              onChange={(e) => handleSaveResend('fromEmail', e.target.value)}
-            />
-            <input
-              type="email"
-              className="filter-input"
-              placeholder="Admin Notification Email"
-              value={resendCfg.adminEmail}
-              onChange={(e) => handleSaveResend('adminEmail', e.target.value)}
-            />
-          </div>
-          <div className="admin-form-grid">
-            <select className="filter-select" value={testTemplateType} onChange={(e) => setTestTemplateType(e.target.value)}>
-              <option value="win">Template: User Win / Level-Up</option>
-              <option value="reset">Template: Password Reset</option>
-              <option value="contact">Template: Contact Us Confirmation</option>
-              <option value="subscribe">Template: Newsletter Subscribe</option>
-              <option value="signup">Template: New Aspirant Signup</option>
-            </select>
-            <input
-              type="email"
-              className="filter-input"
-              placeholder="Recipient Email for Test"
-              value={testEmailTo}
-              onChange={(e) => setTestEmailTo(e.target.value)}
-            />
-            <button type="button" className="btn btn-primary" onClick={handleSendTestTemplate} disabled={sendingTestEmail}>
-              <Send size={15} /> {sendingTestEmail ? 'Sending...' : 'Send Test Branded Email'}
-            </button>
-          </div>
-          {emailTestStatus && (
-            <div
-              style={{
-                marginTop: 12,
-                padding: 10,
-                borderRadius: 8,
-                fontWeight: 600,
-                background: emailTestStatus.ok ? '#ecfdf5' : '#fef2f2',
-                color: emailTestStatus.ok ? '#065f46' : '#991b1b',
-              }}
-            >
-              {emailTestStatus.msg}
-            </div>
-          )}
-        </div>
-
-        {/* 5. Manual Add New MCQ */}
-        <div className="quiz-card" style={{ marginBottom: 28 }}>
-          <h2 style={{ fontSize: '1.15rem', color: '#0f2744', marginBottom: 14 }}>5. Add New MCQ Manually</h2>
-          {savedMsg && (
-            <div style={{ background: '#ecfdf5', color: '#065f46', padding: 10, borderRadius: 8, marginBottom: 14, fontWeight: 700 }}>
-              {savedMsg}
-            </div>
-          )}
-          <form onSubmit={handleAddQuestion} style={{ display: 'grid', gap: 12 }}>
-            <div className="admin-form-grid">
-              <select className="filter-select" value={manMainCat} onChange={(e) => handleManMainCatChange(e.target.value)}>
-                {MAIN_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>{c}</option>
-                ))}
-              </select>
-              <select className="filter-select" value={manSubCat} onChange={(e) => setManSubCat(e.target.value)}>
-                {(CATEGORY_TREE[manMainCat] || []).map((sc) => (
-                  <option key={sc} value={sc}>{sc}</option>
-                ))}
-              </select>
-              <select className="filter-select" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
-                {DIFFICULTY_LEVELS.map((d) => (
-                  <option key={d} value={d}>{d} (+{DIFFICULTY_POINTS[d]} pts)</option>
-                ))}
-              </select>
-              <select className="filter-select" value={manAgeGroup} onChange={(e) => setManAgeGroup(e.target.value)}>
-                {AGE_GROUPS.map((ag) => (
-                  <option key={ag} value={ag}>{ag}</option>
-                ))}
-              </select>
-              <select className="filter-select" value={manEduLevel} onChange={(e) => setManEduLevel(e.target.value)}>
-                {EDUCATION_LEVELS.map((ed) => (
-                  <option key={ed} value={ed}>{ed}</option>
-                ))}
-              </select>
-              <input className="filter-input" placeholder="Exam Tag (e.g. UPSC / SSC)" value={exam} onChange={(e) => setExam(e.target.value)} />
-            </div>
-            <input className="filter-input" placeholder="Question text *" value={question} onChange={(e) => setQuestion(e.target.value)} required />
-            <div className="options-grid">
-              <input className="filter-input" placeholder="Option A *" value={optA} onChange={(e) => setOptA(e.target.value)} required />
-              <input className="filter-input" placeholder="Option B *" value={optB} onChange={(e) => setOptB(e.target.value)} required />
-              <input className="filter-input" placeholder="Option C *" value={optC} onChange={(e) => setOptC(e.target.value)} required />
-              <input className="filter-input" placeholder="Option D *" value={optD} onChange={(e) => setOptD(e.target.value)} required />
-            </div>
-            <div className="filters-bar" style={{ padding: 0, border: 'none', marginBottom: 0 }}>
-              <select className="filter-select" value={correctIndex} onChange={(e) => setCorrectIndex(e.target.value)}>
-                <option value={0}>Correct: Option A</option>
-                <option value={1}>Correct: Option B</option>
-                <option value={2}>Correct: Option C</option>
-                <option value={3}>Correct: Option D</option>
-              </select>
-              <input className="filter-input" placeholder="Explanation" value={explanation} onChange={(e) => setExplanation(e.target.value)} />
-              <button type="submit" className="btn btn-primary">
-                <Plus size={16} /> Add MCQ
-              </button>
-            </div>
-          </form>
-        </div>
-
-        {/* 6. Published Custom & AI Questions */}
-        {customQuestions.length > 0 && (
-          <div className="quiz-card">
-            <h2 style={{ fontSize: '1.1rem', color: '#0f2744', marginBottom: 12 }}>
-              Published AI &amp; Custom Questions ({customQuestions.length})
-            </h2>
-            {customQuestions.map((q) => (
-              <div
-                key={q.id}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  gap: 12,
-                  padding: '10px 0',
-                  borderBottom: '1px solid #f1f5f9',
-                }}
-              >
+        <div className="admin-shell">
+          {/* LEFT-SIDEBAR ADMIN NAVIGATION */}
+          <aside className="admin-sidebar" aria-label="Admin Dashboard Sidebar">
+            <div className="admin-sidebar-head">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+                <ShieldCheck size={22} color="#fbbf24" />
                 <div>
-                  <strong style={{ color: '#0f2744' }}>{q.question}</strong>
-                  <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: 2 }}>
-                    {q.mainCategory || q.subject} › {q.subCategory || q.subject} • {q.difficulty} • {q.ageGroup || 'All Ages'} • {q.educationLevel || 'All Levels'}
-                    {q.generatedBy ? ` • AI: ${q.generatedBy.toUpperCase()}` : ''}
+                  <div style={{ fontSize: '0.98rem', fontWeight: 800, color: '#ffffff' }}>Admin Dashboard</div>
+                  <div style={{ fontSize: '0.73rem', color: '#93c5fd' }}>urmilasamal100@gmail.com</div>
+                </div>
+              </div>
+            </div>
+
+            <nav className="admin-nav-list">
+              {sidebarItems.map((item) => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    className={`admin-nav-btn ${activeTab === item.id ? 'active' : ''}`}
+                    onClick={() => setActiveTab(item.id)}
+                  >
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
+                      <Icon size={16} />
+                      <span>{item.label}</span>
+                    </span>
+                    {item.badge !== undefined && (
+                      <span
+                        style={{
+                          fontSize: '0.72rem',
+                          fontWeight: 800,
+                          padding: '2px 7px',
+                          borderRadius: 9999,
+                          background: activeTab === item.id ? '#091a32' : 'rgba(255,255,255,0.14)',
+                          color: activeTab === item.id ? '#fbbf24' : '#e2e8f0',
+                        }}
+                      >
+                        {item.badge}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
+
+            <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid rgba(255,255,255,0.12)' }}>
+              <button
+                type="button"
+                className="admin-nav-btn"
+                onClick={handleLogout}
+                style={{ color: '#fca5a5' }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
+                  <LogOut size={16} />
+                  <span>Logout</span>
+                </span>
+              </button>
+            </div>
+          </aside>
+
+          {/* MAIN WORKSPACE PANEL */}
+          <div className="admin-main">
+            {/* TAB 1: BASIC ADMIN DASHBOARD OVERVIEW */}
+            {activeTab === 'overview' && (
+              <>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 18 }}>
+                  <div>
+                    <h1 style={{ fontSize: '1.6rem', color: '#0f2744' }}>Admin Control Center</h1>
+                    <p style={{ fontSize: '0.88rem', color: '#64748b' }}>
+                      Overview of MCQs, AI generation, free-user community submissions, SEO indexing, and email services.
+                    </p>
+                  </div>
+                  <button type="button" className="btn btn-secondary" onClick={handleExportBankJson}>
+                    <Download size={15} /> Backup Question Bank (JSON)
+                  </button>
+                </div>
+
+                <div className="admin-kpi-grid">
+                  <div className="admin-kpi-card">
+                    <div className="admin-kpi-lbl"><Database size={13} style={{ verticalAlign: 'middle' }} /> Total MCQs</div>
+                    <div className="admin-kpi-val">{stats.total}</div>
+                  </div>
+                  <div className="admin-kpi-card">
+                    <div className="admin-kpi-lbl"><Bot size={13} style={{ verticalAlign: 'middle' }} /> AI Generated</div>
+                    <div className="admin-kpi-val">{stats.aiCount}</div>
+                  </div>
+                  <div className="admin-kpi-card">
+                    <div className="admin-kpi-lbl"><Users size={13} style={{ verticalAlign: 'middle' }} /> User Entries</div>
+                    <div className="admin-kpi-val">{stats.communityCount}</div>
+                  </div>
+                  <div className="admin-kpi-card">
+                    <div className="admin-kpi-lbl"><Globe size={13} style={{ verticalAlign: 'middle' }} /> Sitemap URLs</div>
+                    <div className="admin-kpi-val">{sitemapUrlsCount}</div>
+                  </div>
+                  <div className="admin-kpi-card">
+                    <div className="admin-kpi-lbl"><KeyRound size={13} style={{ verticalAlign: 'middle' }} /> AI Keys Active</div>
+                    <div className="admin-kpi-val">{stats.configuredProviders}/4</div>
                   </div>
                 </div>
-                <button type="button" className="btn btn-secondary" onClick={() => deleteCustomQuestion(q.id)} aria-label="Delete question">
-                  <Trash2 size={15} color="#ef4444" />
-                </button>
+
+                {/* Quick Actions */}
+                <div className="quiz-card" style={{ marginBottom: 22 }}>
+                  <h2 style={{ fontSize: '1.1rem', color: '#0f2744', marginBottom: 12 }}>Quick Dashboard Actions</h2>
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                    <button type="button" className="btn btn-primary" onClick={() => setActiveTab('ai-gen')}>
+                      <Sparkles size={15} /> Quick Generate AI Questions
+                    </button>
+                    <button type="button" className="btn btn-secondary" onClick={() => setActiveTab('manual')}>
+                      <Users size={15} /> Review User &amp; Custom Entries ({stats.customTotal})
+                    </button>
+                    <button type="button" className="btn btn-secondary" onClick={() => setActiveTab('seo')}>
+                      <Send size={15} /> Ping Search Engines
+                    </button>
+                    <button type="button" className="btn btn-secondary" onClick={() => setActiveTab('email')}>
+                      <Mail size={15} /> Test Resend Emails
+                    </button>
+                  </div>
+                </div>
+
+                {/* Category Distribution Breakdown */}
+                <div className="quiz-card">
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
+                    <BarChart3 size={20} color="#1d4ed8" />
+                    <h2 style={{ fontSize: '1.1rem', color: '#0f2744' }}>Category Question Breakdown</h2>
+                  </div>
+                  <div style={{ display: 'grid', gap: 10 }}>
+                    {stats.byCategory.map((cat) => {
+                      const pct = stats.total > 0 ? Math.round((cat.count / stats.total) * 100) : 0;
+                      return (
+                        <div key={cat.name}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.86rem', fontWeight: 600, color: '#334155', marginBottom: 4 }}>
+                            <span>{cat.name}</span>
+                            <span>{cat.count} MCQs ({pct}%)</span>
+                          </div>
+                          <div style={{ height: 8, background: '#e2e8f0', borderRadius: 9999, overflow: 'hidden' }}>
+                            <div style={{ width: `${Math.max(4, pct)}%`, height: '100%', background: 'linear-gradient(90deg, #1d4ed8, #f59e0b)' }} />
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
+            )}
+
+            {/* TAB 2: AI QUESTION STUDIO */}
+            {activeTab === 'ai-gen' && (
+              <div className="quiz-card">
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                    <Bot size={22} color="#d97706" />
+                    <h1 style={{ fontSize: '1.35rem', color: '#0f2744' }}>
+                      Quick AI GK Question Generator &amp; Publisher
+                    </h1>
+                  </div>
+                  <span style={{ fontSize: '0.78rem', fontWeight: 700, color: '#059669', background: '#ecfdf5', padding: '5px 10px', borderRadius: 9999 }}>
+                    Auto-Cost Model • Duplicate Guard On • Settings Saved
+                  </span>
+                </div>
+
+                {genError && (
+                  <div style={{ background: '#fef2f2', color: '#991b1b', padding: 12, borderRadius: 8, marginBottom: 14, fontSize: '0.88rem' }}>
+                    {genError}
+                  </div>
+                )}
+                {publishMsg && (
+                  <div style={{ background: '#ecfdf5', color: '#065f46', padding: 12, borderRadius: 8, marginBottom: 14, fontWeight: 700 }}>
+                    {publishMsg}
+                  </div>
+                )}
+
+                <form onSubmit={handleGenerateQuiz} style={{ display: 'grid', gap: 12 }}>
+                  <div className="admin-form-grid">
+                    <label className="admin-field">
+                      <span>AI Provider (Gemini First)</span>
+                      <select
+                        className="filter-select"
+                        value={genSettings.genProvider}
+                        onChange={(e) => updateGenSettings({ genProvider: e.target.value })}
+                      >
+                        {AI_PROVIDERS.map((p) => (
+                          <option key={p.id} value={p.id}>
+                            {p.name} ({aiConfigs[p.id]?.apiKey ? 'Key Set' : 'No Key'})
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="admin-field">
+                      <span>Main Category</span>
+                      <select
+                        className="filter-select"
+                        value={genSettings.genMainCat}
+                        onChange={(e) => handleGenMainCatChange(e.target.value)}
+                      >
+                        <option value={GEN_DEFAULTS.MAIN_CATEGORY}>{GEN_DEFAULTS.MAIN_CATEGORY}</option>
+                        {MAIN_CATEGORIES.map((c) => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="admin-field">
+                      <span>Sub-Category</span>
+                      <select
+                        className="filter-select"
+                        value={genSettings.genSubCat}
+                        onChange={(e) => updateGenSettings({ genSubCat: e.target.value })}
+                      >
+                        <option value={GEN_DEFAULTS.SUB_CATEGORY}>{GEN_DEFAULTS.SUB_CATEGORY}</option>
+                        {subCatOptions.map((sc) => (
+                          <option key={sc} value={sc}>{sc}</option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="admin-field">
+                      <span>Difficulty (Simple → Very Difficult)</span>
+                      <select
+                        className="filter-select"
+                        value={genSettings.genDifficulty}
+                        onChange={(e) => updateGenSettings({ genDifficulty: e.target.value })}
+                      >
+                        <option value={GEN_DEFAULTS.DIFFICULTY}>{GEN_DEFAULTS.DIFFICULTY}</option>
+                        {DIFFICULTY_LEVELS.map((d) => (
+                          <option key={d} value={d}>
+                            {d} (+{DIFFICULTY_POINTS[d]} pts)
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="admin-field">
+                      <span>Target Age Group</span>
+                      <select
+                        className="filter-select"
+                        value={genSettings.genAgeGroup}
+                        onChange={(e) => updateGenSettings({ genAgeGroup: e.target.value })}
+                      >
+                        <option value={GEN_DEFAULTS.AGE_GROUP}>{GEN_DEFAULTS.AGE_GROUP}</option>
+                        {AGE_GROUPS.map((ag) => (
+                          <option key={ag} value={ag}>{ag}</option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="admin-field">
+                      <span>Education Level</span>
+                      <select
+                        className="filter-select"
+                        value={genSettings.genEduLevel}
+                        onChange={(e) => updateGenSettings({ genEduLevel: e.target.value })}
+                      >
+                        <option value={GEN_DEFAULTS.EDUCATION_LEVEL}>{GEN_DEFAULTS.EDUCATION_LEVEL}</option>
+                        {EDUCATION_LEVELS.map((ed) => (
+                          <option key={ed} value={ed}>{ed}</option>
+                        ))}
+                      </select>
+                    </label>
+
+                    <label className="admin-field">
+                      <span>Questions Count</span>
+                      <select
+                        className="filter-select"
+                        value={genSettings.genCount}
+                        onChange={(e) => updateGenSettings({ genCount: Number(e.target.value) })}
+                      >
+                        <option value={3}>3 MCQs</option>
+                        <option value={5}>5 MCQs (Default)</option>
+                        <option value={8}>8 MCQs</option>
+                        <option value={10}>10 MCQs</option>
+                      </select>
+                    </label>
+
+                    <label className="admin-field">
+                      <span>Custom Sub-Topic (Optional)</span>
+                      <input
+                        className="filter-input"
+                        placeholder="e.g. Algebra, Quantum Mechanics"
+                        value={genSettings.genCustomTopic}
+                        onChange={(e) => updateGenSettings({ genCustomTopic: e.target.value })}
+                      />
+                    </label>
+                  </div>
+
+                  <div className="filters-bar" style={{ padding: 0, border: 'none', marginBottom: 0 }}>
+                    <input
+                      className="filter-input"
+                      placeholder="Optional AI instructions (e.g. Numericals, Current Affairs 2026)"
+                      value={genSettings.genFocus}
+                      onChange={(e) => updateGenSettings({ genFocus: e.target.value })}
+                    />
+                    <button type="submit" className="btn btn-primary" disabled={generating}>
+                      {generating ? (
+                        <>
+                          <Loader2 size={16} className="spin-icon" /> Generating...
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles size={16} /> Quick Generate MCQs with AI
+                        </>
+                      )}
+                    </button>
+                  </div>
+                </form>
+
+                {drafts.length > 0 && (
+                  <div style={{ marginTop: 22, borderTop: '1px solid #e2e8f0', paddingTop: 18 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+                      <h3 style={{ fontSize: '1.05rem', color: '#0f2744' }}>
+                        Preview Generated MCQs ({selectedDraftIds.length}/{drafts.length} selected)
+                      </h3>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={handlePublishSelected}
+                        disabled={selectedDraftIds.length === 0}
+                      >
+                        <Send size={15} /> Publish Selected &amp; Index Sitemap
+                      </button>
+                    </div>
+
+                    <div style={{ display: 'grid', gap: 12 }}>
+                      {drafts.map((d, idx) => {
+                        const checked = selectedDraftIds.includes(d.tempId);
+                        return (
+                          <div
+                            key={d.tempId}
+                            style={{
+                              border: checked ? '1.5px solid #2563eb' : '1px solid #e2e8f0',
+                              borderRadius: 12,
+                              padding: 14,
+                              background: checked ? '#f8fbff' : '#ffffff',
+                            }}
+                          >
+                            <label style={{ display: 'flex', gap: 10, cursor: 'pointer' }}>
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() => toggleDraftSelection(d.tempId)}
+                                style={{ marginTop: 4 }}
+                              />
+                              <div>
+                                <div className="quiz-badges" style={{ marginBottom: 6 }}>
+                                  <span className="q-pill subj">{d.mainCategory} › {d.subCategory}</span>
+                                  <span className="q-pill diff">{d.difficulty}</span>
+                                  <span className="q-pill exam">{d.ageGroup}</span>
+                                  <span className="q-pill exam">{d.educationLevel}</span>
+                                  {d.modelUsed && <span className="q-pill exam">{d.modelUsed}</span>}
+                                </div>
+                                <strong style={{ color: '#0f2744', display: 'block', marginBottom: 6 }}>
+                                  {idx + 1}. {d.question}
+                                </strong>
+                                <div style={{ fontSize: '0.86rem', color: '#334155', display: 'grid', gap: 3 }}>
+                                  {d.options.map((opt, oi) => (
+                                    <span
+                                      key={oi}
+                                      style={{
+                                        fontWeight: oi === d.correctIndex ? 700 : 400,
+                                        color: oi === d.correctIndex ? '#065f46' : '#334155',
+                                      }}
+                                    >
+                                      {['A', 'B', 'C', 'D'][oi]}. {opt} {oi === d.correctIndex ? '✓' : ''}
+                                    </span>
+                                  ))}
+                                </div>
+                                <div style={{ fontSize: '0.82rem', color: '#64748b', marginTop: 6 }}>
+                                  <strong>Explanation:</strong> {d.explanation}
+                                </div>
+                              </div>
+                            </label>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
               </div>
-            ))}
+            )}
+
+            {/* TAB 3: MANUAL ADD & COMMUNITY/CUSTOM ENTRIES */}
+            {activeTab === 'manual' && (
+              <>
+                <div className="quiz-card" style={{ marginBottom: 24 }}>
+                  <h1 style={{ fontSize: '1.3rem', color: '#0f2744', marginBottom: 14 }}>Add New MCQ Manually</h1>
+                  {savedMsg && (
+                    <div style={{ background: '#ecfdf5', color: '#065f46', padding: 10, borderRadius: 8, marginBottom: 14, fontWeight: 700 }}>
+                      {savedMsg}
+                    </div>
+                  )}
+                  <form onSubmit={handleAddQuestion} style={{ display: 'grid', gap: 12 }}>
+                    <div className="admin-form-grid">
+                      <select className="filter-select" value={manMainCat} onChange={(e) => handleManMainCatChange(e.target.value)}>
+                        {MAIN_CATEGORIES.map((c) => (
+                          <option key={c} value={c}>{c}</option>
+                        ))}
+                      </select>
+                      <select className="filter-select" value={manSubCat} onChange={(e) => setManSubCat(e.target.value)}>
+                        {(CATEGORY_TREE[manMainCat] || []).map((sc) => (
+                          <option key={sc} value={sc}>{sc}</option>
+                        ))}
+                      </select>
+                      <select className="filter-select" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
+                        {DIFFICULTY_LEVELS.map((d) => (
+                          <option key={d} value={d}>{d} (+{DIFFICULTY_POINTS[d]} pts)</option>
+                        ))}
+                      </select>
+                      <select className="filter-select" value={manAgeGroup} onChange={(e) => setManAgeGroup(e.target.value)}>
+                        {AGE_GROUPS.map((ag) => (
+                          <option key={ag} value={ag}>{ag}</option>
+                        ))}
+                      </select>
+                      <select className="filter-select" value={manEduLevel} onChange={(e) => setManEduLevel(e.target.value)}>
+                        {EDUCATION_LEVELS.map((ed) => (
+                          <option key={ed} value={ed}>{ed}</option>
+                        ))}
+                      </select>
+                      <input className="filter-input" placeholder="Exam Tag (e.g. UPSC / SSC)" value={exam} onChange={(e) => setExam(e.target.value)} />
+                    </div>
+                    <input className="filter-input" placeholder="Question text *" value={question} onChange={(e) => setQuestion(e.target.value)} required />
+                    <div className="options-grid">
+                      <input className="filter-input" placeholder="Option A *" value={optA} onChange={(e) => setOptA(e.target.value)} required />
+                      <input className="filter-input" placeholder="Option B *" value={optB} onChange={(e) => setOptB(e.target.value)} required />
+                      <input className="filter-input" placeholder="Option C *" value={optC} onChange={(e) => setOptC(e.target.value)} required />
+                      <input className="filter-input" placeholder="Option D *" value={optD} onChange={(e) => setOptD(e.target.value)} required />
+                    </div>
+                    <div className="filters-bar" style={{ padding: 0, border: 'none', marginBottom: 0 }}>
+                      <select className="filter-select" value={correctIndex} onChange={(e) => setCorrectIndex(e.target.value)}>
+                        <option value={0}>Correct: Option A</option>
+                        <option value={1}>Correct: Option B</option>
+                        <option value={2}>Correct: Option C</option>
+                        <option value={3}>Correct: Option D</option>
+                      </select>
+                      <input className="filter-input" placeholder="Explanation" value={explanation} onChange={(e) => setExplanation(e.target.value)} />
+                      <button type="submit" className="btn btn-primary">
+                        <Plus size={16} /> Add MCQ
+                      </button>
+                    </div>
+                  </form>
+                </div>
+
+                <div className="quiz-card">
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+                    <h2 style={{ fontSize: '1.15rem', color: '#0f2744' }}>
+                      Published Custom, AI &amp; Free-User Entries ({filteredBank.length})
+                    </h2>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <select className="filter-select" value={bankFilter} onChange={(e) => setBankFilter(e.target.value)}>
+                        <option value="all">All Sources</option>
+                        <option value="community">Free-User Entries ({stats.communityCount})</option>
+                        <option value="ai">AI Generated ({stats.aiCount})</option>
+                        <option value="admin">Admin Manual</option>
+                      </select>
+                      <input
+                        className="filter-input"
+                        placeholder="Search entries..."
+                        value={bankSearch}
+                        onChange={(e) => setBankSearch(e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  {filteredBank.length === 0 ? (
+                    <div style={{ color: '#64748b', fontSize: '0.9rem', padding: '16px 0' }}>
+                      No custom or user-submitted entries match this filter yet.
+                    </div>
+                  ) : (
+                    filteredBank.map((q) => (
+                      <div
+                        key={q.id}
+                        style={{
+                          display: 'flex',
+                          justifyContent: 'space-between',
+                          alignItems: 'center',
+                          gap: 12,
+                          padding: '10px 0',
+                          borderBottom: '1px solid #f1f5f9',
+                        }}
+                      >
+                        <div>
+                          <strong style={{ color: '#0f2744' }}>{q.question}</strong>
+                          <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: 2 }}>
+                            {q.mainCategory || q.subject} › {q.subCategory || q.subject} • {q.difficulty} • {q.ageGroup || 'All Ages'} • {q.educationLevel || 'All Levels'}
+                            {q.source === 'community' ? ` • Contributor: ${q.submittedBy || 'User'}` : ''}
+                            {q.generatedBy ? ` • AI: ${q.generatedBy.toUpperCase()}` : ''}
+                          </div>
+                        </div>
+                        <button type="button" className="btn btn-secondary" onClick={() => deleteCustomQuestion(q.id)} aria-label="Delete question">
+                          <Trash2 size={15} color="#ef4444" />
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </>
+            )}
+
+            {/* TAB 4: AI API PROVIDERS */}
+            {activeTab === 'providers' && (
+              <div className="quiz-card">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+                  <KeyRound size={20} color="#1d4ed8" />
+                  <h1 style={{ fontSize: '1.35rem', color: '#0f2744' }}>
+                    AI API Integration, Live Models &amp; Connection Tester
+                  </h1>
+                </div>
+                <p style={{ fontSize: '0.88rem', color: '#475569', marginBottom: 16 }}>
+                  Google Gemini is prioritized first. Click <strong>Fetch Live Models</strong> to load the newest available models (like <code>gemini-3.5-flash-lite</code>). During generation, the system automatically chooses the lowest-token-cost suitable model.
+                </p>
+
+                <div className="mode-tabs" style={{ marginBottom: 16 }}>
+                  {AI_PROVIDERS.map((p) => {
+                    const hasKey = Boolean(aiConfigs[p.id]?.apiKey?.trim());
+                    return (
+                      <button
+                        key={p.id}
+                        type="button"
+                        className={`mode-btn ${activeProviderTab === p.id ? 'active' : ''}`}
+                        onClick={() => setActiveProviderTab(p.id)}
+                      >
+                        <Cpu size={15} />
+                        <span>{p.name}</span>
+                        {hasKey && <CheckCircle2 size={14} color={activeProviderTab === p.id ? '#fbbf24' : '#059669'} />}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div style={{ display: 'grid', gap: 12, background: '#f8fafc', padding: 16, borderRadius: 12, border: '1px solid #e2e8f0' }}>
+                  <div className="admin-form-grid">
+                    <input
+                      type="password"
+                      className="filter-input"
+                      placeholder={`${activeProviderMeta.name} API Key (${activeProviderMeta.keyPlaceholder})`}
+                      value={activeCfg.apiKey}
+                      onChange={(e) => updateProviderField(activeProviderMeta.id, 'apiKey', e.target.value)}
+                      aria-label={`${activeProviderMeta.name} API Key`}
+                    />
+                    <select
+                      className="filter-select"
+                      value={activeCfg.model}
+                      onChange={(e) => updateProviderField(activeProviderMeta.id, 'model', e.target.value)}
+                      aria-label={`${activeProviderMeta.name} Model`}
+                    >
+                      {modelChoices.map((m) => (
+                        <option key={m} value={m}>{m}</option>
+                      ))}
+                    </select>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      onClick={() => handleFetchModels(activeProviderMeta.id)}
+                      disabled={fetchingModels === activeProviderMeta.id}
+                    >
+                      <RefreshCw size={15} className={fetchingModels === activeProviderMeta.id ? 'spin-icon' : ''} />
+                      <span>{fetchingModels === activeProviderMeta.id ? 'Fetching...' : 'Fetch Live Models'}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => handleTestProvider(activeProviderMeta.id)}
+                      disabled={testingProvider === activeProviderMeta.id}
+                    >
+                      {testingProvider === activeProviderMeta.id ? (
+                        <>
+                          <Loader2 size={16} className="spin-icon" /> Testing...
+                        </>
+                      ) : (
+                        <>
+                          <Sparkles size={16} /> Test API Connection
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, fontSize: '0.82rem', color: '#64748b' }}>
+                    <span>Get key from: <strong>{activeProviderMeta.docsHint}</strong></span>
+                    {activeTest && (
+                      <span
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                          fontWeight: 700,
+                          color: activeTest.ok ? '#065f46' : '#991b1b',
+                          background: activeTest.ok ? '#ecfdf5' : '#fef2f2',
+                          padding: '4px 10px',
+                          borderRadius: 9999,
+                        }}
+                      >
+                        {activeTest.ok ? <CheckCircle2 size={14} /> : <XCircle size={14} />}
+                        {activeTest.msg}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* TAB 5: SEO SITEMAP & SEARCH ENGINE PING */}
+            {activeTab === 'seo' && (
+              <div className="quiz-card">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+                  <Globe size={20} color="#0284c7" />
+                  <h1 style={{ fontSize: '1.35rem', color: '#0f2744' }}>
+                    SEO Sitemap XML ({sitemapUrlsCount} Indexed URLs) &amp; Search Engine Ping
+                  </h1>
+                </div>
+                <p style={{ fontSize: '0.88rem', color: '#475569', marginBottom: 14 }}>
+                  Your site automatically serves <code>/sitemap.xml</code> and <code>/robots.txt</code>. After publishing AI or community questions, download the updated <code>sitemap.xml</code> or ping search engines directly.
+                </p>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: pingResults.length ? 12 : 0 }}>
+                  <button type="button" className="btn btn-secondary" onClick={handleDownloadSitemap}>
+                    <Download size={15} /> Download Updated sitemap.xml
+                  </button>
+                  <button type="button" className="btn btn-primary" onClick={handlePingSearchEngines} disabled={pinging}>
+                    <Send size={15} /> {pinging ? 'Pinging...' : 'Ping Google, Bing & IndexNow'}
+                  </button>
+                </div>
+                {pingResults.length > 0 && (
+                  <div style={{ display: 'grid', gap: 6, marginTop: 10 }}>
+                    {pingResults.map((r) => (
+                      <div key={r.name} style={{ fontSize: '0.84rem', color: r.ok ? '#065f46' : '#991b1b', display: 'flex', gap: 8, alignItems: 'center' }}>
+                        <CheckCircle2 size={14} />
+                        <strong>{r.name}:</strong> {r.note}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* TAB 6: RESEND EMAIL STUDIO */}
+            {activeTab === 'email' && (
+              <div className="quiz-card">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
+                  <Mail size={20} color="#7c3aed" />
+                  <h1 style={{ fontSize: '1.35rem', color: '#0f2744' }}>
+                    Resend Email API &amp; Branded Templates
+                  </h1>
+                </div>
+                <p style={{ fontSize: '0.88rem', color: '#475569', marginBottom: 14 }}>
+                  Powers automated branded emails for <strong>Win/Level-Up</strong>, <strong>Password Reset</strong>, <strong>Contact Us</strong>, <strong>Subscribe</strong>, and <strong>Signup</strong>. You can also set <code>RESEND_API_KEY</code> in Cloudflare Worker Secrets.
+                </p>
+                <div className="admin-form-grid" style={{ marginBottom: 12 }}>
+                  <input
+                    type="password"
+                    className="filter-input"
+                    placeholder="Resend API Key (re_...)"
+                    value={resendCfg.apiKey}
+                    onChange={(e) => handleSaveResend('apiKey', e.target.value)}
+                  />
+                  <input
+                    type="text"
+                    className="filter-input"
+                    placeholder="From Email (e.g. GK India Academy <noreply@gktest.io>)"
+                    value={resendCfg.fromEmail}
+                    onChange={(e) => handleSaveResend('fromEmail', e.target.value)}
+                  />
+                  <input
+                    type="email"
+                    className="filter-input"
+                    placeholder="Admin Notification Email"
+                    value={resendCfg.adminEmail}
+                    onChange={(e) => handleSaveResend('adminEmail', e.target.value)}
+                  />
+                </div>
+                <div className="admin-form-grid">
+                  <select className="filter-select" value={testTemplateType} onChange={(e) => setTestTemplateType(e.target.value)}>
+                    <option value="win">Template: User Win / Level-Up</option>
+                    <option value="reset">Template: Password Reset</option>
+                    <option value="contact">Template: Contact Us Confirmation</option>
+                    <option value="subscribe">Template: Newsletter Subscribe</option>
+                    <option value="signup">Template: New Aspirant Signup</option>
+                  </select>
+                  <input
+                    type="email"
+                    className="filter-input"
+                    placeholder="Recipient Email for Test"
+                    value={testEmailTo}
+                    onChange={(e) => setTestEmailTo(e.target.value)}
+                  />
+                  <button type="button" className="btn btn-primary" onClick={handleSendTestTemplate} disabled={sendingTestEmail}>
+                    <Send size={15} /> {sendingTestEmail ? 'Sending...' : 'Send Test Branded Email'}
+                  </button>
+                </div>
+                {emailTestStatus && (
+                  <div
+                    style={{
+                      marginTop: 12,
+                      padding: 10,
+                      borderRadius: 8,
+                      fontWeight: 600,
+                      background: emailTestStatus.ok ? '#ecfdf5' : '#fef2f2',
+                      color: emailTestStatus.ok ? '#065f46' : '#991b1b',
+                    }}
+                  >
+                    {emailTestStatus.msg}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
-        )}
+        </div>
       </div>
     </section>
   );

@@ -174,7 +174,9 @@ export function QuizProvider({ children }) {
   function addCustomQuestion(q) {
     const newQ = {
       ...q,
-      id: 'custom-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+      source: q.source || 'admin',
+      createdAt: new Date().toISOString(),
+      id: (q.source === 'community' ? 'user-' : 'custom-') + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
     };
     setState((prev) => ({
       ...prev,
@@ -189,6 +191,8 @@ export function QuizProvider({ children }) {
       const { tempId, ...rest } = q;
       return {
         ...rest,
+        source: rest.source || 'ai',
+        createdAt: new Date().toISOString(),
         id: `ai-${now.toString(36)}-${idx}`,
       };
     });
