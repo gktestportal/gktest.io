@@ -32,6 +32,7 @@ import {
 import {
   AI_PROVIDERS,
   fetchAvailableModels,
+  filterTextModels,
   generateGKQuestions,
   pickBestCostModel,
   testProviderConnection,
@@ -144,7 +145,19 @@ export default function AdminPage() {
       const rawKeys = localStorage.getItem(AI_CONFIG_KEY);
       if (rawKeys) {
         const parsedKeys = JSON.parse(rawKeys);
-        setAiConfigs((prev) => ({ ...prev, ...parsedKeys }));
+        const sanitized = {};
+        for (const p of AI_PROVIDERS) {
+          const item = parsedKeys[p.id] || {};
+          const cleanAvail = filterTextModels(item.availableModels || p.models);
+          const avail = cleanAvail.length ? cleanAvail : p.models;
+          const cleanSelected = filterTextModels([item.model])[0] || pickBestCostModel(p.id, avail, 'Simple');
+          sanitized[p.id] = {
+            apiKey: item.apiKey || '',
+            availableModels: avail,
+            model: cleanSelected,
+          };
+        }
+        setAiConfigs((prev) => ({ ...prev, ...sanitized }));
       }
       const rawGen = localStorage.getItem(GEN_SETTINGS_KEY);
       if (rawGen) {

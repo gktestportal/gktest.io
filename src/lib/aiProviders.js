@@ -39,6 +39,12 @@ export const AI_PROVIDERS = [
   },
 ];
 
+const NON_TEXT_MODEL_RE = /(tts|audio|image|imagen|embedding|vision|veo|lyria|robotics|computer-use|whisper|guard|moderation|realtime|aqa|live)/i;
+
+export function filterTextModels(models = []) {
+  return (models || []).filter((id) => typeof id === 'string' && id.trim() && !NON_TEXT_MODEL_RE.test(id));
+}
+
 export async function fetchAvailableModels(providerId, apiKey) {
   const key = (apiKey || '').trim();
   if (!key && providerId !== 'openrouter') {
@@ -50,10 +56,12 @@ export async function fetchAvailableModels(providerId, apiKey) {
     const res = await fetch(url);
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data?.error?.message || `Gemini HTTP ${res.status}`);
-    const list = (data.models || [])
-      .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
-      .map((m) => m.name.replace(/^models\//, ''))
-      .filter((id) => !id.includes('embedding') && !id.includes('vision') && !id.includes('imagen'));
+    const list = filterTextModels(
+      (data.models || [])
+        .filter((m) => (m.supportedGenerationMethods || []).includes('generateContent'))
+        .map((m) => m.name.replace(/^models\//, ''))
+        .filter((id) => /^(gemini-|gemma-)/i.test(id))
+    );
     return list.length ? list : AI_PROVIDERS.find((p) => p.id === 'gemini').models;
   }
 
@@ -70,11 +78,9 @@ export async function fetchAvailableModels(providerId, apiKey) {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data?.error?.message || `${providerId.toUpperCase()} HTTP ${res.status}`);
 
-  let ids = (data.data || []).map((m) => m.id).filter(Boolean);
+  let ids = filterTextModels((data.data || []).map((m) => m.id).filter(Boolean));
   if (providerId === 'openai') {
-    ids = ids.filter((id) => /^(gpt-4|gpt-3\.5|o1|o3|o4)/.test(id) && !id.includes('audio') && !id.includes('realtime'));
-  } else if (providerId === 'groq') {
-    ids = ids.filter((id) => !id.includes('whisper') && !id.includes('guard'));
+    ids = ids.filter((id) => /^(gpt-4|gpt-3\.5|o1|o3|o4)/.test(id));
   } else if (providerId === 'openrouter') {
     ids = ids.slice(0, 60);
   }
@@ -83,16 +89,16 @@ export async function fetchAvailableModels(providerId, apiKey) {
 }
 
 export function pickBestCostModel(providerId, availableModels = [], difficulty = 'Medium') {
-  const list = availableModels.length
-    ? availableModels
-    : AI_PROVIDERS.find((p) => p.id === providerId)?.models || [];
+  const defaults = AI_PROVIDERS.find((p) => p.id === providerId)?.models || [];
+  const filtered = filterTextModels(availableModels);
+  const list = filtered.length ? filtered : defaults;
 
   const isComplex = difficulty === 'Hard' || difficulty === 'Very Difficult';
 
   const preferenceOrder = {
     gemini: isComplex
-      ? ['gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-1.5-pro', 'gemini-2.0-flash-lite']
-      : ['gemini-2.0-flash-lite', 'gemini-2.0-flash', 'gemini-1.5-flash-8b', 'gemini-1.5-flash'],
+      ? ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-2.5-pro', 'gemini-1.5-pro']
+      : ['gemini-2.5-flash-lite', 'gemini-2.0-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash-8b', 'gemini-1.5-flash'],
     groq: isComplex
       ? ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'mixtral-8x7b-32768']
       : ['llama-3.1-8b-instant', 'gemma2-9b-it', 'llama-3.3-70b-versatile'],
@@ -107,8 +113,8 @@ export function pickBestCostModel(providerId, availableModels = [], difficulty =
   for (const preferred of preferenceOrder) {
     const exact = list.find((m) => m === preferred);
     if (exact) return exact;
-    const partial = list.find((m) => m.includes(preferred));
-    if (partial) return partial;
+    const prefix = list.find((m) => m.startsWith(preferred) && !/-(tts|audio|image)/i.test(m));
+    if (prefix) return prefix;
   }
 
   const lowCost = list.find((m) => /(:free|lite|mini|flash|8b|instant)/i.test(m));
