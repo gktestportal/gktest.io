@@ -11,7 +11,6 @@ export default function Footer() {
         <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
           <Link href="/">Practice MCQs</Link>
           <Link href="/levels/">Levels</Link>
-          <Link href="/submit/">Add Free Entry</Link>
           <Link href="/about/">About Us</Link>
           <Link href="/contact/">Contact Us</Link>
           <Link href="/account/">Account</Link>

@@ -184,7 +184,7 @@ export default function AdminPage() {
 
   const stats = useMemo(() => {
     const aiCount = customQuestions.filter((q) => q.source === 'ai' || q.generatedBy).length;
-    const communityCount = customQuestions.filter((q) => q.source === 'community').length;
+    const manualCount = customQuestions.filter((q) => !q.generatedBy && q.source !== 'ai').length;
     const configuredProviders = AI_PROVIDERS.filter((p) => Boolean(aiConfigs[p.id]?.apiKey?.trim())).length;
     const byCategory = MAIN_CATEGORIES.map((cat) => ({
       name: cat,
@@ -194,7 +194,7 @@ export default function AdminPage() {
       total: allQuestions.length,
       customTotal: customQuestions.length,
       aiCount,
-      communityCount,
+      manualCount,
       configuredProviders,
       byCategory,
     };
@@ -203,11 +203,10 @@ export default function AdminPage() {
   const filteredBank = useMemo(() => {
     return customQuestions.filter((q) => {
       if (bankFilter === 'ai' && q.source !== 'ai' && !q.generatedBy) return false;
-      if (bankFilter === 'community' && q.source !== 'community') return false;
-      if (bankFilter === 'admin' && q.source !== 'admin') return false;
+      if (bankFilter === 'admin' && (q.source === 'ai' || q.generatedBy)) return false;
       if (bankSearch.trim()) {
         const s = bankSearch.trim().toLowerCase();
-        const blob = `${q.question} ${q.mainCategory || ''} ${q.subCategory || ''} ${q.submittedBy || ''}`.toLowerCase();
+        const blob = `${q.question} ${q.mainCategory || ''} ${q.subCategory || ''}`.toLowerCase();
         if (!blob.includes(s)) return false;
       }
       return true;
@@ -639,7 +638,7 @@ export default function AdminPage() {
                   <div>
                     <h1 style={{ fontSize: '1.6rem', color: '#0f2744' }}>Admin Control Center</h1>
                     <p style={{ fontSize: '0.88rem', color: '#64748b' }}>
-                      Overview of MCQs, AI generation, free-user community submissions, SEO indexing, and email services.
+                      Overview of MCQs, AI generation, custom questions, SEO indexing, and email services.
                     </p>
                   </div>
                   <button type="button" className="btn btn-secondary" onClick={handleExportBankJson}>
@@ -657,8 +656,8 @@ export default function AdminPage() {
                     <div className="admin-kpi-val">{stats.aiCount}</div>
                   </div>
                   <div className="admin-kpi-card">
-                    <div className="admin-kpi-lbl"><Users size={13} style={{ verticalAlign: 'middle' }} /> User Entries</div>
-                    <div className="admin-kpi-val">{stats.communityCount}</div>
+                    <div className="admin-kpi-lbl"><FilePlus2 size={13} style={{ verticalAlign: 'middle' }} /> Manual MCQs</div>
+                    <div className="admin-kpi-val">{stats.manualCount}</div>
                   </div>
                   <div className="admin-kpi-card">
                     <div className="admin-kpi-lbl"><Globe size={13} style={{ verticalAlign: 'middle' }} /> Sitemap URLs</div>
@@ -678,7 +677,7 @@ export default function AdminPage() {
                       <Sparkles size={15} /> Quick Generate AI Questions
                     </button>
                     <button type="button" className="btn btn-secondary" onClick={() => setActiveTab('manual')}>
-                      <Users size={15} /> Review User &amp; Custom Entries ({stats.customTotal})
+                      <FilePlus2 size={15} /> Manage Custom &amp; Manual MCQs ({stats.customTotal})
                     </button>
                     <button type="button" className="btn btn-secondary" onClick={() => setActiveTab('seo')}>
                       <Send size={15} /> Ping Search Engines
@@ -1014,14 +1013,13 @@ export default function AdminPage() {
                 <div className="quiz-card">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
                     <h2 style={{ fontSize: '1.15rem', color: '#0f2744' }}>
-                      Published Custom, AI &amp; Free-User Entries ({filteredBank.length})
+                      Published AI &amp; Manual Questions ({filteredBank.length})
                     </h2>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                       <select className="filter-select" value={bankFilter} onChange={(e) => setBankFilter(e.target.value)}>
                         <option value="all">All Sources</option>
-                        <option value="community">Free-User Entries ({stats.communityCount})</option>
                         <option value="ai">AI Generated ({stats.aiCount})</option>
-                        <option value="admin">Admin Manual</option>
+                        <option value="admin">Admin Manual ({stats.manualCount})</option>
                       </select>
                       <input
                         className="filter-input"
@@ -1034,7 +1032,7 @@ export default function AdminPage() {
 
                   {filteredBank.length === 0 ? (
                     <div style={{ color: '#64748b', fontSize: '0.9rem', padding: '16px 0' }}>
-                      No custom or user-submitted entries match this filter yet.
+                      No custom questions match this filter yet.
                     </div>
                   ) : (
                     filteredBank.map((q) => (

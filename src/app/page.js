@@ -207,8 +207,8 @@ export default function HomePage() {
               <Link href="/levels/" className="btn btn-secondary">
                 <Trophy size={16} /> View Level Roadmap
               </Link>
-              <Link href="/submit/" className="btn btn-secondary">
-                <Sparkles size={16} /> Add Free MCQ
+              <Link href="/account/" className="btn btn-secondary">
+                <Sparkles size={16} /> Free Aspirant Account
               </Link>
             </div>
           </div>

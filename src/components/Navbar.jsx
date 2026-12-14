@@ -20,7 +20,6 @@ export default function Navbar() {
   const navItems = [
     { href: '/', label: 'Practice MCQs' },
     { href: '/levels/', label: 'Levels & Badges' },
-    { href: '/submit/', label: 'Add MCQ' },
     { href: '/about/', label: 'About' },
     { href: '/contact/', label: 'Contact' },
     { href: '/account/', label: 'Account' },

@@ -15,7 +15,6 @@ export function collectSiteUrls(allQuestions = [], baseUrl = SITE_URL) {
   const staticPaths = [
     { path: '/', priority: '1.0', changefreq: 'daily' },
     { path: '/levels/', priority: '0.9', changefreq: 'weekly' },
-    { path: '/submit/', priority: '0.85', changefreq: 'weekly' },
     { path: '/about/', priority: '0.8', changefreq: 'monthly' },
     { path: '/contact/', priority: '0.8', changefreq: 'monthly' },
     { path: '/account/', priority: '0.7', changefreq: 'monthly' },
