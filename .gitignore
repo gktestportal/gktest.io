@@ -1,29 +1,20 @@
-# Environment Variables & Secrets
-.env
-.env.local
-.env.*.local
-admin/env-config.js
+# Dependencies
+node_modules/
+
+# Next.js
+.next/
+out/
 
 # Logs
 *.log
 npm-debug.log*
-yarn-debug.log*
 
-# OS Files
+# Environment
+.env
+.env.local
+.env.*.local
+
+# OS
 .DS_Store
 Thumbs.db
 desktop.ini
-
-# IDE & Editor Files
-.vscode/
-.idea/
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
-# Database Backups & Local Snapshots
-backups/
-data/*.db
-data/*.db-*
-*.dump
-*.sql.bak

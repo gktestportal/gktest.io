@@ -1,0 +1,173 @@
+'use client';
+
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import {
+  DIFFICULTY_POINTS,
+  INITIAL_QUESTIONS,
+  getLevelInfo,
+} from '@/data/questions';
+
+const STORAGE_KEY = 'gk_india_academy_progress_v1';
+
+const defaultProgress = {
+  points: 0,
+  solvedIds: [],
+  correctIds: [],
+  streak: 0,
+  bestStreak: 0,
+  bookmarkedIds: [],
+  sprintBest: 0,
+  customQuestions: [],
+};
+
+const QuizContext = createContext(null);
+
+export function QuizProvider({ children }) {
+  const [state, setState] = useState(defaultProgress);
+  const [hydrated, setHydrated] = useState(false);
+  const [levelUpModal, setLevelUpModal] = useState(null);
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        setState({ ...defaultProgress, ...parsed });
+      }
+    } catch (_) {}
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    } catch (_) {}
+  }, [state, hydrated]);
+
+  const allQuestions = [...state.customQuestions, ...INITIAL_QUESTIONS];
+  const levelInfo = getLevelInfo(state.points);
+
+  function answerQuestion(question, selectedIndex) {
+    const isCorrect = selectedIndex === question.correctIndex;
+    let earnedPoints = 0;
+
+    setState((prev) => {
+      const prevLevel = getLevelInfo(prev.points).current.level;
+      const alreadySolvedCorrect = prev.correctIds.includes(question.id);
+      const nextStreak = isCorrect ? prev.streak + 1 : 0;
+      const nextBestStreak = Math.max(prev.bestStreak, nextStreak);
+
+      if (isCorrect && !alreadySolvedCorrect) {
+        const base = DIFFICULTY_POINTS[question.difficulty] || 10;
+        const streakBonus = nextStreak >= 3 ? 5 : 0;
+        earnedPoints = base + streakBonus;
+      }
+
+      const nextPoints = prev.points + earnedPoints;
+      const nextLevelInfo = getLevelInfo(nextPoints);
+      if (nextLevelInfo.current.level > prevLevel) {
+        setLevelUpModal(nextLevelInfo.current);
+      }
+
+      return {
+        ...prev,
+        points: nextPoints,
+        solvedIds: prev.solvedIds.includes(question.id)
+          ? prev.solvedIds
+          : [...prev.solvedIds, question.id],
+        correctIds:
+          isCorrect && !alreadySolvedCorrect
+            ? [...prev.correctIds, question.id]
+            : prev.correctIds,
+        streak: nextStreak,
+        bestStreak: nextBestStreak,
+      };
+    });
+
+    return { isCorrect, earnedPoints };
+  }
+
+  function completeSprint(correctCount) {
+    const bonus = correctCount * 10 + (correctCount >= 3 ? 20 : 0);
+    setState((prev) => {
+      const prevLevel = getLevelInfo(prev.points).current.level;
+      const nextPoints = prev.points + bonus;
+      const nextLevelInfo = getLevelInfo(nextPoints);
+      if (nextLevelInfo.current.level > prevLevel) {
+        setLevelUpModal(nextLevelInfo.current);
+      }
+      return {
+        ...prev,
+        points: nextPoints,
+        sprintBest: Math.max(prev.sprintBest, correctCount),
+      };
+    });
+    return bonus;
+  }
+
+  function toggleBookmark(questionId) {
+    setState((prev) => {
+      const exists = prev.bookmarkedIds.includes(questionId);
+      return {
+        ...prev,
+        bookmarkedIds: exists
+          ? prev.bookmarkedIds.filter((id) => id !== questionId)
+          : [questionId, ...prev.bookmarkedIds],
+      };
+    });
+  }
+
+  function addCustomQuestion(q) {
+    const newQ = {
+      ...q,
+      id: 'custom-' + Date.now().toString(36),
+    };
+    setState((prev) => ({
+      ...prev,
+      customQuestions: [newQ, ...prev.customQuestions],
+    }));
+    return newQ;
+  }
+
+  function deleteCustomQuestion(id) {
+    setState((prev) => ({
+      ...prev,
+      customQuestions: prev.customQuestions.filter((q) => q.id !== id),
+    }));
+  }
+
+  function resetProgress() {
+    setState((prev) => ({
+      ...defaultProgress,
+      customQuestions: prev.customQuestions,
+    }));
+  }
+
+  return (
+    <QuizContext.Provider
+      value={{
+        ...state,
+        allQuestions,
+        levelInfo,
+        hydrated,
+        levelUpModal,
+        dismissLevelUp: () => setLevelUpModal(null),
+        answerQuestion,
+        completeSprint,
+        toggleBookmark,
+        addCustomQuestion,
+        deleteCustomQuestion,
+        resetProgress,
+      }}
+    >
+      {children}
+    </QuizContext.Provider>
+  );
+}
+
+export function useQuiz() {
+  const ctx = useContext(QuizContext);
+  if (!ctx) throw new Error('useQuiz must be used within QuizProvider');
+  return ctx;
+}

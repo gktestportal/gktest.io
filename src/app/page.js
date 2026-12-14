@@ -1,0 +1,463 @@
+'use client';
+
+import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Bookmark,
+  CheckCircle2,
+  Flame,
+  RotateCcw,
+  Sparkles,
+  Timer,
+  Trophy,
+  Zap,
+} from 'lucide-react';
+import { DIFFICULTY_POINTS, SUBJECTS } from '@/data/questions';
+import { useQuiz } from '@/context/QuizContext';
+
+export default function HomePage() {
+  const {
+    allQuestions,
+    points,
+    solvedIds,
+    correctIds,
+    streak,
+    bestStreak,
+    bookmarkedIds,
+    levelInfo,
+    answerQuestion,
+    completeSprint,
+    toggleBookmark,
+  } = useQuiz();
+
+  const [mode, setMode] = useState('practice'); // 'practice' | 'sprint' | 'saved'
+  const [subject, setSubject] = useState('All Subjects');
+  const [difficulty, setDifficulty] = useState('All');
+  const [search, setSearch] = useState('');
+  const [currentIdx, setCurrentIdx] = useState(0);
+  const [selectedOpt, setSelectedOpt] = useState(null);
+  const [feedback, setFeedback] = useState(null);
+
+  // Rapid Sprint state
+  const [sprintActive, setSprintActive] = useState(false);
+  const [sprintDone, setSprintDone] = useState(false);
+  const [secondsLeft, setSecondsLeft] = useState(60);
+  const [sprintIdx, setSprintIdx] = useState(0);
+  const [sprintCorrect, setSprintCorrect] = useState(0);
+  const [sprintBonus, setSprintBonus] = useState(0);
+
+  const filteredQuestions = useMemo(() => {
+    return allQuestions.filter((q) => {
+      if (mode === 'saved' && !bookmarkedIds.includes(q.id)) return false;
+      if (subject !== 'All Subjects' && q.subject !== subject) return false;
+      if (difficulty !== 'All' && q.difficulty !== difficulty) return false;
+      if (search.trim()) {
+        const s = search.trim().toLowerCase();
+        const blob = `${q.question} ${q.subject} ${q.explanation}`.toLowerCase();
+        if (!blob.includes(s)) return false;
+      }
+      return true;
+    });
+  }, [allQuestions, mode, bookmarkedIds, subject, difficulty, search]);
+
+  useEffect(() => {
+    setCurrentIdx(0);
+    setSelectedOpt(null);
+    setFeedback(null);
+  }, [mode, subject, difficulty, search]);
+
+  // Rapid Sprint Timer
+  useEffect(() => {
+    if (!sprintActive) return;
+    const t = setInterval(() => {
+      setSecondsLeft((prev) => {
+        if (prev <= 1) {
+          clearInterval(t);
+          setSprintActive(false);
+          setSprintDone(true);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => clearInterval(t);
+  }, [sprintActive]);
+
+  useEffect(() => {
+    if (sprintDone) {
+      const b = completeSprint(sprintCorrect);
+      setSprintBonus(b);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sprintDone]);
+
+  const currentQ = filteredQuestions[currentIdx] || null;
+  const accuracy = solvedIds.length > 0 ? Math.round((correctIds.length / solvedIds.length) * 100) : 0;
+
+  function handleOptionClick(optIdx) {
+    if (!currentQ || selectedOpt !== null) return;
+    setSelectedOpt(optIdx);
+    const res = answerQuestion(currentQ, optIdx);
+    setFeedback(res);
+  }
+
+  function nextQuestion() {
+    if (filteredQuestions.length === 0) return;
+    setSelectedOpt(null);
+    setFeedback(null);
+    setCurrentIdx((prev) => (prev + 1) % filteredQuestions.length);
+  }
+
+  function prevQuestion() {
+    if (filteredQuestions.length === 0) return;
+    setSelectedOpt(null);
+    setFeedback(null);
+    setCurrentIdx((prev) => (prev - 1 + filteredQuestions.length) % filteredQuestions.length);
+  }
+
+  function startSprint() {
+    setSprintActive(true);
+    setSprintDone(false);
+    setSecondsLeft(60);
+    setSprintIdx(0);
+    setSprintCorrect(0);
+    setSprintBonus(0);
+  }
+
+  function handleSprintAnswer(optIdx) {
+    const q = allQuestions[sprintIdx % allQuestions.length];
+    if (!q) return;
+    if (optIdx === q.correctIndex) {
+      setSprintCorrect((c) => c + 1);
+    }
+    answerQuestion(q, optIdx);
+    if (sprintIdx + 1 >= Math.min(8, allQuestions.length)) {
+      setSprintActive(false);
+      setSprintDone(true);
+    } else {
+      setSprintIdx((i) => i + 1);
+    }
+  }
+
+  const keys = ['A', 'B', 'C', 'D'];
+
+  return (
+    <>
+      {/* Hero & Live XP Card */}
+      <section className="hero-band">
+        <div className="container hero-grid">
+          <div>
+            <div className="hero-badge">
+              <Sparkles size={14} />
+              <span>GK India Academy • Earn Points &amp; Level Up</span>
+            </div>
+            <h1 className="hero-h1">
+              Test Your GK. <span>Earn Points.</span> Reach Top Levels.
+            </h1>
+            <p className="hero-sub">
+              Practice exam-oriented Multiple Choice Questions across Indian Polity, History,
+              Geography, Economy, Science, and Current Affairs. Unlock higher levels as you solve!
+            </p>
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+              <a href="#quiz-arena" className="btn btn-primary">
+                <Zap size={16} /> Start Solving MCQs
+              </a>
+              <Link href="/levels/" className="btn btn-secondary">
+                <Trophy size={16} /> View Level Roadmap
+              </Link>
+            </div>
+          </div>
+
+          <div className="xp-card">
+            <div className="xp-top">
+              <div>
+                <div style={{ fontSize: '0.76rem', color: '#93c5fd', fontWeight: 700, textTransform: 'uppercase' }}>
+                  Your Current Rank
+                </div>
+                <div className="xp-level-title">
+                  {levelInfo.current.badge} Level {levelInfo.current.level}: {levelInfo.current.title}
+                </div>
+              </div>
+              <div
+                style={{
+                  background: 'rgba(245, 158, 11, 0.2)',
+                  border: '1px solid rgba(245, 158, 11, 0.45)',
+                  color: '#fbbf24',
+                  padding: '6px 12px',
+                  borderRadius: 9999,
+                  fontWeight: 800,
+                  fontSize: '0.9rem',
+                }}
+              >
+                {points} XP
+              </div>
+            </div>
+
+            <div className="xp-bar-track">
+              <div className="xp-bar-fill" style={{ width: `${levelInfo.progressPercent}%` }} />
+            </div>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: '#cbd5e1' }}>
+              <span>{levelInfo.progressPercent}% to next level</span>
+              <span>
+                {levelInfo.next
+                  ? `${levelInfo.pointsToNext} pts to Lv.${levelInfo.next.level} (${levelInfo.next.title})`
+                  : 'Top Level Reached!'}
+              </span>
+            </div>
+
+            <div className="xp-stats-row">
+              <div>
+                <div className="xp-stat-val">{correctIds.length}/{solvedIds.length}</div>
+                <div className="xp-stat-lbl">Correct / Solved</div>
+              </div>
+              <div>
+                <div className="xp-stat-val">{accuracy}%</div>
+                <div className="xp-stat-lbl">Accuracy</div>
+              </div>
+              <div>
+                <div className="xp-stat-val">🔥 {bestStreak}</div>
+                <div className="xp-stat-lbl">Best Streak</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Quiz Arena */}
+      <section className="arena-section" id="quiz-arena">
+        <div className="container">
+          <div className="mode-tabs" role="tablist">
+            <button
+              type="button"
+              className={`mode-btn ${mode === 'practice' ? 'active' : ''}`}
+              onClick={() => setMode('practice')}
+            >
+              <CheckCircle2 size={16} /> Practice Mode ({allQuestions.length})
+            </button>
+            <button
+              type="button"
+              className={`mode-btn ${mode === 'sprint' ? 'active' : ''}`}
+              onClick={() => setMode('sprint')}
+            >
+              <Timer size={16} /> 1-Minute Rapid Sprint
+            </button>
+            <button
+              type="button"
+              className={`mode-btn ${mode === 'saved' ? 'active' : ''}`}
+              onClick={() => setMode('saved')}
+            >
+              <Bookmark size={16} /> Saved MCQs ({bookmarkedIds.length})
+            </button>
+          </div>
+
+          {mode !== 'sprint' && (
+            <>
+              <div className="filters-bar">
+                <input
+                  type="text"
+                  className="filter-input"
+                  placeholder="Search questions, topics, keywords..."
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  aria-label="Search MCQs"
+                />
+                <select
+                  className="filter-select"
+                  value={subject}
+                  onChange={(e) => setSubject(e.target.value)}
+                  aria-label="Filter by Subject"
+                >
+                  {SUBJECTS.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  className="filter-select"
+                  value={difficulty}
+                  onChange={(e) => setDifficulty(e.target.value)}
+                  aria-label="Filter by Difficulty"
+                >
+                  <option value="All">All Difficulties</option>
+                  <option value="Easy">Easy (+10 pts)</option>
+                  <option value="Medium">Medium (+15 pts)</option>
+                  <option value="Hard">Hard (+25 pts)</option>
+                </select>
+              </div>
+
+              {currentQ ? (
+                <div className="quiz-card">
+                  <div className="quiz-meta">
+                    <div className="quiz-badges">
+                      <span className="q-pill subj">{currentQ.subject}</span>
+                      <span className="q-pill diff">
+                        {currentQ.difficulty} (+{DIFFICULTY_POINTS[currentQ.difficulty] || 10} pts)
+                      </span>
+                      <span className="q-pill exam">{currentQ.exam}</span>
+                      <span className="q-pill exam">
+                        Question {currentIdx + 1} of {filteredQuestions.length}
+                      </span>
+                    </div>
+
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ padding: '6px 12px', fontSize: '0.82rem' }}
+                      onClick={() => toggleBookmark(currentQ.id)}
+                    >
+                      <Bookmark
+                        size={15}
+                        fill={bookmarkedIds.includes(currentQ.id) ? '#f59e0b' : 'none'}
+                        color={bookmarkedIds.includes(currentQ.id) ? '#d97706' : '#334155'}
+                      />
+                      <span>{bookmarkedIds.includes(currentQ.id) ? 'Saved' : 'Save'}</span>
+                    </button>
+                  </div>
+
+                  <div className="q-text">{currentQ.question}</div>
+
+                  <div className="options-grid">
+                    {currentQ.options.map((opt, idx) => {
+                      let cls = 'opt-btn';
+                      if (selectedOpt !== null) {
+                        if (idx === currentQ.correctIndex) cls += ' correct';
+                        else if (idx === selectedOpt) cls += ' wrong';
+                      }
+                      return (
+                        <button
+                          key={idx}
+                          type="button"
+                          className={cls}
+                          disabled={selectedOpt !== null}
+                          onClick={() => handleOptionClick(idx)}
+                        >
+                          <span className="opt-key">{keys[idx]}</span>
+                          <span>{opt}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {feedback && (
+                    <div
+                      className="explanation-box"
+                      style={{
+                        background: feedback.isCorrect ? '#ecfdf5' : '#fef2f2',
+                        borderLeftColor: feedback.isCorrect ? '#10b981' : '#ef4444',
+                        color: '#0f172a',
+                      }}
+                    >
+                      <div style={{ fontWeight: 800, marginBottom: 4 }}>
+                        {feedback.isCorrect
+                          ? `Correct! ${feedback.earnedPoints > 0 ? `+${feedback.earnedPoints} Points earned!` : '(Already solved for points)'}${streak >= 3 ? ` 🔥 ${streak} Streak!` : ''}`
+                          : `Incorrect — Correct Answer is ${keys[currentQ.correctIndex]}.`}
+                      </div>
+                      <div>{currentQ.explanation}</div>
+                    </div>
+                  )}
+
+                  <div className="quiz-footer">
+                    <button type="button" className="btn btn-secondary" onClick={prevQuestion}>
+                      <ArrowLeft size={16} /> Previous
+                    </button>
+                    <button type="button" className="btn btn-primary" onClick={nextQuestion}>
+                      Next Question <ArrowRight size={16} />
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="quiz-card" style={{ textAlign: 'center', padding: 48 }}>
+                  <h3 style={{ color: '#0f2744', marginBottom: 8 }}>No MCQs Matched Your Filter</h3>
+                  <p style={{ color: '#64748b', marginBottom: 18 }}>
+                    {mode === 'saved'
+                      ? 'Click Save on any question while practising to build your personal revision list.'
+                      : 'Try clearing your search or selecting "All Subjects".'}
+                  </p>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={() => {
+                      setMode('practice');
+                      setSubject('All Subjects');
+                      setDifficulty('All');
+                      setSearch('');
+                    }}
+                  >
+                    <RotateCcw size={16} /> Show All Questions
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+
+          {mode === 'sprint' && (
+            <div className="quiz-card">
+              <div className="quiz-meta">
+                <div>
+                  <h2 style={{ fontSize: '1.35rem', color: '#0f2744' }}>1-Minute Rapid Sprint</h2>
+                  <p style={{ fontSize: '0.9rem', color: '#64748b' }}>
+                    Solve up to 8 MCQs in 60 seconds and earn bonus points!
+                  </p>
+                </div>
+                <div className="hud-pill points" style={{ fontSize: '1rem', padding: '8px 16px' }}>
+                  <Timer size={16} /> {secondsLeft}s
+                </div>
+              </div>
+
+              {!sprintActive && !sprintDone && (
+                <div style={{ textAlign: 'center', padding: '28px 12px' }}>
+                  <p style={{ color: '#475569', marginBottom: 18 }}>
+                    Ready to test your speed and accuracy? Earn +10 pts per correct answer plus a +20 pt speed bonus!
+                  </p>
+                  <button type="button" className="btn btn-gold" onClick={startSprint}>
+                    <Flame size={17} /> Start 1-Minute Challenge
+                  </button>
+                </div>
+              )}
+
+              {sprintActive && allQuestions[sprintIdx % allQuestions.length] && (
+                <div>
+                  <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#2563eb', marginBottom: 8 }}>
+                    Sprint Question {sprintIdx + 1} of {Math.min(8, allQuestions.length)}
+                  </div>
+                  <div className="q-text">{allQuestions[sprintIdx % allQuestions.length].question}</div>
+                  <div className="options-grid">
+                    {allQuestions[sprintIdx % allQuestions.length].options.map((opt, idx) => (
+                      <button
+                        key={idx}
+                        type="button"
+                        className="opt-btn"
+                        onClick={() => handleSprintAnswer(idx)}
+                      >
+                        <span className="opt-key">{keys[idx]}</span>
+                        <span>{opt}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {sprintDone && (
+                <div style={{ textAlign: 'center', padding: '24px 12px' }}>
+                  <div style={{ fontSize: '2.5rem', marginBottom: 8 }}>🏆</div>
+                  <h3 style={{ fontSize: '1.4rem', color: '#0f2744', marginBottom: 6 }}>
+                    Sprint Complete! Score: {sprintCorrect} / {Math.min(8, allQuestions.length)}
+                  </h3>
+                  <p style={{ color: '#059669', fontWeight: 700, marginBottom: 18 }}>
+                    +{sprintBonus} Bonus Points added to your profile!
+                  </p>
+                  <button type="button" className="btn btn-gold" onClick={startSprint}>
+                    <RotateCcw size={16} /> Play Again
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+      </section>
+    </>
+  );
+}
