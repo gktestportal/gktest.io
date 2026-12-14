@@ -4,8 +4,15 @@ export const AI_PROVIDERS = [
   {
     id: 'gemini',
     name: 'Google Gemini',
-    defaultModel: 'gemini-2.0-flash',
-    models: ['gemini-2.0-flash', 'gemini-2.0-flash-lite', 'gemini-1.5-flash'],
+    defaultModel: 'gemini-3.5-flash-lite',
+    models: [
+      'gemini-3.5-flash-lite',
+      'gemini-3.5-flash',
+      'gemini-3.0-flash-lite',
+      'gemini-3.0-flash',
+      'gemini-2.5-flash',
+      'gemini-2.0-flash',
+    ],
     keyPlaceholder: 'AIza...',
     docsHint: 'aistudio.google.com',
   },
@@ -88,17 +95,33 @@ export async function fetchAvailableModels(providerId, apiKey) {
   return ids.length ? ids : AI_PROVIDERS.find((p) => p.id === providerId).models;
 }
 
-export function pickBestCostModel(providerId, availableModels = [], difficulty = 'Medium') {
-  const defaults = AI_PROVIDERS.find((p) => p.id === providerId)?.models || [];
-  const filtered = filterTextModels(availableModels);
-  const list = filtered.length ? filtered : defaults;
+function scoreGeminiModel(id, isComplex) {
+  const m = id.match(/gemini-(\d+(?:\.\d+)?)/i);
+  const ver = m ? parseFloat(m[1]) : 1.0;
+  let tierScore = 0;
+  if (/flash-lite|lite/i.test(id)) tierScore = isComplex ? 2 : 4;
+  else if (/flash/i.test(id)) tierScore = isComplex ? 4 : 3;
+  else if (/pro/i.test(id)) tierScore = isComplex ? 3 : 1;
+  // Penalize preview/exp slightly vs stable unless higher version
+  const stability = /(exp|preview)/i.test(id) ? -0.05 : 0;
+  return ver * 10 + tierScore + stability;
+}
 
+export function buildCandidateModels(providerId, availableModels = [], difficulty = 'Medium', preferredFirst = '') {
+  const defaults = AI_PROVIDERS.find((p) => p.id === providerId)?.models || [];
+  const cleanAvail = filterTextModels(availableModels);
+  const pool = Array.from(new Set([...cleanAvail, ...defaults]));
   const isComplex = difficulty === 'Hard' || difficulty === 'Very Difficult';
 
+  if (providerId === 'gemini') {
+    const sorted = [...pool].sort((a, b) => scoreGeminiModel(b, isComplex) - scoreGeminiModel(a, isComplex));
+    if (preferredFirst && !NON_TEXT_MODEL_RE.test(preferredFirst) && sorted.includes(preferredFirst)) {
+      return [preferredFirst, ...sorted.filter((x) => x !== preferredFirst)];
+    }
+    return sorted;
+  }
+
   const preferenceOrder = {
-    gemini: isComplex
-      ? ['gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash', 'gemini-2.5-pro', 'gemini-1.5-pro']
-      : ['gemini-2.5-flash-lite', 'gemini-2.0-flash-lite', 'gemini-2.5-flash', 'gemini-2.0-flash', 'gemini-1.5-flash-8b', 'gemini-1.5-flash'],
     groq: isComplex
       ? ['llama-3.3-70b-versatile', 'llama-3.1-8b-instant', 'mixtral-8x7b-32768']
       : ['llama-3.1-8b-instant', 'gemma2-9b-it', 'llama-3.3-70b-versatile'],
@@ -110,15 +133,27 @@ export function pickBestCostModel(providerId, availableModels = [], difficulty =
       : ['google/gemini-2.0-flash-exp:free', 'meta-llama/llama-3.3-70b-instruct:free', 'openai/gpt-4o-mini'],
   }[providerId] || [];
 
-  for (const preferred of preferenceOrder) {
-    const exact = list.find((m) => m === preferred);
-    if (exact) return exact;
-    const prefix = list.find((m) => m.startsWith(preferred) && !/-(tts|audio|image)/i.test(m));
-    if (prefix) return prefix;
+  const ranked = [];
+  for (const pref of preferenceOrder) {
+    for (const m of pool) {
+      if ((m === pref || m.startsWith(pref)) && !ranked.includes(m)) ranked.push(m);
+    }
   }
+  for (const m of pool) {
+    if (/(:free|lite|mini|flash|8b|instant)/i.test(m) && !ranked.includes(m)) ranked.push(m);
+  }
+  for (const m of pool) {
+    if (!ranked.includes(m)) ranked.push(m);
+  }
+  if (preferredFirst && !NON_TEXT_MODEL_RE.test(preferredFirst)) {
+    return [preferredFirst, ...ranked.filter((x) => x !== preferredFirst)];
+  }
+  return ranked;
+}
 
-  const lowCost = list.find((m) => /(:free|lite|mini|flash|8b|instant)/i.test(m));
-  return lowCost || list[0] || '';
+export function pickBestCostModel(providerId, availableModels = [], difficulty = 'Medium') {
+  const candidates = buildCandidateModels(providerId, availableModels, difficulty);
+  return candidates[0] || '';
 }
 
 async function callProviderRaw(providerId, apiKey, model, prompt, { maxTokens = 2200, expectJson = false } = {}) {
@@ -193,9 +228,35 @@ async function callProviderRaw(providerId, apiKey, model, prompt, { maxTokens = 
   return data?.choices?.[0]?.message?.content || '';
 }
 
-export async function testProviderConnection(providerId, apiKey, model) {
+async function callWithFallback(providerId, apiKey, candidateModels, prompt, opts) {
+  const candidates = (candidateModels || []).filter(Boolean);
+  let lastError = null;
+  for (let i = 0; i < Math.min(candidates.length, 4); i++) {
+    const candidate = candidates[i];
+    try {
+      const text = await callProviderRaw(providerId, apiKey, candidate, prompt, opts);
+      return { text, modelUsed: candidate };
+    } catch (err) {
+      lastError = err;
+      const msg = String(err?.message || '').toLowerCase();
+      // Retry automatically if model is deprecated, unavailable to new users, or unsupported
+      const retryable =
+        msg.includes('no longer available') ||
+        msg.includes('not found') ||
+        msg.includes('not supported') ||
+        msg.includes('deprecated') ||
+        msg.includes('modalities') ||
+        msg.includes('http 404');
+      if (!retryable) throw err;
+    }
+  }
+  throw lastError || new Error('No available AI model succeeded.');
+}
+
+export async function testProviderConnection(providerId, apiKey, model, availableModels = []) {
   const started = Date.now();
-  const text = await callProviderRaw(providerId, apiKey, model, 'Reply with: OK', {
+  const candidates = buildCandidateModels(providerId, availableModels, 'Simple', model);
+  const { text, modelUsed } = await callWithFallback(providerId, apiKey, candidates, 'Reply with: OK', {
     maxTokens: 20,
     expectJson: false,
   });
@@ -203,6 +264,7 @@ export async function testProviderConnection(providerId, apiKey, model) {
   return {
     ok: true,
     latencyMs,
+    modelUsed,
     reply: text.trim().slice(0, 60) || 'OK',
   };
 }
@@ -296,6 +358,7 @@ export async function generateGKQuestions({
   providerId,
   apiKey,
   model,
+  availableModels = [],
   mainCategory,
   subCategory,
   difficulty,
@@ -332,7 +395,8 @@ Education Level: ${isDefaultEdu ? 'Mixed School to Graduate/Competitive' : educa
 Return strictly a JSON array matching this schema (use single quotes inside text if needed, never unescaped double quotes):
 [{"question":"...","options":["A","B","C","D"],"correctIndex":0,"explanation":"1 short sentence","exam":"tag","mainCategory":"${isDefaultCat ? 'Science' : mainCategory}","subCategory":"${isDefaultSub ? 'Physics' : subCategory}","difficulty":"${isDefaultDiff ? 'Medium' : difficulty}"}]`;
 
-  const raw = await callProviderRaw(providerId, apiKey, model, prompt, {
+  const candidates = buildCandidateModels(providerId, availableModels, difficulty, model);
+  const { text: raw, modelUsed } = await callWithFallback(providerId, apiKey, candidates, prompt, {
     maxTokens: Math.max(1800, safeCount * 380),
     expectJson: true,
   });
@@ -390,7 +454,7 @@ Return strictly a JSON array matching this schema (use single quotes inside text
       correctIndex: Math.min(3, Math.max(0, Number(item.correctIndex) || 0)),
       explanation: String(item.explanation || 'AI-verified GK India Academy answer.').trim(),
       generatedBy: providerId,
-      modelUsed: model,
+      modelUsed,
     });
   }
 

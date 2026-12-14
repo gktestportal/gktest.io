@@ -239,16 +239,15 @@ export default function AdminPage() {
       const modelToUse = models.includes(cfg.model)
         ? cfg.model
         : pickBestCostModel(providerId, models, 'Simple');
-      const res = await testProviderConnection(providerId, cfg.apiKey, modelToUse);
-      if (models.length) {
-        saveAiConfig({
-          ...aiConfigs,
-          [providerId]: { ...cfg, availableModels: models, model: modelToUse },
-        });
-      }
+      const res = await testProviderConnection(providerId, cfg.apiKey, modelToUse, models);
+      const finalModel = res.modelUsed || modelToUse;
+      saveAiConfig({
+        ...aiConfigs,
+        [providerId]: { ...cfg, availableModels: models.length ? models : cfg.availableModels, model: finalModel },
+      });
       setTestResults((prev) => ({
         ...prev,
-        [providerId]: { ok: true, msg: `Connected (${res.latencyMs}ms) using ${modelToUse}: ${res.reply}` },
+        [providerId]: { ok: true, msg: `Connected (${res.latencyMs}ms) using ${finalModel}: ${res.reply}` },
       }));
     } catch (err) {
       setTestResults((prev) => ({
@@ -299,6 +298,7 @@ export default function AdminPage() {
         providerId,
         apiKey: cfg.apiKey,
         model: chosenModel,
+        availableModels: models,
         mainCategory: genSettings.genMainCat,
         subCategory: effectiveSub,
         difficulty: genSettings.genDifficulty,
