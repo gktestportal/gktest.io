@@ -14,7 +14,14 @@ import {
   Trophy,
   Zap,
 } from 'lucide-react';
-import { DIFFICULTY_POINTS, SUBJECTS } from '@/data/questions';
+import {
+  AGE_GROUPS,
+  CATEGORY_TREE,
+  DIFFICULTY_LEVELS,
+  DIFFICULTY_POINTS,
+  EDUCATION_LEVELS,
+  MAIN_CATEGORIES,
+} from '@/data/questions';
 import { useQuiz } from '@/context/QuizContext';
 
 export default function HomePage() {
@@ -33,12 +40,26 @@ export default function HomePage() {
   } = useQuiz();
 
   const [mode, setMode] = useState('practice'); // 'practice' | 'sprint' | 'saved'
-  const [subject, setSubject] = useState('All Subjects');
+  const [mainCategory, setMainCategory] = useState('All Categories');
+  const [subCategory, setSubCategory] = useState('All Sub-Categories');
   const [difficulty, setDifficulty] = useState('All');
+  const [ageGroup, setAgeGroup] = useState('All Ages');
+  const [educationLevel, setEducationLevel] = useState('All Levels');
   const [search, setSearch] = useState('');
   const [currentIdx, setCurrentIdx] = useState(0);
   const [selectedOpt, setSelectedOpt] = useState(null);
   const [feedback, setFeedback] = useState(null);
+
+  const availableSubCategories = useMemo(() => {
+    if (mainCategory !== 'All Categories' && CATEGORY_TREE[mainCategory]) {
+      return CATEGORY_TREE[mainCategory];
+    }
+    const set = new Set();
+    allQuestions.forEach((q) => {
+      if (q.subCategory) set.add(q.subCategory);
+    });
+    return Array.from(set);
+  }, [mainCategory, allQuestions]);
 
   // Rapid Sprint state
   const [sprintActive, setSprintActive] = useState(false);
@@ -51,22 +72,31 @@ export default function HomePage() {
   const filteredQuestions = useMemo(() => {
     return allQuestions.filter((q) => {
       if (mode === 'saved' && !bookmarkedIds.includes(q.id)) return false;
-      if (subject !== 'All Subjects' && q.subject !== subject) return false;
-      if (difficulty !== 'All' && q.difficulty !== difficulty) return false;
+      if (mainCategory !== 'All Categories' && q.mainCategory !== mainCategory) return false;
+      if (subCategory !== 'All Sub-Categories' && q.subCategory !== subCategory && q.subject !== subCategory) return false;
+      if (difficulty !== 'All') {
+        if (difficulty === 'Simple') {
+          if (q.difficulty !== 'Simple' && q.difficulty !== 'Easy') return false;
+        } else if (q.difficulty !== difficulty) {
+          return false;
+        }
+      }
+      if (ageGroup !== 'All Ages' && q.ageGroup && q.ageGroup !== 'All Ages' && q.ageGroup !== ageGroup) return false;
+      if (educationLevel !== 'All Levels' && q.educationLevel && q.educationLevel !== 'All Levels' && q.educationLevel !== educationLevel) return false;
       if (search.trim()) {
         const s = search.trim().toLowerCase();
-        const blob = `${q.question} ${q.subject} ${q.explanation}`.toLowerCase();
+        const blob = `${q.question} ${q.subject} ${q.mainCategory || ''} ${q.subCategory || ''} ${q.explanation}`.toLowerCase();
         if (!blob.includes(s)) return false;
       }
       return true;
     });
-  }, [allQuestions, mode, bookmarkedIds, subject, difficulty, search]);
+  }, [allQuestions, mode, bookmarkedIds, mainCategory, subCategory, difficulty, ageGroup, educationLevel, search]);
 
   useEffect(() => {
     setCurrentIdx(0);
     setSelectedOpt(null);
     setFeedback(null);
-  }, [mode, subject, difficulty, search]);
+  }, [mode, mainCategory, subCategory, difficulty, ageGroup, educationLevel, search]);
 
   // Rapid Sprint Timer
   useEffect(() => {
@@ -254,25 +284,38 @@ export default function HomePage() {
 
           {mode !== 'sprint' && (
             <>
-              <div className="filters-bar">
+              <div className="filters-bar-extended">
                 <input
                   type="text"
                   className="filter-input"
-                  placeholder="Search questions, topics, keywords..."
+                  placeholder="Search questions, topics..."
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   aria-label="Search MCQs"
                 />
                 <select
                   className="filter-select"
-                  value={subject}
-                  onChange={(e) => setSubject(e.target.value)}
-                  aria-label="Filter by Subject"
+                  value={mainCategory}
+                  onChange={(e) => {
+                    setMainCategory(e.target.value);
+                    setSubCategory('All Sub-Categories');
+                  }}
+                  aria-label="Filter by Main Category"
                 >
-                  {SUBJECTS.map((s) => (
-                    <option key={s} value={s}>
-                      {s}
-                    </option>
+                  <option value="All Categories">All Categories</option>
+                  {MAIN_CATEGORIES.map((c) => (
+                    <option key={c} value={c}>{c}</option>
+                  ))}
+                </select>
+                <select
+                  className="filter-select"
+                  value={subCategory}
+                  onChange={(e) => setSubCategory(e.target.value)}
+                  aria-label="Filter by Sub-Category"
+                >
+                  <option value="All Sub-Categories">All Sub-Categories</option>
+                  {availableSubCategories.map((sc) => (
+                    <option key={sc} value={sc}>{sc}</option>
                   ))}
                 </select>
                 <select
@@ -282,9 +325,29 @@ export default function HomePage() {
                   aria-label="Filter by Difficulty"
                 >
                   <option value="All">All Difficulties</option>
-                  <option value="Easy">Easy (+10 pts)</option>
-                  <option value="Medium">Medium (+15 pts)</option>
-                  <option value="Hard">Hard (+25 pts)</option>
+                  {DIFFICULTY_LEVELS.map((d) => (
+                    <option key={d} value={d}>{d} (+{DIFFICULTY_POINTS[d]} pts)</option>
+                  ))}
+                </select>
+                <select
+                  className="filter-select"
+                  value={ageGroup}
+                  onChange={(e) => setAgeGroup(e.target.value)}
+                  aria-label="Filter by Age Group"
+                >
+                  {AGE_GROUPS.map((ag) => (
+                    <option key={ag} value={ag}>{ag}</option>
+                  ))}
+                </select>
+                <select
+                  className="filter-select"
+                  value={educationLevel}
+                  onChange={(e) => setEducationLevel(e.target.value)}
+                  aria-label="Filter by Education Level"
+                >
+                  {EDUCATION_LEVELS.map((ed) => (
+                    <option key={ed} value={ed}>{ed}</option>
+                  ))}
                 </select>
               </div>
 
@@ -292,11 +355,18 @@ export default function HomePage() {
                 <div className="quiz-card">
                   <div className="quiz-meta">
                     <div className="quiz-badges">
-                      <span className="q-pill subj">{currentQ.subject}</span>
+                      <span className="q-pill subj">
+                        {currentQ.mainCategory ? `${currentQ.mainCategory} › ${currentQ.subCategory || currentQ.subject}` : currentQ.subject}
+                      </span>
                       <span className="q-pill diff">
                         {currentQ.difficulty} (+{DIFFICULTY_POINTS[currentQ.difficulty] || 10} pts)
                       </span>
-                      <span className="q-pill exam">{currentQ.exam}</span>
+                      {currentQ.educationLevel && (
+                        <span className="q-pill exam">{currentQ.educationLevel}</span>
+                      )}
+                      {currentQ.ageGroup && currentQ.ageGroup !== 'All Ages' && (
+                        <span className="q-pill exam">{currentQ.ageGroup}</span>
+                      )}
                       <span className="q-pill exam">
                         Question {currentIdx + 1} of {filteredQuestions.length}
                       </span>

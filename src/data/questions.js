@@ -9,10 +9,49 @@ export const LEVELS = [
 ];
 
 export const DIFFICULTY_POINTS = {
+  Simple: 10,
   Easy: 10,
   Medium: 15,
   Hard: 25,
+  'Very Difficult': 35,
 };
+
+export const DIFFICULTY_LEVELS = ['Simple', 'Medium', 'Hard', 'Very Difficult'];
+
+export const CATEGORY_TREE = {
+  Science: ['Physics', 'Chemistry', 'Biology', 'Space & Astronomy', 'Environmental Science'],
+  History: ['Ancient India', 'Medieval India', 'Modern India', 'World History', 'Art & Culture'],
+  Engineering: ['Computer Science', 'Mechanical Engineering', 'Electrical & Electronics', 'Civil Engineering', 'Software & Systems'],
+  'AI & Technology': ['Artificial Intelligence', 'Machine Learning', 'Cybersecurity', 'Cloud & Web', 'Robotics'],
+  India: ['Indian Constitution', 'Current Affairs', 'Government Schemes', 'Indian Economy', 'Awards & Sports'],
+  Geography: ['Indian Geography', 'World Geography', 'Rivers & Mountains', 'Climate & Ecology'],
+  'Politics & Law': ['Indian Polity', 'Constitution', 'Public Administration', 'International Relations', 'Legal Studies'],
+  'General Knowledge': ['Static GK', 'Mathematics & Aptitude', 'English & Reasoning'],
+};
+
+export const MAIN_CATEGORIES = Object.keys(CATEGORY_TREE);
+
+export const AGE_GROUPS = [
+  'All Ages',
+  'Kids (8-12)',
+  'Teens (13-17)',
+  'Young Adults (18-25)',
+  'Adults (26-35)',
+  '35+ Learners',
+];
+
+export const EDUCATION_LEVELS = [
+  'All Levels',
+  'School',
+  'Higher Secondary (10+2)',
+  'Graduate',
+  'Post Graduate',
+  'Doctorate',
+  'Engineering',
+  'Medical',
+  'Science',
+  'Competitive Exams',
+];
 
 export const SUBJECTS = [
   'All Subjects',
@@ -25,6 +64,12 @@ export const SUBJECTS = [
   'Static GK',
   'Mathematics & Aptitude',
   'English & Reasoning',
+  'Physics',
+  'Chemistry',
+  'Biology',
+  'Computer Science',
+  'Artificial Intelligence',
+  'Constitution',
 ];
 
 export const BADGES = [

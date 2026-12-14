@@ -22,6 +22,18 @@ const defaultProgress = {
 
 const QuizContext = createContext(null);
 
+function inferMainCategory(subject = '') {
+  const s = subject.toLowerCase();
+  if (s.includes('polity') || s.includes('constitution') || s.includes('law')) return 'Politics & Law';
+  if (s.includes('history')) return 'History';
+  if (s.includes('geography')) return 'Geography';
+  if (s.includes('science') || s.includes('physics') || s.includes('chemistry') || s.includes('biology')) return 'Science';
+  if (s.includes('economy') || s.includes('current affairs')) return 'India';
+  if (s.includes('computer') || s.includes('engineering')) return 'Engineering';
+  if (s.includes('ai') || s.includes('artificial intelligence')) return 'AI & Technology';
+  return 'General Knowledge';
+}
+
 export function QuizProvider({ children }) {
   const [state, setState] = useState(defaultProgress);
   const [hydrated, setHydrated] = useState(false);
@@ -45,7 +57,13 @@ export function QuizProvider({ children }) {
     } catch (_) {}
   }, [state, hydrated]);
 
-  const allQuestions = [...state.customQuestions, ...INITIAL_QUESTIONS];
+  const allQuestions = [...state.customQuestions, ...INITIAL_QUESTIONS].map((q) => ({
+    ...q,
+    mainCategory: q.mainCategory || inferMainCategory(q.subject),
+    subCategory: q.subCategory || q.subject,
+    ageGroup: q.ageGroup || 'All Ages',
+    educationLevel: q.educationLevel || 'Competitive Exams',
+  }));
   const levelInfo = getLevelInfo(state.points);
 
   function answerQuestion(question, selectedIndex) {
@@ -121,13 +139,29 @@ export function QuizProvider({ children }) {
   function addCustomQuestion(q) {
     const newQ = {
       ...q,
-      id: 'custom-' + Date.now().toString(36),
+      id: 'custom-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
     };
     setState((prev) => ({
       ...prev,
       customQuestions: [newQ, ...prev.customQuestions],
     }));
     return newQ;
+  }
+
+  function addCustomQuestionsBatch(questions) {
+    const now = Date.now();
+    const stamped = questions.map((q, idx) => {
+      const { tempId, ...rest } = q;
+      return {
+        ...rest,
+        id: `ai-${now.toString(36)}-${idx}`,
+      };
+    });
+    setState((prev) => ({
+      ...prev,
+      customQuestions: [...stamped, ...prev.customQuestions],
+    }));
+    return stamped;
   }
 
   function deleteCustomQuestion(id) {
@@ -157,6 +191,7 @@ export function QuizProvider({ children }) {
         completeSprint,
         toggleBookmark,
         addCustomQuestion,
+        addCustomQuestionsBatch,
         deleteCustomQuestion,
         resetProgress,
       }}
