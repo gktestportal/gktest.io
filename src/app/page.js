@@ -5,9 +5,11 @@ import Link from 'next/link';
 import {
   ArrowLeft,
   ArrowRight,
+  Award,
   Bookmark,
   CheckCircle2,
   Flame,
+  Layers,
   RotateCcw,
   Sparkles,
   Timer,
@@ -20,6 +22,7 @@ import {
   DIFFICULTY_LEVELS,
   DIFFICULTY_POINTS,
   EDUCATION_LEVELS,
+  LEVELS,
   MAIN_CATEGORIES,
 } from '@/data/questions';
 import { useQuiz } from '@/context/QuizContext';
@@ -195,6 +198,17 @@ export default function HomePage() {
   }
 
   const keys = ['A', 'B', 'C', 'D'];
+  const catIcons = {
+    Mathematics: '📐',
+    Science: '🔬',
+    History: '🏛️',
+    Engineering: '⚙️',
+    'AI & Technology': '🤖',
+    India: '🇮🇳',
+    Geography: '🌍',
+    'Politics & Law': '⚖️',
+    'General Knowledge': '📚',
+  };
 
   return (
     <>
@@ -223,6 +237,17 @@ export default function HomePage() {
               <Link href="/account/" className="btn btn-secondary">
                 <Sparkles size={16} /> Free Aspirant Account
               </Link>
+            </div>
+            <div className="hero-trust-row">
+              <span className="hero-trust-item">
+                <Layers size={15} color="#2563eb" /> 9 Core Categories
+              </span>
+              <span className="hero-trust-item">
+                <Trophy size={15} color="#d97706" /> 7 Progressive Levels
+              </span>
+              <span className="hero-trust-item">
+                <CheckCircle2 size={15} color="#10b981" /> Instant Explanations
+              </span>
             </div>
           </div>
 
@@ -310,7 +335,7 @@ export default function HomePage() {
                     setMode('practice');
                   }}
                 >
-                  {cat} {catCount > 0 ? `(${catCount})` : ''}
+                  {catIcons[cat] || '📘'} {cat} {catCount > 0 ? `(${catCount})` : ''}
                 </button>
               );
             })}
@@ -411,6 +436,12 @@ export default function HomePage() {
 
               {currentQ ? (
                 <div className="quiz-card">
+                  <div className="q-progress-track" aria-hidden="true">
+                    <div
+                      className="q-progress-fill"
+                      style={{ width: `${Math.round(((currentIdx + 1) / filteredQuestions.length) * 100)}%` }}
+                    />
+                  </div>
                   <div className="quiz-meta">
                     <div className="quiz-badges">
                       <span className="q-pill subj">
@@ -439,7 +470,7 @@ export default function HomePage() {
                       <Bookmark
                         size={15}
                         fill={bookmarkedIds.includes(currentQ.id) ? '#f59e0b' : 'none'}
-                        color={bookmarkedIds.includes(currentQ.id) ? '#d97706' : '#334155'}
+                        color={bookmarkedIds.includes(currentQ.id) ? '#d97706' : 'currentColor'}
                       />
                       <span>{bookmarkedIds.includes(currentQ.id) ? 'Saved' : 'Save'}</span>
                     </button>
@@ -473,9 +504,9 @@ export default function HomePage() {
                     <div
                       className="explanation-box"
                       style={{
-                        background: feedback.isCorrect ? '#ecfdf5' : '#fef2f2',
+                        background: feedback.isCorrect ? 'var(--green-soft)' : 'var(--red-soft)',
                         borderLeftColor: feedback.isCorrect ? '#10b981' : '#ef4444',
-                        color: '#0f172a',
+                        color: 'var(--text)',
                       }}
                     >
                       <div style={{ fontWeight: 800, marginBottom: 4 }}>
@@ -509,8 +540,11 @@ export default function HomePage() {
                     className="btn btn-primary"
                     onClick={() => {
                       setMode('practice');
-                      setSubject('All Subjects');
+                      setMainCategory('All Categories');
+                      setSubCategory('All Sub-Categories');
                       setDifficulty('All');
+                      setAgeGroup('All Ages');
+                      setEducationLevel('All Levels');
                       setSearch('');
                     }}
                   >
@@ -584,6 +618,64 @@ export default function HomePage() {
               )}
             </div>
           )}
+          {/* Feature Highlights + Level Roadmap Showcase */}
+          <div className="feature-grid">
+            <div className="feature-card">
+              <div className="feature-icon-box" style={{ background: 'var(--blue-soft)', color: 'var(--blue-accent)' }}>
+                <Zap size={22} />
+              </div>
+              <h3 style={{ fontSize: '1.08rem', color: 'var(--text-strong)', marginBottom: 6 }}>
+                Earn XP &amp; Streak Bonuses
+              </h3>
+              <p style={{ fontSize: '0.88rem', color: 'var(--text-body)' }}>
+                Score +10 to +35 points per solved MCQ depending on difficulty, plus +5 bonus points on 3+ answer streaks.
+              </p>
+            </div>
+            <div className="feature-card">
+              <div className="feature-icon-box" style={{ background: 'var(--gold-soft)', color: '#d97706' }}>
+                <Timer size={22} />
+              </div>
+              <h3 style={{ fontSize: '1.08rem', color: 'var(--text-strong)', marginBottom: 6 }}>
+                1-Minute Rapid Sprint
+              </h3>
+              <p style={{ fontSize: '0.88rem', color: 'var(--text-body)' }}>
+                Challenge your exam speed against a live 60-second countdown and collect speed bonus points after every sprint.
+              </p>
+            </div>
+            <div className="feature-card">
+              <div className="feature-icon-box" style={{ background: 'var(--green-soft)', color: '#10b981' }}>
+                <Award size={22} />
+              </div>
+              <h3 style={{ fontSize: '1.08rem', color: 'var(--text-strong)', marginBottom: 6 }}>
+                All Ages &amp; Exam Levels
+              </h3>
+              <p style={{ fontSize: '0.88rem', color: 'var(--text-body)' }}>
+                Filter by Mathematics, Science, AI, Engineering, India, Geography, History, and Politics tailored to your study level.
+              </p>
+            </div>
+          </div>
+
+          <div className="roadmap-banner">
+            <div>
+              <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#fbbf24', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
+                Level-Up Progression
+              </div>
+              <h2 style={{ fontSize: '1.35rem', color: '#ffffff', marginBottom: 8 }}>
+                Climb from Curious Learner to Grandmaster Aspirant
+              </h2>
+              <div className="roadmap-steps">
+                {LEVELS.slice(0, 4).map((lv) => (
+                  <span key={lv.level} className="roadmap-pill">
+                    {lv.badge} Lv.{lv.level} {lv.title}
+                  </span>
+                ))}
+                <span className="roadmap-pill">👑 Lv.7 Grandmaster (1,200+ pts)</span>
+              </div>
+            </div>
+            <Link href="/levels/" className="btn btn-gold">
+              <Trophy size={16} /> Explore All 7 Levels
+            </Link>
+          </div>
         </div>
       </section>
     </>

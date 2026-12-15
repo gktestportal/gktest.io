@@ -1,21 +1,42 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { Bell, CheckCircle2, Flame, GraduationCap, Menu, Trophy, X, Zap } from 'lucide-react';
+import { Bell, CheckCircle2, Flame, GraduationCap, Menu, Moon, Sun, Trophy, X, Zap } from 'lucide-react';
 import { useQuiz } from '@/context/QuizContext';
 import { sendResendEmail } from '@/lib/resendEmail';
 import { subscribeWelcomeTemplate } from '@/lib/emailTemplates';
+
+const THEME_KEY = 'gk_india_academy_theme_v1';
 
 export default function Navbar() {
   const pathname = usePathname();
   const { points, streak, levelInfo, levelUpModal, dismissLevelUp } = useQuiz();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [theme, setTheme] = useState('light'); // 'light' | 'dark'
   const [subOpen, setSubOpen] = useState(false);
   const [subEmail, setSubEmail] = useState('');
   const [subLoading, setSubLoading] = useState(false);
   const [subMsg, setSubMsg] = useState(null);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem(THEME_KEY);
+      const initial = saved === 'dark' ? 'dark' : 'light';
+      setTheme(initial);
+      document.documentElement.setAttribute('data-theme', initial);
+    } catch (_) {}
+  }, []);
+
+  function toggleTheme() {
+    const next = theme === 'dark' ? 'light' : 'dark';
+    setTheme(next);
+    try {
+      localStorage.setItem(THEME_KEY, next);
+      document.documentElement.setAttribute('data-theme', next);
+    } catch (_) {}
+  }
 
   const navItems = [
     { href: '/', label: 'Practice MCQs' },
@@ -102,6 +123,16 @@ export default function Navbar() {
             </span>
             <button
               type="button"
+              className="theme-toggle-btn"
+              onClick={toggleTheme}
+              aria-label={theme === 'dark' ? 'Switch to Day Mode' : 'Switch to Night Mode'}
+              title={theme === 'dark' ? 'Switch to Day Mode' : 'Switch to Night Mode'}
+            >
+              {theme === 'dark' ? <Sun size={14} color="#fbbf24" /> : <Moon size={14} />}
+              <span>{theme === 'dark' ? 'Day' : 'Night'}</span>
+            </button>
+            <button
+              type="button"
               className="subscribe-nav-btn"
               onClick={() => {
                 setSubMsg(null);
@@ -125,6 +156,7 @@ export default function Navbar() {
 
         {menuOpen && (
           <div
+            className="mobile-drawer"
             style={{
               background: '#ffffff',
               borderTop: '1px solid #e2e8f0',
