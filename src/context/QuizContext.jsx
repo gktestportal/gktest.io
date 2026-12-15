@@ -9,6 +9,7 @@ import {
 import { sendResendEmail } from '@/lib/resendEmail';
 import { winCelebrationTemplate } from '@/lib/emailTemplates';
 import { trackQuizAttempt, trackQuizComplete } from '@/lib/analyticsStore';
+import { getCurrentUserRole, isPrivilegedRole } from '@/config/navigation';
 
 const STORAGE_KEY = 'gk_india_academy_progress_v1';
 
@@ -230,6 +231,7 @@ export function QuizProvider({ children }) {
   }
 
   function addCustomQuestion(q) {
+    if (!isPrivilegedRole(getCurrentUserRole())) return null;
     const newQ = {
       ...q,
       source: q.source || 'admin',
@@ -249,6 +251,7 @@ export function QuizProvider({ children }) {
   }
 
   function addCustomQuestionsBatch(questions) {
+    if (!isPrivilegedRole(getCurrentUserRole())) return [];
     const now = Date.now();
     const stamped = questions.map((q, idx) => {
       const { tempId, ...rest } = q;
@@ -272,6 +275,7 @@ export function QuizProvider({ children }) {
   }
 
   function updateCustomQuestion(id, updates) {
+    if (!isPrivilegedRole(getCurrentUserRole())) return;
     let savedCopy = null;
     let hideOriginalId = null;
     setState((prev) => {
@@ -313,6 +317,7 @@ export function QuizProvider({ children }) {
   }
 
   function deleteCustomQuestion(id) {
+    if (!isPrivilegedRole(getCurrentUserRole())) return;
     setState((prev) => ({
       ...prev,
       customQuestions: prev.customQuestions.filter((q) => q.id !== id),

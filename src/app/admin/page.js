@@ -16,6 +16,7 @@ import {
   Lock,
   LogOut,
   Mail,
+  Menu,
   Pencil,
   Plus,
   RefreshCw,
@@ -25,6 +26,7 @@ import {
   Sparkles,
   Trash2,
   Users,
+  X,
   XCircle,
 } from 'lucide-react';
 import {
@@ -115,8 +117,9 @@ export default function AdminPage() {
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
 
-  // Left-sidebar active section
+  // Left-sidebar active section & mobile collapsible state
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'analytics' | 'ai-gen' | 'manual' | 'providers' | 'seo' | 'email'
+  const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [bankFilter, setBankFilter] = useState('all'); // 'all' | 'ai' | 'admin' | 'builtin'
   const [bankMainCat, setBankMainCat] = useState('All Subjects');
   const [bankSubCat, setBankSubCat] = useState('All Subcategories');
@@ -646,14 +649,46 @@ export default function AdminPage() {
   }));
   const sidebarTabs = allLeftItems.filter((item) => item.kind === 'tab');
   const sidebarActions = allLeftItems.filter((item) => item.kind === 'action');
+  const activeTabLabel = sidebarTabs.find((t) => t.id === activeTab)?.label || 'Dashboard Home';
 
   return (
     <section style={{ padding: '28px 0 64px' }}>
       <div className="container">
         <div className="admin-shell">
+          {/* Mobile Collapsible Dashboard Menu Bar (<= 900px) */}
+          {allLeftItems.length > 0 && (
+            <div className="admin-mobile-bar">
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <ShieldCheck size={18} color="#fbbf24" />
+                <div>
+                  <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#ffffff' }}>
+                    {activeTabLabel}
+                  </div>
+                  <div style={{ fontSize: '0.7rem', color: '#93c5fd' }}>
+                    Role: {userRole.toUpperCase()}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                className="btn btn-gold"
+                style={{ padding: '7px 12px', fontSize: '0.8rem' }}
+                onClick={() => setMobileSidebarOpen((v) => !v)}
+                aria-expanded={mobileSidebarOpen}
+                aria-label="Toggle Admin Sidebar"
+              >
+                {mobileSidebarOpen ? <X size={16} /> : <Menu size={16} />}
+                <span>{mobileSidebarOpen ? 'Close Menu' : 'Dashboard Menu'}</span>
+              </button>
+            </div>
+          )}
+
           {/* LEFT-SIDEBAR ADMIN / CEO NAVIGATION (Rendered ONLY for 'admin' or 'ceo' role) */}
           {allLeftItems.length > 0 && (
-            <aside className="admin-sidebar" aria-label="Admin Dashboard Sidebar">
+            <aside
+              className={`admin-sidebar ${mobileSidebarOpen ? '' : 'mobile-collapsed'}`}
+              aria-label="Admin Dashboard Sidebar"
+            >
               <div className="admin-sidebar-head">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
                   <ShieldCheck size={22} color="#fbbf24" />
@@ -677,7 +712,10 @@ export default function AdminPage() {
                       key={item.id}
                       type="button"
                       className={`admin-nav-btn ${activeTab === item.id ? 'active' : ''}`}
-                      onClick={() => setActiveTab(item.id)}
+                      onClick={() => {
+                        setActiveTab(item.id);
+                        setMobileSidebarOpen(false);
+                      }}
                     >
                       <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
                         <Icon size={16} />

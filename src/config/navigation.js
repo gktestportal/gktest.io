@@ -20,8 +20,11 @@ export const NAVIGATION_CONFIG = [
   { id: 'theme', label: 'Day', action: 'theme', placement: 'top', kind: 'utility', role: 'public', roles: ['public'] },
   { id: 'subscribe', label: 'Subscribe', action: 'subscribe', placement: 'top', kind: 'utility', role: 'public', roles: ['public'] },
 
+  // Top header privileged CTA (only visible when authenticated as 'admin' or 'ceo')
+  { id: 'admin-dashboard', href: '/admin/', label: 'Admin Dashboard', placement: 'top', kind: 'admin-cta', role: 'admin', roles: ['admin', 'ceo'] },
+
   // Left sidebar management items (strictly 'admin' or 'ceo')
-  { id: 'overview', label: 'Dashboard Overview', iconKey: 'layout', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  { id: 'overview', label: 'Dashboard Home', iconKey: 'layout', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
   { id: 'analytics', label: 'Analytics System', iconKey: 'chart', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
   { id: 'ai-gen', label: 'AI Question Studio', iconKey: 'bot', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
   { id: 'manual', label: 'Manual & Custom MCQ', iconKey: 'filePlus', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
@@ -50,6 +53,13 @@ export function getTopNavLinks(userRole = 'public') {
 export function getTopUtilityButtons(userRole = 'public') {
   return NAVIGATION_CONFIG.filter(
     (item) => item.placement === 'top' && item.kind === 'utility' && canAccessItem(item, userRole)
+  );
+}
+
+export function getTopAdminButtons(userRole = 'public') {
+  if (!isPrivilegedRole(userRole)) return [];
+  return NAVIGATION_CONFIG.filter(
+    (item) => item.placement === 'top' && item.kind === 'admin-cta' && canAccessItem(item, userRole)
   );
 }
 

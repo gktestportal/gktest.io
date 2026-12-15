@@ -3,11 +3,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Bell, BookOpen, CheckCircle2, Flame, GraduationCap, Menu, Moon, Search, Sun, Trophy, X, Zap } from 'lucide-react';
+import { Bell, BookOpen, CheckCircle2, Flame, GraduationCap, Menu, Moon, Search, ShieldCheck, Sun, Trophy, X, Zap } from 'lucide-react';
 import { useQuiz } from '@/context/QuizContext';
 import { CATEGORY_TREE, MAIN_CATEGORIES } from '@/data/questions';
 import {
   getCurrentUserRole,
+  getTopAdminButtons,
   getTopNavLinks,
   getTopUtilityButtons,
   ROLE_CHANGED_EVENT,
@@ -60,6 +61,7 @@ export default function Navbar() {
 
   const navItems = useMemo(() => getTopNavLinks(userRole), [userRole]);
   const utilityButtons = useMemo(() => getTopUtilityButtons(userRole), [userRole]);
+  const adminHeaderButtons = useMemo(() => getTopAdminButtons(userRole), [userRole]);
 
   const searchResults = useMemo(() => {
     const q = globalQuery.trim().toLowerCase();
@@ -161,6 +163,18 @@ export default function Navbar() {
           </nav>
 
           <div className="nav-hud">
+            {adminHeaderButtons.map((adm) => (
+              <Link
+                key={adm.id}
+                href={adm.href}
+                className="admin-dashboard-nav-btn"
+                aria-label={adm.label}
+                title={adm.label}
+              >
+                <ShieldCheck size={14} color="#fbbf24" />
+                <span>{adm.label}</span>
+              </Link>
+            ))}
             <Link href="/levels/" className="hud-pill level" title="Current Level">
               <Trophy size={14} color="#fbbf24" />
               <span>Lv.{levelInfo.current.level}</span>
@@ -255,6 +269,17 @@ export default function Navbar() {
                 style={{ padding: '6px 0' }}
               >
                 {item.label}
+              </Link>
+            ))}
+            {adminHeaderButtons.map((adm) => (
+              <Link
+                key={adm.id}
+                href={adm.href}
+                className="nav-link"
+                onClick={() => setMenuOpen(false)}
+                style={{ padding: '6px 0', color: '#2563eb', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              >
+                <ShieldCheck size={15} /> {adm.label}
               </Link>
             ))}
           </div>
