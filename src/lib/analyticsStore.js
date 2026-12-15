@@ -3,6 +3,9 @@ const VISITOR_KEY = 'gk_india_academy_visitor_id_v1';
 const STUDENTS_KEY = 'gk_india_academy_registered_refs_v1';
 const GA4_CONFIG_KEY = 'gk_india_academy_ga4_v1';
 const META_CACHE_KEY = 'gk_india_academy_edge_meta_v1';
+const CONSENT_KEY = 'gk_india_academy_consent_v1';
+
+export const DEFAULT_GA4_ID = 'G-6R8N7FLQ8Z';
 
 function safeJsonParse(raw, fallback) {
   try {
@@ -75,20 +78,107 @@ export function detectTrafficSourceBrowser() {
 }
 
 export function getGa4Config() {
-  if (typeof window === 'undefined') return { measurementId: '' };
-  return safeJsonParse(localStorage.getItem(GA4_CONFIG_KEY), { measurementId: '' });
+  if (typeof window === 'undefined') return { measurementId: DEFAULT_GA4_ID };
+  const stored = safeJsonParse(localStorage.getItem(GA4_CONFIG_KEY), null);
+  if (stored && typeof stored.measurementId === 'string') {
+    if (stored.disabled) return { measurementId: '', disabled: true };
+    return { measurementId: stored.measurementId.trim() || DEFAULT_GA4_ID };
+  }
+  return { measurementId: DEFAULT_GA4_ID };
 }
 
 export function saveGa4Config(cfg) {
   if (typeof window === 'undefined') return;
-  localStorage.setItem(GA4_CONFIG_KEY, JSON.stringify({ measurementId: (cfg.measurementId || '').trim() }));
+  const id = (cfg.measurementId || '').trim();
+  localStorage.setItem(
+    GA4_CONFIG_KEY,
+    JSON.stringify({ measurementId: id, disabled: id === '' })
+  );
+}
+
+export function isDntEnabled() {
+  if (typeof navigator === 'undefined') return false;
+  return (
+    navigator.doNotTrack === '1' ||
+    (typeof window !== 'undefined' && window.doNotTrack === '1') ||
+    navigator.globalPrivacyControl === true
+  );
+}
+
+export function getAnalyticsConsent() {
+  if (typeof window === 'undefined') return null;
+  const val = localStorage.getItem(CONSENT_KEY);
+  if (val === 'granted' || val === 'denied') return val;
+  return null;
+}
+
+export function setAnalyticsConsent(status) {
+  if (typeof window === 'undefined') return;
+  const clean = status === 'granted' ? 'granted' : 'denied';
+  localStorage.setItem(CONSENT_KEY, clean);
+  if (typeof window.gtag === 'function') {
+    try {
+      window.gtag('consent', 'update', {
+        analytics_storage: clean,
+        ad_storage: 'denied',
+        ad_user_data: 'denied',
+        ad_personalization: 'denied',
+      });
+    } catch (_) {}
+  }
+}
+
+export function ensureGtagInitialized() {
+  if (typeof window === 'undefined') return false;
+  if (window.location.pathname.startsWith('/admin')) return false;
+  const cfg = getGa4Config();
+  if (!cfg.measurementId) return false;
+
+  if (!window.__gktestGaLoaded) {
+    window.__gktestGaLoaded = true;
+    const existingConsent = getAnalyticsConsent();
+    window.dataLayer = window.dataLayer || [];
+    window.gtag = function gtag() {
+      window.dataLayer.push(arguments);
+    };
+
+    window.gtag('consent', 'default', {
+      analytics_storage: existingConsent === 'granted' ? 'granted' : 'denied',
+      ad_storage: 'denied',
+      ad_user_data: 'denied',
+      ad_personalization: 'denied',
+      wait_for_update: 500,
+    });
+
+    window.gtag('js', new Date());
+    window.gtag('config', cfg.measurementId, {
+      send_page_view: false,
+      anonymize_ip: true,
+    });
+
+    if (typeof document !== 'undefined' && !document.querySelector('script[src*="googletagmanager.com/gtag/js"]')) {
+      const script = document.createElement('script');
+      script.async = true;
+      script.src = `https://www.googletagmanager.com/gtag/js?id=${encodeURIComponent(cfg.measurementId)}`;
+      document.head.appendChild(script);
+    }
+  }
+  return true;
 }
 
 function dispatchGa4Event(eventName, params = {}) {
   if (typeof window === 'undefined') return;
+  const consent = getAnalyticsConsent();
+  if (consent !== 'granted') return;
+  ensureGtagInitialized();
   if (typeof window.gtag === 'function') {
     try {
-      window.gtag('event', eventName, params);
+      const cfg = getGa4Config();
+      if (!cfg.measurementId) return;
+      window.gtag('event', eventName, {
+        send_to: cfg.measurementId,
+        ...params,
+      });
     } catch (_) {}
   }
 }
@@ -182,19 +272,35 @@ export async function recordAnalyticsEvent(payload) {
   return eventObj;
 }
 
-export function trackPageView(path, pageTitle) {
+export function trackPageView(path, pageTitle, { forceGa = false } = {}) {
   if (typeof window === 'undefined') return;
+  const cleanPath = path || `${window.location.pathname || '/'}${window.location.search || ''}`;
+  if (cleanPath.startsWith('/admin')) return;
+
   const visitorId = getVisitorId();
-  // Deduplicate rapid double-triggers within the same 15s window (e.g. StrictMode)
   const bucket = Math.floor(Date.now() / 15000);
-  const cleanPath = path || window.location.pathname || '/';
+  const dedupeKey = `pv-${visitorId}-${cleanPath}-${bucket}`;
+
   recordAnalyticsEvent({
     eventType: 'page_view',
     path: cleanPath,
     pageTitle: pageTitle || document.title,
-    dedupeKey: `pv-${visitorId}-${cleanPath}-${bucket}`,
+    dedupeKey,
   });
-  dispatchGa4Event('page_view', { page_path: cleanPath, page_title: pageTitle || document.title });
+
+  // Strict GA4 duplicate-event guard across React StrictMode & rapid clicks
+  const gaWindowKey = `${cleanPath}|${Math.floor(Date.now() / 4000)}`;
+  if (!forceGa && window.__gktestLastGaPv === gaWindowKey) {
+    return;
+  }
+  if (getAnalyticsConsent() === 'granted') {
+    window.__gktestLastGaPv = gaWindowKey;
+    dispatchGa4Event('page_view', {
+      page_path: cleanPath,
+      page_location: window.location.href,
+      page_title: pageTitle || document.title,
+    });
+  }
 }
 
 export function trackQuizStart({ mainCategory, subject, totalQuestions = 1 }) {

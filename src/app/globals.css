@@ -1007,6 +1007,21 @@ html[data-theme='dark'] .mobile-drawer {
   border-top-color: var(--border) !important;
 }
 
+.consent-banner {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 400;
+  max-width: 390px;
+  width: calc(100% - 32px);
+  background: var(--card);
+  color: var(--text);
+  border: 1.5px solid var(--border);
+  border-radius: 16px;
+  padding: 16px 18px;
+  box-shadow: 0 18px 40px rgba(7, 21, 38, 0.22);
+}
+
 @media (max-width: 900px) {
   .admin-shell {
     grid-template-columns: 1fr;
