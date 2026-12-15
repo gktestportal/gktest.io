@@ -1,9 +1,25 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { getCurrentUserRole, getVisibleNavItems, ROLE_CHANGED_EVENT } from '@/config/navigation';
 
 export default function Footer() {
+  const [userRole, setUserRole] = useState('public');
+
+  useEffect(() => {
+    const syncRole = () => setUserRole(getCurrentUserRole());
+    syncRole();
+    window.addEventListener(ROLE_CHANGED_EVENT, syncRole);
+    window.addEventListener('storage', syncRole);
+    return () => {
+      window.removeEventListener(ROLE_CHANGED_EVENT, syncRole);
+      window.removeEventListener('storage', syncRole);
+    };
+  }, []);
+
+  const footerItems = useMemo(() => getVisibleNavItems('footer', userRole), [userRole]);
+
   return (
     <footer className="site-footer">
       <div className="container footer-flex">
@@ -11,13 +27,11 @@ export default function Footer() {
           <strong style={{ color: '#ffffff' }}>GK India Academy</strong> — Prepare Smart. Learn More. Succeed.
         </div>
         <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', alignItems: 'center' }}>
-          <Link href="/">Practice MCQs</Link>
-          <Link href="/subjects/">Subjects</Link>
-          <Link href="/levels/">Levels</Link>
-          <Link href="/about/">About Us</Link>
-          <Link href="/contact/">Contact Us</Link>
-          <Link href="/account/">Account</Link>
-          <Link href="/privacy-policy/">Privacy Policy</Link>
+          {footerItems.map((item) => (
+            <Link key={item.id} href={item.href}>
+              {item.footerLabel || item.label}
+            </Link>
+          ))}
           <button
             type="button"
             onClick={() => window.dispatchEvent(new Event('gktest:open-consent'))}
@@ -33,9 +47,6 @@ export default function Footer() {
           >
             Cookie Preferences
           </button>
-          <Link href="/terms/">Terms</Link>
-          <Link href="/disclaimer/">Disclaimer</Link>
-          <Link href="/admin/">Admin</Link>
           <a href="/sitemap.xml">Sitemap</a>
           <a href="https://www.youtube.com/@GKIndia-Academy" target="_blank" rel="noopener noreferrer">
             YouTube

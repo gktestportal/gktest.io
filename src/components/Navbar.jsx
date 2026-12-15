@@ -6,6 +6,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Bell, BookOpen, CheckCircle2, Flame, GraduationCap, Menu, Moon, Search, Sun, Trophy, X, Zap } from 'lucide-react';
 import { useQuiz } from '@/context/QuizContext';
 import { CATEGORY_TREE, MAIN_CATEGORIES } from '@/data/questions';
+import { getCurrentUserRole, getVisibleNavItems, ROLE_CHANGED_EVENT } from '@/config/navigation';
 import { sendResendEmail } from '@/lib/resendEmail';
 import { subscribeWelcomeTemplate } from '@/lib/emailTemplates';
 
@@ -16,6 +17,7 @@ export default function Navbar() {
   const router = useRouter();
   const { allQuestions, points, streak, levelInfo, levelUpModal, dismissLevelUp } = useQuiz();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [userRole, setUserRole] = useState('public');
   const [theme, setTheme] = useState('light'); // 'light' | 'dark'
   const [subOpen, setSubOpen] = useState(false);
   const [subEmail, setSubEmail] = useState('');
@@ -31,6 +33,15 @@ export default function Navbar() {
       setTheme(initial);
       document.documentElement.setAttribute('data-theme', initial);
     } catch (_) {}
+
+    const syncRole = () => setUserRole(getCurrentUserRole());
+    syncRole();
+    window.addEventListener(ROLE_CHANGED_EVENT, syncRole);
+    window.addEventListener('storage', syncRole);
+    return () => {
+      window.removeEventListener(ROLE_CHANGED_EVENT, syncRole);
+      window.removeEventListener('storage', syncRole);
+    };
   }, []);
 
   function toggleTheme() {
@@ -42,14 +53,7 @@ export default function Navbar() {
     } catch (_) {}
   }
 
-  const navItems = [
-    { href: '/', label: 'Practice MCQs' },
-    { href: '/subjects/', label: 'Subjects' },
-    { href: '/levels/', label: 'Levels' },
-    { href: '/about/', label: 'About' },
-    { href: '/contact/', label: 'Contact' },
-    { href: '/account/', label: 'Account' },
-  ];
+  const navItems = useMemo(() => getVisibleNavItems('header', userRole), [userRole]);
 
   const searchResults = useMemo(() => {
     const q = globalQuery.trim().toLowerCase();

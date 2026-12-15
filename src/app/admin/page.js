@@ -55,10 +55,26 @@ import {
 } from '@/lib/emailTemplates';
 import { useQuiz } from '@/context/QuizContext';
 import AdminAnalyticsPanel from '@/components/AdminAnalyticsPanel';
+import {
+  clearAdminSession,
+  getCurrentUserRole,
+  getVisibleAdminTabs,
+  isPrivilegedRole,
+  saveAdminSession,
+} from '@/config/navigation';
 
 const AI_CONFIG_KEY = 'gk_india_academy_ai_keys_v1';
-const ADMIN_SESSION_KEY = 'gk_india_academy_admin_session_v1';
 const GEN_SETTINGS_KEY = 'gk_india_academy_gen_settings_v1';
+
+const SIDEBAR_ICONS = {
+  layout: LayoutDashboard,
+  chart: BarChart3,
+  bot: Bot,
+  filePlus: FilePlus2,
+  key: KeyRound,
+  globe: Globe,
+  mail: Mail,
+};
 
 function buildDefaultAiConfig() {
   const obj = {};
@@ -91,6 +107,8 @@ export default function AdminPage() {
   } = useQuiz();
 
   const [authed, setAuthed] = useState(false);
+  const [userRole, setUserRole] = useState('public'); // 'public' | 'admin' | 'ceo'
+  const [loginRole, setLoginRole] = useState('ceo');
   const [sessionChecked, setSessionChecked] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -152,12 +170,13 @@ export default function AdminPage() {
 
   useEffect(() => {
     try {
-      const sessionRaw = localStorage.getItem(ADMIN_SESSION_KEY);
-      if (sessionRaw) {
-        const sess = JSON.parse(sessionRaw);
-        if (sess?.authed && sess?.email === 'urmilasamal100@gmail.com') {
-          setAuthed(true);
-        }
+      const role = getCurrentUserRole();
+      if (isPrivilegedRole(role)) {
+        setAuthed(true);
+        setUserRole(role);
+      } else {
+        setAuthed(false);
+        setUserRole('public');
       }
       const rawKeys = localStorage.getItem(AI_CONFIG_KEY);
       if (rawKeys) {
@@ -458,11 +477,11 @@ export default function AdminPage() {
     e.preventDefault();
     const cleanEmail = email.trim().toLowerCase();
     if (cleanEmail === 'urmilasamal100@gmail.com' && password === 'palai123') {
+      const chosenRole = isPrivilegedRole(loginRole) ? loginRole : 'ceo';
       setAuthed(true);
+      setUserRole(chosenRole);
       setError('');
-      try {
-        localStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify({ authed: true, email: cleanEmail }));
-      } catch (_) {}
+      saveAdminSession(cleanEmail, chosenRole);
     } else {
       setError('Invalid administrator email or password.');
     }
@@ -470,10 +489,9 @@ export default function AdminPage() {
 
   function handleLogout() {
     setAuthed(false);
+    setUserRole('public');
     setPassword('');
-    try {
-      localStorage.removeItem(ADMIN_SESSION_KEY);
-    } catch (_) {}
+    clearAdminSession();
   }
 
   function handleEditQuestion(q) {
@@ -552,13 +570,15 @@ export default function AdminPage() {
     );
   }
 
-  if (!authed) {
+  const hasAdminAccess = authed && isPrivilegedRole(userRole);
+
+  if (!hasAdminAccess) {
     return (
       <section style={{ padding: '60px 20px' }}>
         <div className="quiz-card" style={{ maxWidth: 440, margin: '0 auto' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 16 }}>
             <Lock size={22} color="#1d4ed8" />
-            <h1 style={{ fontSize: '1.4rem', color: '#0f2744' }}>Admin Question Manager</h1>
+            <h1 style={{ fontSize: '1.4rem', color: '#0f2744' }}>Admin / CEO Portal Login</h1>
           </div>
           {error && (
             <div style={{ background: '#fef2f2', color: '#991b1b', padding: 10, borderRadius: 8, marginBottom: 14, fontSize: '0.88rem' }}>
@@ -582,6 +602,15 @@ export default function AdminPage() {
               onChange={(e) => setPassword(e.target.value)}
               required
             />
+            <select
+              className="filter-select"
+              value={loginRole}
+              onChange={(e) => setLoginRole(e.target.value)}
+              aria-label="Session Role"
+            >
+              <option value="ceo">Role: CEO</option>
+              <option value="admin">Role: Admin</option>
+            </select>
             <button type="submit" className="btn btn-primary">
               Sign In
             </button>
@@ -605,79 +634,86 @@ export default function AdminPage() {
       ? CATEGORY_TREE[genSettings.genMainCat]
       : [];
 
-  const sidebarItems = [
-    { id: 'overview', label: 'Dashboard Overview', icon: LayoutDashboard },
-    { id: 'analytics', label: 'Analytics System', icon: BarChart3 },
-    { id: 'ai-gen', label: 'AI Question Studio', icon: Bot },
-    { id: 'manual', label: 'Manual & Custom MCQ', icon: FilePlus2, badge: stats.customTotal },
-    { id: 'providers', label: 'AI API Providers', icon: KeyRound, badge: `${stats.configuredProviders}/4` },
-    { id: 'seo', label: 'SEO Sitemap & Ping', icon: Globe },
-    { id: 'email', label: 'Resend Email Studio', icon: Mail },
-  ];
+  const badgeByTab = {
+    manual: stats.customTotal,
+    providers: `${stats.configuredProviders}/4`,
+  };
+  const sidebarItems = getVisibleAdminTabs(userRole).map((tab) => ({
+    ...tab,
+    icon: SIDEBAR_ICONS[tab.iconKey] || LayoutDashboard,
+    badge: badgeByTab[tab.id],
+  }));
 
   return (
     <section style={{ padding: '28px 0 64px' }}>
       <div className="container">
         <div className="admin-shell">
-          {/* LEFT-SIDEBAR ADMIN NAVIGATION */}
-          <aside className="admin-sidebar" aria-label="Admin Dashboard Sidebar">
-            <div className="admin-sidebar-head">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
-                <ShieldCheck size={22} color="#fbbf24" />
-                <div>
-                  <div style={{ fontSize: '0.98rem', fontWeight: 800, color: '#ffffff' }}>Admin Dashboard</div>
-                  <div style={{ fontSize: '0.73rem', color: '#93c5fd' }}>urmilasamal100@gmail.com</div>
+          {/* LEFT-SIDEBAR ADMIN / CEO NAVIGATION (Rendered ONLY for 'admin' or 'ceo' role) */}
+          {sidebarItems.length > 0 && (
+            <aside className="admin-sidebar" aria-label="Admin Dashboard Sidebar">
+              <div className="admin-sidebar-head">
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
+                  <ShieldCheck size={22} color="#fbbf24" />
+                  <div>
+                    <div style={{ fontSize: '0.98rem', fontWeight: 800, color: '#ffffff', display: 'flex', alignItems: 'center', gap: 6 }}>
+                      <span>Admin Dashboard</span>
+                      <span style={{ fontSize: '0.65rem', background: '#f59e0b', color: '#091a32', padding: '1px 6px', borderRadius: 9999, fontWeight: 800 }}>
+                        {userRole.toUpperCase()}
+                      </span>
+                    </div>
+                    <div style={{ fontSize: '0.73rem', color: '#93c5fd' }}>urmilasamal100@gmail.com</div>
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <nav className="admin-nav-list">
-              {sidebarItems.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`admin-nav-btn ${activeTab === item.id ? 'active' : ''}`}
-                    onClick={() => setActiveTab(item.id)}
-                  >
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
-                      <Icon size={16} />
-                      <span>{item.label}</span>
-                    </span>
-                    {item.badge !== undefined && (
-                      <span
-                        style={{
-                          fontSize: '0.72rem',
-                          fontWeight: 800,
-                          padding: '2px 7px',
-                          borderRadius: 9999,
-                          background: activeTab === item.id ? '#091a32' : 'rgba(255,255,255,0.14)',
-                          color: activeTab === item.id ? '#fbbf24' : '#e2e8f0',
-                        }}
-                      >
-                        {item.badge}
+              <nav className="admin-nav-list">
+                {sidebarItems.map((item) => {
+                  const Icon = item.icon;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      className={`admin-nav-btn ${activeTab === item.id ? 'active' : ''}`}
+                      onClick={() => setActiveTab(item.id)}
+                    >
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
+                        <Icon size={16} />
+                        <span>{item.label}</span>
                       </span>
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
+                      {item.badge !== undefined && (
+                        <span
+                          style={{
+                            fontSize: '0.72rem',
+                            fontWeight: 800,
+                            padding: '2px 7px',
+                            borderRadius: 9999,
+                            background: activeTab === item.id ? '#091a32' : 'rgba(255,255,255,0.14)',
+                            color: activeTab === item.id ? '#fbbf24' : '#e2e8f0',
+                          }}
+                        >
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
 
-            <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid rgba(255,255,255,0.12)' }}>
-              <button
-                type="button"
-                className="admin-nav-btn"
-                onClick={handleLogout}
-                style={{ color: '#fca5a5' }}
-              >
-                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
-                  <LogOut size={16} />
-                  <span>Logout</span>
-                </span>
-              </button>
-            </div>
-          </aside>
+              <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid rgba(255,255,255,0.12)' }}>
+                <button
+                  type="button"
+                  className="admin-nav-btn"
+                  onClick={handleLogout}
+                  style={{ color: '#fca5a5' }}
+                >
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
+                    <LogOut size={16} />
+                    <span>Logout</span>
+                  </span>
+                </button>
+              </div>
+            </aside>
+          )}
 
           {/* MAIN WORKSPACE PANEL */}
           <div className="admin-main">
