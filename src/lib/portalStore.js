@@ -1,12 +1,19 @@
 'use client';
 
-import { INITIAL_MOCK_TESTS, INITIAL_STUDY_MATERIALS } from '@/data/premiumResources';
+import {
+  DEFAULT_UNIFIED_SUBJECTS,
+  INITIAL_MOCK_TESTS,
+  INITIAL_STUDY_MATERIALS,
+  normalizeSubjectName,
+} from '@/data/premiumResources';
 
 export const STUDENT_TOKEN_KEY = 'gktest_student_token_v1';
 export const STUDENT_PROFILE_KEY = 'gk_india_academy_student_v1';
 export const FREE_USAGE_LOCAL_KEY = 'gktest_free_daily_usage_v1';
 export const PORTAL_SETTINGS_LOCAL_KEY = 'gktest_portal_settings_v1';
+export const PORTAL_SUBJECTS_LOCAL_KEY = 'gktest_portal_subjects_v1';
 export const SUBSCRIPTION_CHANGED_EVENT = 'gktest:subscription-changed';
+export const SUBJECTS_CHANGED_EVENT = 'gktest:subjects-changed';
 
 export const DEFAULT_CLIENT_PLANS = [
   {
@@ -24,7 +31,7 @@ export const DEFAULT_CLIENT_PLANS = [
     billingCycle: 'quarterly',
     durationDays: 90,
     priceInr: 499,
-    features: ['Everything in Monthly', 'Odisha Special GK & UPSC GS', 'Sectional Speed Tests', 'Save 17% vs Monthly'],
+    features: ['Everything in Monthly', 'State Special GK & UPSC GS', 'Sectional Speed Tests', 'Save 17% vs Monthly'],
     isActive: true,
   },
   {
@@ -328,3 +335,136 @@ export async function fetchPortalResources(tier = 'free', adminToken = '') {
     mockTests: Array.from(mocksMap.values()),
   };
 }
+
+export function getLocalPortalSubjects(includeDrafts = false) {
+  const map = new Map();
+  for (const s of DEFAULT_UNIFIED_SUBJECTS) {
+    map.set(s.id, { ...s, topics: (s.topics || []).map((t) => ({ ...t })) });
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = localStorage.getItem(PORTAL_SUBJECTS_LOCAL_KEY);
+      if (raw) {
+        const list = JSON.parse(raw);
+        if (Array.isArray(list)) {
+          for (const item of list) {
+            if (!item || !item.id) continue;
+            const normName = normalizeSubjectName(item.name);
+            map.set(item.id, {
+              ...item,
+              name: normName,
+              accessLevel: item.accessLevel === 'premium' ? 'premium' : 'free',
+              status: item.status === 'draft' ? 'draft' : 'published',
+              topics: Array.isArray(item.topics) ? item.topics : [],
+            });
+          }
+        }
+      }
+    } catch (_) {}
+  }
+  return Array.from(map.values())
+    .filter((s) => includeDrafts || s.status !== 'draft')
+    .sort((a, b) => (a.sortOrder || 50) - (b.sortOrder || 50));
+}
+
+export async function fetchPortalSubjects(includeDrafts = false, adminToken = '') {
+  const localMap = new Map(getLocalPortalSubjects(true).map((s) => [s.id, s]));
+  try {
+    const headers = adminToken ? { 'X-Admin-Auth': adminToken } : {};
+    const q = includeDrafts ? '?includeDrafts=1' : '';
+    const res = await fetch(`/api/portal/subjects${q}`, { headers, cache: 'no-store' });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.d1Connected && Array.isArray(data.subjects) && data.subjects.length > 0) {
+        for (const s of data.subjects) {
+          localMap.set(s.id, {
+            ...s,
+            name: normalizeSubjectName(s.name),
+          });
+        }
+        try {
+          localStorage.setItem(PORTAL_SUBJECTS_LOCAL_KEY, JSON.stringify(Array.from(localMap.values())));
+        } catch (_) {}
+      }
+    }
+  } catch (_) {}
+  return Array.from(localMap.values())
+    .filter((s) => includeDrafts || s.status !== 'draft')
+    .sort((a, b) => (a.sortOrder || 50) - (b.sortOrder || 50));
+}
+
+export async function savePortalSubject(subjectObj, options = {}, adminToken = '') {
+  const cleanSubj = {
+    id: subjectObj.id || `subj_${Date.now().toString(36)}`,
+    name: normalizeSubjectName(String(subjectObj.name || '').trim()),
+    description: String(subjectObj.description || '').trim(),
+    categoryGroup: subjectObj.categoryGroup || 'Core GK & Academic',
+    icon: subjectObj.icon || '📚',
+    accessLevel: subjectObj.accessLevel === 'premium' ? 'premium' : 'free',
+    status: subjectObj.status === 'draft' ? 'draft' : 'published',
+    topics: Array.isArray(subjectObj.topics) ? subjectObj.topics : [],
+    sortOrder: Number(subjectObj.sortOrder || 50),
+    updatedAt: new Date().toISOString(),
+  };
+
+  const current = getLocalPortalSubjects(true);
+  const nextMap = new Map(current.map((s) => [s.id, s]));
+  nextMap.set(cleanSubj.id, cleanSubj);
+  try {
+    localStorage.setItem(PORTAL_SUBJECTS_LOCAL_KEY, JSON.stringify(Array.from(nextMap.values())));
+    window.dispatchEvent(new Event(SUBJECTS_CHANGED_EVENT));
+  } catch (_) {}
+
+  try {
+    await fetch('/api/portal/subjects', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        ...(adminToken ? { 'X-Admin-Auth': adminToken } : {}),
+      },
+      body: JSON.stringify({
+        ...cleanSubj,
+        previousName: options.previousName,
+        syncItemsTier: Boolean(options.syncItemsTier),
+      }),
+    });
+  } catch (_) {}
+
+  return cleanSubj;
+}
+
+export async function deletePortalSubject(id, adminToken = '') {
+  const current = getLocalPortalSubjects(true).filter((s) => s.id !== id);
+  try {
+    localStorage.setItem(PORTAL_SUBJECTS_LOCAL_KEY, JSON.stringify(current));
+    window.dispatchEvent(new Event(SUBJECTS_CHANGED_EVENT));
+  } catch (_) {}
+  try {
+    await fetch(`/api/portal/subjects?id=${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: adminToken ? { 'X-Admin-Auth': adminToken } : {},
+    });
+  } catch (_) {}
+}
+
+export function isTopicOrSubjectLocked(subjectsList = [], subjectName = '', topicName = '') {
+  const normSub = normalizeSubjectName(subjectName);
+  const subj = subjectsList.find((s) => normalizeSubjectName(s.name) === normSub);
+  if (subj) {
+    if (subj.accessLevel === 'premium') return true;
+    if (topicName && Array.isArray(subj.topics)) {
+      const topicObj = subj.topics.find((t) => (typeof t === 'string' ? t : t.name) === topicName);
+      if (topicObj && typeof topicObj === 'object' && topicObj.accessLevel === 'premium') {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+export function isQuestionAccessibleToFree(q, subjectsList = []) {
+  if (!q) return false;
+  if (q.accessTier === 'premium') return false;
+  return !isTopicOrSubjectLocked(subjectsList, q.mainCategory || q.subject, q.subCategory || q.subject);
+}
+

@@ -107,11 +107,14 @@ export default function AdminPage() {
   const {
     allQuestions,
     customQuestions,
+    portalSubjects,
     pendingReviewQuestions,
     addCustomQuestion,
     addCustomQuestionsBatch,
     approveQuestionDraft,
     rejectQuestionDraft,
+    saveSubjectConfig,
+    deleteSubjectConfig,
     updateCustomQuestion,
     deleteCustomQuestion,
   } = useQuiz();
@@ -355,9 +358,9 @@ export default function AdminPage() {
 
   function handleManMainCatChange(val) {
     setManMainCat(val);
-    const premCat = PREMIUM_SUBJECT_CATEGORIES.find((c) => c.name === val);
-    const subs = premCat ? premCat.topics : (CATEGORY_TREE[val] || []);
-    setManSubCat(subs[0] || val);
+    const subjObj = portalSubjects.find((s) => s.name === val);
+    const subs = (subjObj?.topics || []).map((t) => (typeof t === 'string' ? t : t.name));
+    setManSubCat(subs[0] || CATEGORY_TREE[val]?.[0] || val);
   }
 
   async function handleGenerateQuiz(e) {
@@ -515,11 +518,11 @@ export default function AdminPage() {
 
   function handleEditQuestion(q) {
     setEditingId(q.id);
-    const isPremCat = PREMIUM_SUBJECT_CATEGORIES.some((c) => c.name === q.mainCategory);
-    const mc = isPremCat || MAIN_CATEGORIES.includes(q.mainCategory) ? q.mainCategory : MAIN_CATEGORIES[0];
+    const subjNames = portalSubjects.map((s) => s.name);
+    const mc = subjNames.includes(q.mainCategory) ? q.mainCategory : MAIN_CATEGORIES[0];
     setManMainCat(mc);
-    const premObj = PREMIUM_SUBJECT_CATEGORIES.find((c) => c.name === mc);
-    const validSubs = premObj ? premObj.topics : (CATEGORY_TREE[mc] || []);
+    const subjObj = portalSubjects.find((s) => s.name === mc);
+    const validSubs = (subjObj?.topics || []).map((t) => (typeof t === 'string' ? t : t.name));
     setManSubCat(validSubs.includes(q.subCategory) ? q.subCategory : (validSubs[0] || q.subCategory || mc));
     setManAccessTier(q.accessTier === 'premium' ? 'premium' : 'free');
     setDifficulty(DIFFICULTY_LEVELS.includes(q.difficulty) ? q.difficulty : 'Medium');
@@ -884,6 +887,9 @@ export default function AdminPage() {
 
             {activeTab === 'portals' && (
               <AdminPortalsManager
+                portalSubjects={portalSubjects}
+                onSaveSubjectConfig={(s, opts) => saveSubjectConfig(s, opts)}
+                onDeleteSubjectConfig={(id) => deleteSubjectConfig(id)}
                 pendingReviewQuestions={pendingReviewQuestions}
                 onApproveDraft={(id, tier) => approveQuestionDraft(id, tier)}
                 onRejectDraft={(id) => rejectQuestionDraft(id)}
@@ -1158,19 +1164,21 @@ export default function AdminPage() {
                   <form onSubmit={handleAddQuestion} style={{ display: 'grid', gap: 12 }}>
                     <div className="admin-form-grid">
                       <select className="filter-select" value={manMainCat} onChange={(e) => handleManMainCatChange(e.target.value)}>
-                        <optgroup label="Core Subjects">
-                          {MAIN_CATEGORIES.map((c) => (
-                            <option key={c} value={c}>{c}</option>
+                        <optgroup label="Free Subjects">
+                          {portalSubjects.filter((s) => s.accessLevel !== 'premium').map((c) => (
+                            <option key={c.id} value={c.name}>{c.name} (Free)</option>
                           ))}
                         </optgroup>
-                        <optgroup label="7 Premium Special Subjects">
-                          {PREMIUM_SUBJECT_CATEGORIES.map((c) => (
-                            <option key={c.id} value={c.name}>{c.name}</option>
+                        <optgroup label="Premium Subjects">
+                          {portalSubjects.filter((s) => s.accessLevel === 'premium').map((c) => (
+                            <option key={c.id} value={c.name}>{c.name} (Premium)</option>
                           ))}
                         </optgroup>
                       </select>
                       <select className="filter-select" value={manSubCat} onChange={(e) => setManSubCat(e.target.value)}>
-                        {(PREMIUM_SUBJECT_CATEGORIES.find((c) => c.name === manMainCat)?.topics || CATEGORY_TREE[manMainCat] || []).map((sc) => (
+                        {((portalSubjects.find((s) => s.name === manMainCat)?.topics || []).map((t) =>
+                          typeof t === 'string' ? t : t.name
+                        )).map((sc) => (
                           <option key={sc} value={sc}>{sc}</option>
                         ))}
                       </select>

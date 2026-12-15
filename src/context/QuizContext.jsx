@@ -10,8 +10,18 @@ import { sendResendEmail } from '@/lib/resendEmail';
 import { winCelebrationTemplate } from '@/lib/emailTemplates';
 import { trackQuizAttempt, trackQuizComplete } from '@/lib/analyticsStore';
 import { ADMIN_SESSION_KEY, getCurrentUserRole, isPrivilegedRole, ROLE_CHANGED_EVENT } from '@/config/navigation';
-import { INITIAL_PREMIUM_QUESTIONS } from '@/data/premiumResources';
-import { fetchAccessContext, getStudentToken, SUBSCRIPTION_CHANGED_EVENT } from '@/lib/portalStore';
+import { DEFAULT_UNIFIED_SUBJECTS, INITIAL_PREMIUM_QUESTIONS, normalizeSubjectName } from '@/data/premiumResources';
+import {
+  deletePortalSubject,
+  fetchAccessContext,
+  fetchPortalSubjects,
+  getLocalPortalSubjects,
+  getStudentToken,
+  isQuestionAccessibleToFree,
+  savePortalSubject,
+  SUBJECTS_CHANGED_EVENT,
+  SUBSCRIPTION_CHANGED_EVENT,
+} from '@/lib/portalStore';
 
 const STORAGE_KEY = 'gk_india_academy_progress_v1';
 
@@ -39,6 +49,7 @@ const LEGACY_CATEGORY_MAP = {
   India: 'Indian Studies & Politics',
   'Politics & Law': 'Indian Studies & Politics',
   Engineering: 'Engineering & Applied Science',
+  'Odisha Special GK': 'State Special GK',
 };
 
 function inferMainCategory(subject = '') {
@@ -64,6 +75,7 @@ export function QuizProvider({ children }) {
   const [state, setState] = useState(defaultProgress);
   const [hydrated, setHydrated] = useState(false);
   const [levelUpModal, setLevelUpModal] = useState(null);
+  const [portalSubjects, setPortalSubjects] = useState(DEFAULT_UNIFIED_SUBJECTS);
   const [accessContext, setAccessContext] = useState({
     authenticated: false,
     isAdmin: false,
@@ -79,6 +91,12 @@ export function QuizProvider({ children }) {
     const adminHeader = isAdmin ? ADMIN_AUTH_HEADER : '';
     const ctx = await fetchAccessContext(adminHeader);
     setAccessContext({ ...ctx, isAdmin: ctx.isAdmin || isAdmin, isPremium: ctx.isPremium || isAdmin });
+
+    fetchPortalSubjects(isAdmin, adminHeader)
+      .then((list) => {
+        if (Array.isArray(list) && list.length > 0) setPortalSubjects(list);
+      })
+      .catch(() => {});
 
     const headers = {};
     const stuToken = getStudentToken();
@@ -114,15 +132,18 @@ export function QuizProvider({ children }) {
         setState({ ...defaultProgress, ...parsed });
       }
     } catch (_) {}
+    setPortalSubjects(getLocalPortalSubjects(isPrivilegedRole(getCurrentUserRole())));
     setHydrated(true);
     syncQuestionsAndAccess();
 
     const onRefresh = () => syncQuestionsAndAccess();
     window.addEventListener(SUBSCRIPTION_CHANGED_EVENT, onRefresh);
     window.addEventListener(ROLE_CHANGED_EVENT, onRefresh);
+    window.addEventListener(SUBJECTS_CHANGED_EVENT, onRefresh);
     return () => {
       window.removeEventListener(SUBSCRIPTION_CHANGED_EVENT, onRefresh);
       window.removeEventListener(ROLE_CHANGED_EVENT, onRefresh);
+      window.removeEventListener(SUBJECTS_CHANGED_EVENT, onRefresh);
     };
   }, []);
 
@@ -137,11 +158,15 @@ export function QuizProvider({ children }) {
   const canSeePremium = Boolean(accessContext.isPremium || accessContext.isAdmin);
   const canSeePending = Boolean(accessContext.isAdmin);
 
+  const publishedSubjects = portalSubjects.filter((s) => s.status !== 'draft');
+  const draftSubjectNames = new Set(portalSubjects.filter((s) => s.status === 'draft').map((s) => normalizeSubjectName(s.name)));
+
   const normalizedCustom = (state.customQuestions || []).map((q) => {
     const mappedLegacy = q.mainCategory ? (LEGACY_CATEGORY_MAP[q.mainCategory] || q.mainCategory) : null;
+    const normCat = normalizeSubjectName(mappedLegacy || inferMainCategory(q.subject));
     return {
       ...q,
-      mainCategory: mappedLegacy || inferMainCategory(q.subject),
+      mainCategory: normCat,
       subCategory: q.subCategory || q.subject,
       ageGroup: q.ageGroup || 'All Ages',
       educationLevel: q.educationLevel || 'Competitive Exams',
@@ -150,31 +175,36 @@ export function QuizProvider({ children }) {
     };
   });
 
-  const starterFree = INITIAL_QUESTIONS.map((q) => ({
-    ...q,
-    mainCategory: (q.mainCategory && (LEGACY_CATEGORY_MAP[q.mainCategory] || q.mainCategory)) || inferMainCategory(q.subject),
-    subCategory: q.subCategory || q.subject,
-    ageGroup: q.ageGroup || 'All Ages',
-    educationLevel: q.educationLevel || 'Competitive Exams',
-    accessTier: 'free',
-    approvalStatus: 'approved',
-  }));
+  const starterFree = INITIAL_QUESTIONS.map((q) => {
+    const normCat = normalizeSubjectName((q.mainCategory && (LEGACY_CATEGORY_MAP[q.mainCategory] || q.mainCategory)) || inferMainCategory(q.subject));
+    return {
+      ...q,
+      mainCategory: normCat,
+      subCategory: q.subCategory || q.subject,
+      ageGroup: q.ageGroup || 'All Ages',
+      educationLevel: q.educationLevel || 'Competitive Exams',
+      accessTier: 'free',
+      approvalStatus: 'approved',
+    };
+  });
 
   const starterPremium = canSeePremium ? INITIAL_PREMIUM_QUESTIONS : [];
 
-  const mergedQuestions = [...normalizedCustom, ...starterFree, ...starterPremium].filter((q) => !hiddenIds.has(q.id));
+  const mergedQuestions = [...normalizedCustom, ...starterFree, ...starterPremium]
+    .filter((q) => !hiddenIds.has(q.id))
+    .filter((q) => accessContext.isAdmin || !draftSubjectNames.has(normalizeSubjectName(q.mainCategory)));
 
   const freeQuestions = mergedQuestions.filter(
-    (q) => q.accessTier !== 'premium' && q.approvalStatus === 'approved'
+    (q) => q.approvalStatus === 'approved' && isQuestionAccessibleToFree(q, portalSubjects)
   );
   const premiumQuestions = canSeePremium
-    ? mergedQuestions.filter((q) => q.accessTier === 'premium' && q.approvalStatus === 'approved')
+    ? mergedQuestions.filter((q) => q.approvalStatus === 'approved' && !isQuestionAccessibleToFree(q, portalSubjects))
     : [];
   const pendingReviewQuestions = canSeePending
     ? mergedQuestions.filter((q) => q.approvalStatus === 'pending')
     : [];
 
-  // Default public list exposes Free approved questions, plus Premium approved questions ONLY for verified Premium/Admin
+  // Verified Premium / Admin gets complete approved bank (both Free + Premium subjects & questions)
   const allQuestions = canSeePremium
     ? mergedQuestions.filter((q) => q.approvalStatus === 'approved')
     : freeQuestions;
@@ -410,6 +440,37 @@ export function QuizProvider({ children }) {
     }).catch(() => {});
   }
 
+  async function saveSubjectConfig(subjectObj, options = {}) {
+    if (!isPrivilegedRole(getCurrentUserRole())) return null;
+    const saved = await savePortalSubject(subjectObj, options, ADMIN_AUTH_HEADER);
+    setPortalSubjects(getLocalPortalSubjects(true));
+
+    if (options.previousName && options.previousName !== saved.name) {
+      setState((prev) => ({
+        ...prev,
+        customQuestions: prev.customQuestions.map((q) =>
+          q.mainCategory === options.previousName ? { ...q, mainCategory: saved.name } : q
+        ),
+      }));
+    }
+    if (options.syncItemsTier) {
+      const nextTier = saved.accessLevel === 'premium' ? 'premium' : 'free';
+      setState((prev) => ({
+        ...prev,
+        customQuestions: prev.customQuestions.map((q) =>
+          normalizeSubjectName(q.mainCategory) === saved.name ? { ...q, accessTier: nextTier } : q
+        ),
+      }));
+    }
+    return saved;
+  }
+
+  async function deleteSubjectConfig(id) {
+    if (!isPrivilegedRole(getCurrentUserRole())) return;
+    await deletePortalSubject(id, ADMIN_AUTH_HEADER);
+    setPortalSubjects(getLocalPortalSubjects(true));
+  }
+
   function resetProgress() {
     setState((prev) => ({
       ...defaultProgress,
@@ -425,8 +486,12 @@ export function QuizProvider({ children }) {
         freeQuestions,
         premiumQuestions,
         pendingReviewQuestions,
+        portalSubjects,
+        publishedSubjects,
         accessContext,
         refreshAccessContext: syncQuestionsAndAccess,
+        saveSubjectConfig,
+        deleteSubjectConfig,
         levelInfo,
         hydrated,
         levelUpModal,

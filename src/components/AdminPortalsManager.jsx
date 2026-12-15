@@ -1,14 +1,25 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { BookOpen, CheckCircle2, Crown, Plus, RefreshCw, ShieldCheck, Settings, Trash2, Users, XCircle } from 'lucide-react';
-import { PREMIUM_SUBJECT_CATEGORIES } from '@/data/premiumResources';
-import { MAIN_CATEGORIES } from '@/data/questions';
+import React, { useEffect, useMemo, useState } from 'react';
+import { BookOpen, CheckCircle2, Crown, Layers, Pencil, Plus, RefreshCw, ShieldCheck, Settings, Trash2, XCircle } from 'lucide-react';
+import { DEFAULT_UNIFIED_SUBJECTS } from '@/data/premiumResources';
 import { DEFAULT_CLIENT_PLANS, fetchPortalSettings, fetchSubscriptionPlans } from '@/lib/portalStore';
 
 const ADMIN_AUTH_HEADER = 'gktest-admin-urmilasamal100@gmail.com';
 
+const CATEGORY_GROUPS = [
+  'Core GK & Academic',
+  'State & Regional GK',
+  'Specialised & Aptitude',
+  'UPSC & Civil Services',
+  'Exams & Practice Series',
+  'Personality & Interview',
+];
+
 export default function AdminPortalsManager({
+  portalSubjects = DEFAULT_UNIFIED_SUBJECTS,
+  onSaveSubjectConfig,
+  onDeleteSubjectConfig,
   pendingReviewQuestions = [],
   onApproveDraft,
   onRejectDraft,
@@ -23,6 +34,21 @@ export default function AdminPortalsManager({
   const [adminData, setAdminData] = useState({ d1Connected: false, subscriptions: [], transactions: [], students: [] });
   const [statusMsg, setStatusMsg] = useState('');
 
+  // Subject Management state
+  const [subjectFilter, setSubjectFilter] = useState('all'); // 'all' | 'free' | 'premium'
+  const [editingSubjectId, setEditingSubjectId] = useState('');
+  const [previousName, setPreviousName] = useState('');
+  const [subjName, setSubjName] = useState('');
+  const [subjDesc, setSubjDesc] = useState('');
+  const [subjGroup, setSubjGroup] = useState(CATEGORY_GROUPS[0]);
+  const [subjIcon, setSubjIcon] = useState('📚');
+  const [subjAccess, setSubjAccess] = useState('free');
+  const [subjStatus, setSubjStatus] = useState('published');
+  const [syncItemsTier, setSyncItemsTier] = useState(true);
+  const [subjTopics, setSubjTopics] = useState([]);
+  const [newTopicName, setNewTopicName] = useState('');
+  const [newTopicAccess, setNewTopicAccess] = useState('free');
+
   // Grant/manage subscription form
   const [grantEmail, setGrantEmail] = useState('');
   const [grantTier, setGrantTier] = useState('premium');
@@ -30,7 +56,7 @@ export default function AdminPortalsManager({
 
   // Study material publish form
   const [matTitle, setMatTitle] = useState('');
-  const [matSubject, setMatSubject] = useState(PREMIUM_SUBJECT_CATEGORIES[3].name);
+  const [matSubject, setMatSubject] = useState('State Special GK');
   const [matTier, setMatTier] = useState('premium');
   const [matContent, setMatContent] = useState('');
 
@@ -53,6 +79,94 @@ export default function AdminPortalsManager({
   useEffect(() => {
     loadAll();
   }, []);
+
+  const filteredSubjects = useMemo(() => {
+    return portalSubjects.filter((s) => {
+      if (subjectFilter === 'free') return s.accessLevel !== 'premium';
+      if (subjectFilter === 'premium') return s.accessLevel === 'premium';
+      return true;
+    });
+  }, [portalSubjects, subjectFilter]);
+
+  function startEditSubject(s) {
+    setEditingSubjectId(s.id);
+    setPreviousName(s.name);
+    setSubjName(s.name);
+    setSubjDesc(s.description || '');
+    setSubjGroup(s.categoryGroup || CATEGORY_GROUPS[0]);
+    setSubjIcon(s.icon || '📚');
+    setSubjAccess(s.accessLevel === 'premium' ? 'premium' : 'free');
+    setSubjStatus(s.status === 'draft' ? 'draft' : 'published');
+    setSubjTopics(
+      (s.topics || []).map((t) =>
+        typeof t === 'string' ? { name: t, accessLevel: s.accessLevel === 'premium' ? 'premium' : 'free' } : { ...t }
+      )
+    );
+    setNewTopicAccess(s.accessLevel === 'premium' ? 'premium' : 'free');
+  }
+
+  function resetSubjectForm() {
+    setEditingSubjectId('');
+    setPreviousName('');
+    setSubjName('');
+    setSubjDesc('');
+    setSubjGroup(CATEGORY_GROUPS[0]);
+    setSubjIcon('📚');
+    setSubjAccess('free');
+    setSubjStatus('published');
+    setSubjTopics([]);
+    setNewTopicName('');
+    setNewTopicAccess('free');
+  }
+
+  function handleAddTopicToForm() {
+    if (!newTopicName.trim()) return;
+    setSubjTopics((prev) => [...prev, { name: newTopicName.trim(), accessLevel: newTopicAccess }]);
+    setNewTopicName('');
+  }
+
+  async function handleSaveSubject(e) {
+    e.preventDefault();
+    if (!subjName.trim() || !onSaveSubjectConfig) return;
+    await onSaveSubjectConfig(
+      {
+        id: editingSubjectId || `subj_${subjName.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+        name: subjName.trim(),
+        description: subjDesc.trim(),
+        categoryGroup: subjGroup,
+        icon: subjIcon || '📚',
+        accessLevel: subjAccess,
+        status: subjStatus,
+        topics: subjTopics,
+      },
+      { previousName, syncItemsTier }
+    );
+    setStatusMsg(`Saved subject "${subjName.trim()}" (${subjAccess.toUpperCase()} • ${subjStatus.toUpperCase()})! Both portals updated.`);
+    resetSubjectForm();
+    setTimeout(() => setStatusMsg(''), 4000);
+  }
+
+  async function quickToggleSubjectAccess(s) {
+    if (!onSaveSubjectConfig) return;
+    const nextAccess = s.accessLevel === 'premium' ? 'free' : 'premium';
+    const nextTopics = (s.topics || []).map((t) =>
+      typeof t === 'string' ? { name: t, accessLevel: nextAccess } : { ...t, accessLevel: nextAccess }
+    );
+    await onSaveSubjectConfig(
+      { ...s, accessLevel: nextAccess, topics: nextTopics },
+      { previousName: s.name, syncItemsTier: true }
+    );
+    setStatusMsg(`Updated "${s.name}" access level to ${nextAccess.toUpperCase()} across Free & Premium portals!`);
+    setTimeout(() => setStatusMsg(''), 3500);
+  }
+
+  async function quickToggleSubjectStatus(s) {
+    if (!onSaveSubjectConfig) return;
+    const nextStatus = s.status === 'draft' ? 'published' : 'draft';
+    await onSaveSubjectConfig({ ...s, status: nextStatus }, { previousName: s.name });
+    setStatusMsg(`Set "${s.name}" status to ${nextStatus.toUpperCase()}.`);
+    setTimeout(() => setStatusMsg(''), 3000);
+  }
 
   async function saveSettings(e) {
     e.preventDefault();
@@ -138,6 +252,206 @@ export default function AdminPortalsManager({
           {statusMsg}
         </div>
       )}
+
+      {/* 0. UNIFIED SUBJECT, TOPIC & ACCESS LEVEL MANAGEMENT */}
+      <div className="quiz-card">
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+          <div>
+            <h2 style={{ margin: 0, fontSize: '1.25rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <Layers size={20} color="#1d4ed8" /> Unified Subject, Topic &amp; Access Management ({portalSubjects.length})
+            </h2>
+            <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: '#64748b' }}>
+              Changes automatically update both Free &amp; Premium portals while preserving existing MCQs and progress.
+            </p>
+          </div>
+          <div style={{ display: 'flex', gap: 6 }}>
+            {['all', 'free', 'premium'].map((f) => (
+              <button
+                key={f}
+                type="button"
+                className={subjectFilter === f ? 'btn btn-primary' : 'btn btn-secondary'}
+                style={{ padding: '6px 12px', fontSize: '0.8rem', textTransform: 'capitalize' }}
+                onClick={() => setSubjectFilter(f)}
+              >
+                {f} ({f === 'all' ? portalSubjects.length : portalSubjects.filter((s) => s.accessLevel === f).length})
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* Add / Edit Subject Form */}
+        <form onSubmit={handleSaveSubject} style={{ border: '1px solid #e2e8f0', borderRadius: 12, padding: 16, marginBottom: 18, background: '#f8fafc' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+            <strong>{editingSubjectId ? `Editing Subject: ${subjName}` : 'Add New Subject or Click Edit Below'}</strong>
+            {editingSubjectId && (
+              <button type="button" className="btn btn-secondary" style={{ padding: '4px 10px', fontSize: '0.78rem' }} onClick={resetSubjectForm}>
+                Cancel Edit
+              </button>
+            )}
+          </div>
+          <div className="admin-form-grid" style={{ marginBottom: 10 }}>
+            <input className="filter-input" placeholder="Subject Name *" value={subjName} onChange={(e) => setSubjName(e.target.value)} required />
+            <select className="filter-select" value={subjGroup} onChange={(e) => setSubjGroup(e.target.value)}>
+              {CATEGORY_GROUPS.map((g) => (
+                <option key={g} value={g}>{g}</option>
+              ))}
+            </select>
+            <input className="filter-input" placeholder="Icon (e.g. 🗺️)" value={subjIcon} onChange={(e) => setSubjIcon(e.target.value)} />
+            <select className="filter-select" value={subjAccess} onChange={(e) => setSubjAccess(e.target.value)}>
+              <option value="free">Access Level: Free</option>
+              <option value="premium">Access Level: Premium</option>
+            </select>
+            <select className="filter-select" value={subjStatus} onChange={(e) => setSubjStatus(e.target.value)}>
+              <option value="published">Status: Published</option>
+              <option value="draft">Status: Draft (Hidden)</option>
+            </select>
+          </div>
+          <textarea
+            className="filter-input"
+            rows={2}
+            placeholder="Subject Description *"
+            value={subjDesc}
+            onChange={(e) => setSubjDesc(e.target.value)}
+            required
+            style={{ marginBottom: 10 }}
+          />
+
+          {/* Topic Management inside Subject */}
+          <div style={{ borderTop: '1px solid #e2e8f0', paddingTop: 10, marginBottom: 10 }}>
+            <div style={{ fontSize: '0.82rem', fontWeight: 700, marginBottom: 6 }}>
+              Topics ({subjTopics.length}) — assign Free or Premium per topic:
+            </div>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+              <input
+                className="filter-input"
+                style={{ flex: '1 1 220px' }}
+                placeholder="Add topic name (e.g. Karnataka Special GK)"
+                value={newTopicName}
+                onChange={(e) => setNewTopicName(e.target.value)}
+              />
+              <select className="filter-select" value={newTopicAccess} onChange={(e) => setNewTopicAccess(e.target.value)}>
+                <option value="free">Topic: Free</option>
+                <option value="premium">Topic: Premium</option>
+              </select>
+              <button type="button" className="btn btn-secondary" onClick={handleAddTopicToForm}>
+                <Plus size={14} /> Add Topic
+              </button>
+            </div>
+            {subjTopics.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {subjTopics.map((t, idx) => (
+                  <span
+                    key={`${t.name}-${idx}`}
+                    className="pill"
+                    style={{
+                      background: t.accessLevel === 'premium' ? '#fef3c7' : '#ecfdf5',
+                      color: t.accessLevel === 'premium' ? '#b45309' : '#047857',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 6,
+                    }}
+                  >
+                    <span>{t.name}</span>
+                    <button
+                      type="button"
+                      style={{ border: 'none', background: 'transparent', cursor: 'pointer', fontWeight: 800, color: 'inherit' }}
+                      onClick={() =>
+                        setSubjTopics((prev) =>
+                          prev.map((item, i) =>
+                            i === idx ? { ...item, accessLevel: item.accessLevel === 'premium' ? 'free' : 'premium' } : item
+                          )
+                        )
+                      }
+                      title="Toggle topic Free/Premium"
+                    >
+                      [{t.accessLevel === 'premium' ? 'PREMIUM' : 'FREE'}]
+                    </button>
+                    <button
+                      type="button"
+                      style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#dc2626', fontWeight: 800 }}
+                      onClick={() => setSubjTopics((prev) => prev.filter((_, i) => i !== idx))}
+                      title="Remove topic"
+                    >
+                      ×
+                    </button>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.84rem', fontWeight: 600 }}>
+              <input type="checkbox" checked={syncItemsTier} onChange={(e) => setSyncItemsTier(e.target.checked)} />
+              Sync existing questions &amp; materials in this subject to selected Access Level
+            </label>
+            <button type="submit" className="btn btn-primary">
+              <CheckCircle2 size={15} /> {editingSubjectId ? 'Update Subject' : 'Save New Subject'}
+            </button>
+          </div>
+        </form>
+
+        {/* Subjects List Table */}
+        <div style={{ display: 'grid', gap: 8, maxHeight: 420, overflowY: 'auto' }}>
+          {filteredSubjects.map((s) => (
+            <div
+              key={s.id}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: 10,
+                padding: '10px 12px',
+                border: '1px solid #e2e8f0',
+                borderRadius: 10,
+                background: s.status === 'draft' ? '#f8fafc' : '#ffffff',
+              }}
+            >
+              <div>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <span>{s.icon}</span>
+                  <strong style={{ color: '#0f2744' }}>{s.name}</strong>
+                  <span
+                    className="pill"
+                    style={{
+                      background: s.accessLevel === 'premium' ? '#fef3c7' : '#ecfdf5',
+                      color: s.accessLevel === 'premium' ? '#b45309' : '#047857',
+                      fontWeight: 800,
+                      fontSize: '0.7rem',
+                    }}
+                  >
+                    {s.accessLevel === 'premium' ? 'PREMIUM' : 'FREE'}
+                  </span>
+                  <span className="pill" style={{ fontSize: '0.7rem' }}>
+                    {s.status === 'draft' ? 'DRAFT' : 'PUBLISHED'}
+                  </span>
+                  <span style={{ fontSize: '0.76rem', color: '#64748b' }}>
+                    {(s.topics || []).length} topics • {s.categoryGroup}
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.8rem', color: '#475569', marginTop: 2 }}>{s.description}</div>
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <button type="button" className="btn btn-secondary" style={{ padding: '5px 10px', fontSize: '0.76rem' }} onClick={() => quickToggleSubjectAccess(s)}>
+                  Set {s.accessLevel === 'premium' ? 'Free' : 'Premium'}
+                </button>
+                <button type="button" className="btn btn-secondary" style={{ padding: '5px 10px', fontSize: '0.76rem' }} onClick={() => quickToggleSubjectStatus(s)}>
+                  {s.status === 'draft' ? 'Publish' : 'Set Draft'}
+                </button>
+                <button type="button" className="btn btn-secondary" style={{ padding: '5px 8px' }} onClick={() => startEditSubject(s)} title="Edit Subject & Topics">
+                  <Pencil size={14} color="#2563eb" />
+                </button>
+                {onDeleteSubjectConfig && !DEFAULT_UNIFIED_SUBJECTS.some((d) => d.id === s.id) && (
+                  <button type="button" className="btn btn-secondary" style={{ padding: '5px 8px' }} onClick={() => onDeleteSubjectConfig(s.id)} title="Delete Custom Subject">
+                    <Trash2 size={14} color="#dc2626" />
+                  </button>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
 
       {/* 1. AI Question Review & Approval Queue */}
       <div className="quiz-card">
@@ -305,11 +619,8 @@ export default function AdminPortalsManager({
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))', gap: 10 }}>
             <input className="filter-input" placeholder="Material Title *" value={matTitle} onChange={(e) => setMatTitle(e.target.value)} required />
             <select className="filter-select" value={matSubject} onChange={(e) => setMatSubject(e.target.value)}>
-              {PREMIUM_SUBJECT_CATEGORIES.map((c) => (
-                <option key={c.id} value={c.name}>{c.name}</option>
-              ))}
-              {MAIN_CATEGORIES.map((c) => (
-                <option key={c} value={c}>{c}</option>
+              {portalSubjects.map((c) => (
+                <option key={c.id} value={c.name}>{c.name} ({c.accessLevel})</option>
               ))}
             </select>
             <select className="filter-select" value={matTier} onChange={(e) => setMatTier(e.target.value)}>

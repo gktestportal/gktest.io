@@ -7,31 +7,26 @@ import {
   Bot,
   BookOpen,
   Bookmark,
-  CheckCircle2,
   Clock,
   Crown,
   Loader2,
   Lock,
-  Search,
   Sparkles,
-  Target,
-  Trophy,
-  Zap,
 } from 'lucide-react';
-import { CATEGORY_TREE, DIFFICULTY_POINTS, MAIN_CATEGORIES } from '@/data/questions';
-import { PORTAL_DIFFICULTIES, PREMIUM_SUBJECT_CATEGORIES } from '@/data/premiumResources';
+import { INDIAN_STATES_AND_UTS, PORTAL_DIFFICULTIES } from '@/data/premiumResources';
 import { useQuiz } from '@/context/QuizContext';
 import {
   DEFAULT_CLIENT_PLANS,
   fetchPortalResources,
   fetchSubscriptionPlans,
   getStudentToken,
+  isTopicOrSubjectLocked,
 } from '@/lib/portalStore';
 
 export default function PremiumPortalPage() {
   const {
     allQuestions,
-    premiumQuestions,
+    publishedSubjects,
     accessContext,
     points,
     solvedIds,
@@ -45,9 +40,11 @@ export default function PremiumPortalPage() {
 
   const hasPremiumAccess = Boolean(accessContext.isPremium || accessContext.isAdmin);
 
-  const [activeTab, setActiveTab] = useState('premium-bank'); // 'premium-bank' | 'ai-studio' | 'mocks' | 'analytics' | 'materials'
-  const [selectedCategory, setSelectedCategory] = useState('All Premium Subjects');
+  const [activeTab, setActiveTab] = useState('premium-bank'); // 'premium-bank' | 'subjects' | 'ai-studio' | 'mocks' | 'analytics' | 'materials'
+  const [subjectAccessFilter, setSubjectAccessFilter] = useState('all'); // 'all' | 'free' | 'premium'
+  const [selectedCategory, setSelectedCategory] = useState('All Subjects');
   const [selectedTopic, setSelectedTopic] = useState('All Topics');
+  const [stateFilter, setStateFilter] = useState('All States & UTs');
   const [difficultyFilter, setDifficultyFilter] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [currentIdx, setCurrentIdx] = useState(0);
@@ -58,8 +55,8 @@ export default function PremiumPortalPage() {
   const [plans, setPlans] = useState(DEFAULT_CLIENT_PLANS);
 
   // AI Question Studio (Server-protected)
-  const [aiSubject, setAiSubject] = useState(PREMIUM_SUBJECT_CATEGORIES[0].name);
-  const [aiTopic, setAiTopic] = useState(PREMIUM_SUBJECT_CATEGORIES[0].topics[0]);
+  const [aiSubject, setAiSubject] = useState('State Special GK');
+  const [aiTopic, setAiTopic] = useState('Odisha (History, Culture & Schemes)');
   const [aiDifficulty, setAiDifficulty] = useState('Moderate');
   const [aiCount, setAiCount] = useState(5);
   const [aiLoading, setAiLoading] = useState(false);
@@ -91,7 +88,6 @@ export default function PremiumPortalPage() {
     });
   }, [hasPremiumAccess, accessContext.isAdmin]);
 
-  // Countdown for active mock exam
   useEffect(() => {
     if (!activeMock || mockFinished) return;
     if (mockSecondsLeft <= 0) {
@@ -102,29 +98,48 @@ export default function PremiumPortalPage() {
     return () => clearTimeout(t);
   }, [activeMock, mockFinished, mockSecondsLeft]);
 
-  const combinedPremiumPool = useMemo(() => {
-    if (!hasPremiumAccess) return [];
-    const ids = new Set(premiumQuestions.map((q) => q.id));
-    return [...premiumQuestions, ...allQuestions.filter((q) => !ids.has(q.id))];
-  }, [hasPremiumAccess, premiumQuestions, allQuestions]);
+  const visibleSubjectsList = useMemo(() => {
+    return publishedSubjects.filter((s) => {
+      if (subjectAccessFilter === 'free' && s.accessLevel === 'premium') return false;
+      if (subjectAccessFilter === 'premium' && s.accessLevel !== 'premium') return false;
+      return true;
+    });
+  }, [publishedSubjects, subjectAccessFilter]);
+
+  const selectedSubjectObj = useMemo(
+    () => publishedSubjects.find((s) => s.name === selectedCategory) || null,
+    [publishedSubjects, selectedCategory]
+  );
 
   const topicOptions = useMemo(() => {
-    const premCat = PREMIUM_SUBJECT_CATEGORIES.find((c) => c.name === selectedCategory);
-    if (premCat) return premCat.topics;
-    if (CATEGORY_TREE[selectedCategory]) return CATEGORY_TREE[selectedCategory];
-    return [];
-  }, [selectedCategory]);
+    if (!selectedSubjectObj) return [];
+    return selectedSubjectObj.topics || [];
+  }, [selectedSubjectObj]);
+
+  // Premium users see ALL Free + ALL Premium questions seamlessly
+  const completePool = useMemo(() => {
+    if (!hasPremiumAccess) return [];
+    return allQuestions;
+  }, [hasPremiumAccess, allQuestions]);
 
   const filteredQuestions = useMemo(() => {
-    return combinedPremiumPool.filter((q) => {
-      if (selectedCategory !== 'All Premium Subjects' && q.mainCategory !== selectedCategory && q.subject !== selectedCategory) {
+    return completePool.filter((q) => {
+      if (selectedCategory !== 'All Subjects' && q.mainCategory !== selectedCategory && q.subject !== selectedCategory) {
         return false;
       }
       if (selectedTopic !== 'All Topics' && q.subCategory !== selectedTopic && q.subject !== selectedTopic) {
         return false;
       }
-      if (difficultyFilter !== 'All' && q.difficulty !== difficultyFilter) {
-        return false;
+      if (stateFilter !== 'All States & UTs') {
+        const blob = `${q.stateTag || ''} ${q.subCategory || ''} ${q.question || ''}`.toLowerCase();
+        if (!blob.includes(stateFilter.split(' ')[0].toLowerCase())) return false;
+      }
+      if (difficultyFilter !== 'All') {
+        const d = q.difficulty || 'Moderate';
+        if (difficultyFilter === 'Easy' && d !== 'Easy' && d !== 'Simple') return false;
+        else if (difficultyFilter === 'Moderate' && d !== 'Moderate' && d !== 'Medium') return false;
+        else if (difficultyFilter === 'Difficult' && d !== 'Difficult' && d !== 'Hard') return false;
+        else if (difficultyFilter === 'Advanced' && d !== 'Advanced' && d !== 'Very Difficult') return false;
       }
       if (searchQuery.trim()) {
         const s = searchQuery.toLowerCase();
@@ -134,11 +149,10 @@ export default function PremiumPortalPage() {
       }
       return true;
     });
-  }, [combinedPremiumPool, selectedCategory, selectedTopic, difficultyFilter, searchQuery]);
-
-  const activeQ = filteredQuestions[currentIdx] || null;
+  }, [completePool, selectedCategory, selectedTopic, stateFilter, difficultyFilter, searchQuery]);
 
   function handleAnswer(idx) {
+    const activeQ = filteredQuestions[currentIdx];
     if (!activeQ || selectedOpt !== null) return;
     setSelectedOpt(idx);
     const res = answerQuestion(activeQ, idx);
@@ -199,8 +213,8 @@ export default function PremiumPortalPage() {
   }
 
   function startTimedMock(mock) {
-    const matching = combinedPremiumPool.filter((q) => mock.questionIds.includes(q.id));
-    const list = matching.length > 0 ? matching : combinedPremiumPool.slice(0, 8);
+    const matching = completePool.filter((q) => mock.questionIds.includes(q.id));
+    const list = matching.length > 0 ? matching : completePool.slice(0, 8);
     setActiveMock({ ...mock, questions: list });
     setMockIdx(0);
     setMockAnswers({});
@@ -223,7 +237,7 @@ export default function PremiumPortalPage() {
               Unlock Advanced AI &amp; Exam-Ready Mastery
             </h1>
             <p style={{ color: '#cbd5e1', maxWidth: 680 }}>
-              Server-verified subscription required. Get full access to AI MCQ Studio, curated Premium Question Bank, Timed Mock Exams, Previous Year Papers, and Interview Prep.
+              Server-verified subscription required. Unlock all {publishedSubjects.length} subjects (Free + Premium-exclusive modules), AI MCQ Studio, Timed Mock Exams, PYQs, and Interview Prep.
             </p>
           </div>
         </section>
@@ -255,20 +269,30 @@ export default function PremiumPortalPage() {
             </div>
           </div>
 
-          <h2 style={{ marginBottom: 14 }}>7 Dedicated Premium Subject Categories</h2>
+          <h2 style={{ marginBottom: 14 }}>Complete Unified Subject Catalog ({publishedSubjects.length} Subjects)</h2>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16, marginBottom: 28 }}>
-            {PREMIUM_SUBJECT_CATEGORIES.map((cat) => (
-              <div key={cat.id} className="card" style={{ padding: 20 }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
-                  <span style={{ fontSize: '1.5rem' }}>{cat.icon}</span>
-                  <span className="pill" style={{ background: '#fef3c7', color: '#b45309', fontWeight: 700 }}>
-                    <Lock size={11} /> Locked
-                  </span>
+            {publishedSubjects.map((cat) => {
+              const isPrem = cat.accessLevel === 'premium';
+              return (
+                <div key={cat.id} className="card" style={{ padding: 20 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 8 }}>
+                    <span style={{ fontSize: '1.5rem' }}>{cat.icon}</span>
+                    <span
+                      className="pill"
+                      style={{
+                        background: isPrem ? '#fef3c7' : '#ecfdf5',
+                        color: isPrem ? '#b45309' : '#047857',
+                        fontWeight: 700,
+                      }}
+                    >
+                      {isPrem ? '🔒 Premium' : '✓ Free Included'}
+                    </span>
+                  </div>
+                  <h3 style={{ margin: '0 0 6px' }}>{cat.name}</h3>
+                  <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-secondary)' }}>{cat.description}</p>
                 </div>
-                <h3 style={{ margin: '0 0 6px' }}>{cat.name}</h3>
-                <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-secondary)' }}>{cat.description}</p>
-              </div>
-            ))}
+              );
+            })}
           </div>
 
           <h2 style={{ marginBottom: 14 }}>Subscription Plans</h2>
@@ -296,7 +320,8 @@ export default function PremiumPortalPage() {
     );
   }
 
-  // VERIFIED PREMIUM / ADMIN WORKSPACE
+  // VERIFIED PREMIUM / ADMIN WORKSPACE (ALL FREE + ALL PREMIUM SUBJECTS & CONTENT)
+  const activeQ = filteredQuestions[currentIdx] || null;
   const totalAccuracy = solvedIds.length > 0 ? Math.round((correctIds.length / solvedIds.length) * 100) : 0;
 
   return (
@@ -312,13 +337,13 @@ export default function PremiumPortalPage() {
               Premium Aspirant Learning Suite
             </h1>
             <p style={{ margin: 0, color: '#cbd5e1' }}>
-              7 Specialised Categories • AI Question Studio • Timed Mocks &amp; PYQs • Accuracy &amp; Interview Analytics
+              Full Access to All {publishedSubjects.length} Free &amp; Premium Subjects • AI Studio • Timed Mocks &amp; PYQs • Interview Prep
             </p>
           </div>
           <div style={{ background: 'rgba(255,255,255,0.1)', borderRadius: 14, padding: '10px 16px', color: '#fff' }}>
             <div style={{ fontSize: '0.72rem', color: '#fde68a', fontWeight: 700 }}>MEMBERSHIP STATUS</div>
             <div style={{ fontWeight: 800 }}>
-              {accessContext.isAdmin ? 'Admin Full Access' : `Premium Active`}
+              {accessContext.isAdmin ? 'Admin Full Access' : 'Premium Active (All Free + Premium Unlocked)'}
               {accessContext.subscription?.expiresAt
                 ? ` • Valid till ${new Date(accessContext.subscription.expiresAt).toLocaleDateString()}`
                 : ''}
@@ -328,14 +353,15 @@ export default function PremiumPortalPage() {
       </section>
 
       <div className="container" style={{ marginTop: 26 }}>
-        {/* Shared Tab Bar */}
+        {/* Unified Shared Tab Bar */}
         <div className="card" style={{ padding: 14, marginBottom: 22, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
           {[
-            { id: 'premium-bank', label: `Premium Question Bank (${combinedPremiumPool.length})`, icon: Crown },
+            { id: 'premium-bank', label: `All MCQs: Free + Premium (${completePool.length})`, icon: Crown },
+            { id: 'subjects', label: `All Subjects (${publishedSubjects.length})`, icon: BookOpen },
             { id: 'ai-studio', label: 'AI Question Studio', icon: Bot },
             { id: 'mocks', label: `Timed Mocks & PYQs (${resources.mockTests.length})`, icon: Clock },
             { id: 'analytics', label: 'Strengths & Time Analytics', icon: BarChart3 },
-            { id: 'materials', label: `Exclusive Notes & Interview (${resources.materials.length})`, icon: BookOpen },
+            { id: 'materials', label: `All Study Notes & Interview (${resources.materials.length})`, icon: BookOpen },
           ].map((tab) => {
             const Icon = tab.icon;
             return (
@@ -352,26 +378,26 @@ export default function PremiumPortalPage() {
           })}
         </div>
 
-        {/* 7 Premium Subjects Ribbon */}
+        {/* Complete Subject Ribbon (All Free + All Premium Subjects) */}
         <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 10, marginBottom: 18 }}>
           <button
             type="button"
-            className={selectedCategory === 'All Premium Subjects' ? 'btn btn-primary' : 'btn btn-secondary'}
+            className={selectedCategory === 'All Subjects' ? 'btn btn-primary' : 'btn btn-secondary'}
             style={{ whiteSpace: 'nowrap', fontSize: '0.82rem' }}
             onClick={() => {
-              setSelectedCategory('All Premium Subjects');
+              setSelectedCategory('All Subjects');
               setSelectedTopic('All Topics');
               setActiveTab('premium-bank');
             }}
           >
-            All Subjects
+            All Subjects ({publishedSubjects.length})
           </button>
-          {PREMIUM_SUBJECT_CATEGORIES.map((c) => (
+          {publishedSubjects.map((c) => (
             <button
               key={c.id}
               type="button"
               className={selectedCategory === c.name ? 'btn btn-primary' : 'btn btn-secondary'}
-              style={{ whiteSpace: 'nowrap', fontSize: '0.82rem' }}
+              style={{ whiteSpace: 'nowrap', fontSize: '0.82rem', display: 'inline-flex', alignItems: 'center', gap: 6 }}
               onClick={() => {
                 setSelectedCategory(c.name);
                 setSelectedTopic('All Topics');
@@ -379,18 +405,30 @@ export default function PremiumPortalPage() {
                 setCurrentIdx(0);
               }}
             >
-              {c.icon} {c.name}
+              <span>{c.icon} {c.name}</span>
+              <span
+                style={{
+                  fontSize: '0.68rem',
+                  fontWeight: 800,
+                  padding: '2px 6px',
+                  borderRadius: 999,
+                  background: c.accessLevel === 'premium' ? '#fef3c7' : '#ecfdf5',
+                  color: c.accessLevel === 'premium' ? '#b45309' : '#047857',
+                }}
+              >
+                {c.accessLevel === 'premium' ? 'PREMIUM' : 'FREE'}
+              </span>
             </button>
           ))}
         </div>
 
-        {/* TAB 1: PREMIUM BANK */}
+        {/* TAB 1: UNIFIED PRACTICE BANK */}
         {activeTab === 'premium-bank' && (
           <div className="card" style={{ padding: 24 }}>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10, marginBottom: 18 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10, marginBottom: 14 }}>
               <input
                 className="input"
-                placeholder="Search Premium & Core MCQs..."
+                placeholder="Search All Free & Premium MCQs..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
               />
@@ -403,24 +441,37 @@ export default function PremiumPortalPage() {
                   setCurrentIdx(0);
                 }}
               >
-                <option value="All Premium Subjects">All Premium &amp; Core Subjects</option>
-                <optgroup label="7 Exclusive Premium Subjects">
-                  {PREMIUM_SUBJECT_CATEGORIES.map((c) => (
-                    <option key={c.id} value={c.name}>{c.name}</option>
+                <option value="All Subjects">All {publishedSubjects.length} Subjects (Free + Premium)</option>
+                <optgroup label="Free Subjects">
+                  {publishedSubjects.filter((s) => s.accessLevel !== 'premium').map((c) => (
+                    <option key={c.id} value={c.name}>{c.name} (Free)</option>
                   ))}
                 </optgroup>
-                <optgroup label="12 Core Subjects">
-                  {MAIN_CATEGORIES.map((c) => (
-                    <option key={c} value={c}>{c}</option>
+                <optgroup label="Premium Subjects">
+                  {publishedSubjects.filter((s) => s.accessLevel === 'premium').map((c) => (
+                    <option key={c.id} value={c.name}>{c.name} (Premium)</option>
                   ))}
                 </optgroup>
               </select>
               <select className="select" value={selectedTopic} onChange={(e) => setSelectedTopic(e.target.value)}>
                 <option value="All Topics">All Topics</option>
-                {topicOptions.map((t) => (
-                  <option key={t} value={t}>{t}</option>
-                ))}
+                {topicOptions.map((t) => {
+                  const tName = typeof t === 'string' ? t : t.name;
+                  const tTier = typeof t === 'object' && t.accessLevel === 'premium' ? 'Premium' : 'Free';
+                  return (
+                    <option key={tName} value={tName}>
+                      {tName} ({tTier})
+                    </option>
+                  );
+                })}
               </select>
+              {selectedCategory === 'State Special GK' && (
+                <select className="select" value={stateFilter} onChange={(e) => setStateFilter(e.target.value)}>
+                  {INDIAN_STATES_AND_UTS.map((st) => (
+                    <option key={st} value={st}>{st}</option>
+                  ))}
+                </select>
+              )}
               <select className="select" value={difficultyFilter} onChange={(e) => setDifficultyFilter(e.target.value)}>
                 <option value="All">All Difficulties</option>
                 {PORTAL_DIFFICULTIES.map((d) => (
@@ -429,16 +480,56 @@ export default function PremiumPortalPage() {
               </select>
             </div>
 
+            {topicOptions.length > 0 && (
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 18 }}>
+                {topicOptions.map((t) => {
+                  const tName = typeof t === 'string' ? t : t.name;
+                  const tPrem = (typeof t === 'object' && t.accessLevel === 'premium') || selectedSubjectObj?.accessLevel === 'premium';
+                  return (
+                    <button
+                      key={tName}
+                      type="button"
+                      onClick={() => setSelectedTopic(selectedTopic === tName ? 'All Topics' : tName)}
+                      className="pill"
+                      style={{
+                        cursor: 'pointer',
+                        border: selectedTopic === tName ? '1.5px solid #2563eb' : '1px solid var(--border)',
+                        background: tPrem ? '#fef3c7' : '#ecfdf5',
+                        color: tPrem ? '#b45309' : '#047857',
+                        fontWeight: 600,
+                      }}
+                    >
+                      {tName} ({tPrem ? 'Premium Unlocked' : 'Free'})
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+
             {activeQ ? (
               <div>
                 <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                    <span className="pill" style={{ background: '#fef3c7', color: '#b45309', fontWeight: 700 }}>
-                      {activeQ.accessTier === 'premium' ? 'PREMIUM BANK' : 'CORE + PREMIUM'}
-                    </span>
+                    {(() => {
+                      const isPremItem =
+                        activeQ.accessTier === 'premium' ||
+                        isTopicOrSubjectLocked(publishedSubjects, activeQ.mainCategory, activeQ.subCategory);
+                      return (
+                        <span
+                          className="pill"
+                          style={{
+                            background: isPremItem ? '#fef3c7' : '#ecfdf5',
+                            color: isPremItem ? '#b45309' : '#047857',
+                            fontWeight: 800,
+                          }}
+                        >
+                          {isPremItem ? 'PREMIUM UNLOCKED' : 'FREE TOPIC ACCESS'}
+                        </span>
+                      );
+                    })()}
                     <span className="pill">{activeQ.mainCategory}</span>
+                    <span className="pill">{activeQ.subCategory}</span>
                     <span className="pill">{activeQ.difficulty}</span>
-                    <span className="pill">{activeQ.exam}</span>
                   </div>
                   <button type="button" className="btn btn-secondary" onClick={() => toggleBookmark(activeQ.id)}>
                     <Bookmark size={14} fill={bookmarkedIds.includes(activeQ.id) ? 'currentColor' : 'none'} />
@@ -528,12 +619,89 @@ export default function PremiumPortalPage() {
           </div>
         )}
 
-        {/* TAB 2: AI QUESTION STUDIO */}
+        {/* TAB 2: COMPLETE UNIFIED SUBJECT DIRECTORY (ALL FREE + PREMIUM ACCESSIBLE) */}
+        {activeTab === 'subjects' && (
+          <div>
+            <div className="card" style={{ padding: 18, marginBottom: 18, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12 }}>
+              <div>
+                <h2 style={{ margin: '0 0 4px' }}>All Subjects Unlocked ({publishedSubjects.length})</h2>
+                <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--text-secondary)' }}>
+                  Your Premium status automatically unlocks all Free and Premium subjects &amp; topics.
+                </p>
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                {['all', 'free', 'premium'].map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    className={subjectAccessFilter === f ? 'btn btn-primary' : 'btn btn-secondary'}
+                    style={{ padding: '6px 12px', fontSize: '0.82rem', textTransform: 'capitalize' }}
+                    onClick={() => setSubjectAccessFilter(f)}
+                  >
+                    {f} ({f === 'all' ? publishedSubjects.length : publishedSubjects.filter((s) => s.accessLevel === f).length})
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 16 }}>
+              {visibleSubjectsList.map((subj) => {
+                const isPrem = subj.accessLevel === 'premium';
+                const qCount = completePool.filter((q) => q.mainCategory === subj.name).length;
+                return (
+                  <div key={subj.id} className="card" style={{ padding: 20, display: 'flex', flexDirection: 'column', justifyContent: 'space-between', gap: 12 }}>
+                    <div>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                        <span style={{ fontSize: '1.5rem' }}>{subj.icon}</span>
+                        <span
+                          className="pill"
+                          style={{
+                            background: isPrem ? '#fef3c7' : '#ecfdf5',
+                            color: isPrem ? '#b45309' : '#047857',
+                            fontWeight: 800,
+                          }}
+                        >
+                          {isPrem ? '👑 PREMIUM UNLOCKED' : '✓ FREE + INCLUDED'}
+                        </span>
+                      </div>
+                      <h3 style={{ margin: '0 0 6px' }}>{subj.name}</h3>
+                      <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', margin: '0 0 10px' }}>{subj.description}</p>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+                        {(subj.topics || []).slice(0, 5).map((t) => {
+                          const tName = typeof t === 'string' ? t : t.name;
+                          return (
+                            <span key={tName} className="pill" style={{ fontSize: '0.72rem' }}>
+                              {tName}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      onClick={() => {
+                        setSelectedCategory(subj.name);
+                        setSelectedTopic('All Topics');
+                        setActiveTab('premium-bank');
+                        setCurrentIdx(0);
+                      }}
+                    >
+                      Practice Subject ({qCount} MCQs)
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* TAB 3: AI QUESTION STUDIO */}
         {activeTab === 'ai-studio' && (
           <div className="card" style={{ padding: 24 }}>
             <h2 style={{ margin: '0 0 8px' }}>AI-Powered Exam Question Studio</h2>
             <p style={{ color: 'var(--text-secondary)', marginBottom: 18 }}>
-              Generate original MCQs with four options and detailed explanations. Generated drafts enter Admin quality review before permanent Premium Bank publishing.
+              Generate original MCQs across ANY Free or Premium subject (including State Special GK for Odisha, Indian States &amp; UTs).
             </p>
             <form onSubmit={handleGenerateAi} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 12, marginBottom: 18 }}>
               <div>
@@ -544,20 +712,18 @@ export default function PremiumPortalPage() {
                   onChange={(e) => {
                     const name = e.target.value;
                     setAiSubject(name);
-                    const found = PREMIUM_SUBJECT_CATEGORIES.find((c) => c.name === name);
-                    setAiTopic(found?.topics[0] || (CATEGORY_TREE[name]?.[0] ?? name));
+                    const found = publishedSubjects.find((c) => c.name === name);
+                    const firstTopic = found?.topics?.[0];
+                    setAiTopic(typeof firstTopic === 'string' ? firstTopic : firstTopic?.name || name);
                   }}
                 >
-                  {PREMIUM_SUBJECT_CATEGORIES.map((c) => (
-                    <option key={c.id} value={c.name}>{c.name}</option>
-                  ))}
-                  {MAIN_CATEGORIES.map((c) => (
-                    <option key={c} value={c}>{c}</option>
+                  {publishedSubjects.map((c) => (
+                    <option key={c.id} value={c.name}>{c.name} ({c.accessLevel})</option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="label">Topic</label>
+                <label className="label">Topic / State Focus</label>
                 <input className="input" value={aiTopic} onChange={(e) => setAiTopic(e.target.value)} />
               </div>
               <div>
@@ -607,17 +773,24 @@ export default function PremiumPortalPage() {
           </div>
         )}
 
-        {/* TAB 3: TIMED MOCK EXAMS & PYQS */}
+        {/* TAB 4: TIMED MOCK EXAMS & PYQS */}
         {activeTab === 'mocks' && (
           <div className="card" style={{ padding: 24 }}>
             {!activeMock ? (
               <div>
-                <h2 style={{ margin: '0 0 10px' }}>Full-Length Timed Mock Exams &amp; Previous Year Papers</h2>
+                <h2 style={{ margin: '0 0 10px' }}>All Timed Mock Exams &amp; Previous Year Papers (Free + Premium)</h2>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
                   {resources.mockTests.map((m) => (
                     <div key={m.id} className="card" style={{ padding: 18 }}>
-                      <span className="pill" style={{ background: '#fef3c7', color: '#b45309', marginBottom: 8 }}>
-                        {m.isPyq ? `PYQ ARCHIVE (${m.yearLabel})` : 'PREMIUM MOCK'}
+                      <span
+                        className="pill"
+                        style={{
+                          background: m.accessTier === 'premium' ? '#fef3c7' : '#ecfdf5',
+                          color: m.accessTier === 'premium' ? '#b45309' : '#047857',
+                          marginBottom: 8,
+                        }}
+                      >
+                        {m.isPyq ? `PYQ ARCHIVE (${m.yearLabel})` : m.accessTier === 'premium' ? 'PREMIUM MOCK' : 'FREE MOCK'}
                       </span>
                       <h3 style={{ margin: '6px 0' }}>{m.title}</h3>
                       <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
@@ -696,7 +869,7 @@ export default function PremiumPortalPage() {
           </div>
         )}
 
-        {/* TAB 4: STRENGTHS & WEAKNESSES ANALYTICS */}
+        {/* TAB 5: STRENGTHS & WEAKNESSES ANALYTICS */}
         {activeTab === 'analytics' && (
           <div className="card" style={{ padding: 24 }}>
             <h2 style={{ margin: '0 0 14px' }}>Performance Analytics &amp; Subject Strengths</h2>
@@ -708,7 +881,7 @@ export default function PremiumPortalPage() {
             </div>
             <h3 style={{ margin: '0 0 10px' }}>Subject-Wise Session Breakdown</h3>
             {Object.keys(subjectPerf).length === 0 ? (
-              <p style={{ color: 'var(--text-secondary)' }}>Answer questions inside the Premium Bank to generate live subject strength metrics.</p>
+              <p style={{ color: 'var(--text-secondary)' }}>Answer questions across any subject to generate live strength &amp; weakness metrics.</p>
             ) : (
               <div style={{ display: 'grid', gap: 10 }}>
                 {Object.entries(subjectPerf).map(([cat, stat]) => {
@@ -730,7 +903,7 @@ export default function PremiumPortalPage() {
           </div>
         )}
 
-        {/* TAB 5: EXCLUSIVE STUDY NOTES & INTERVIEW PREP */}
+        {/* TAB 6: ALL STUDY NOTES (FREE + EXCLUSIVE PREMIUM) */}
         {activeTab === 'materials' && (
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 18 }}>
             {resources.materials.map((m) => (

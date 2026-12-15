@@ -391,7 +391,7 @@ export default function HomePage() {
                 </p>
                 <ul style={{ margin: 0, paddingLeft: 18, fontSize: '0.88rem', color: 'var(--text-secondary)', display: 'grid', gap: 6 }}>
                   <li>AI Question Studio + Curated Premium Bank</li>
-                  <li>Odisha Special GK, UPSC GS, Banking, Teaching &amp; Reasoning</li>
+                  <li>State Special GK, UPSC GS, Banking, Teaching &amp; Reasoning</li>
                   <li>Timed Mock Series, PYQs &amp; Interview Preparation</li>
                 </ul>
               </div>

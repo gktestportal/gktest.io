@@ -157,14 +157,31 @@ async function ensureD1Tables(db) {
       count INTEGER DEFAULT 0,
       updated_at TEXT NOT NULL
     )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS portal_subjects (
+      id TEXT PRIMARY KEY,
+      name TEXT UNIQUE NOT NULL,
+      description TEXT NOT NULL,
+      category_group TEXT DEFAULT 'Core Subjects',
+      icon TEXT DEFAULT '📚',
+      access_level TEXT DEFAULT 'free',
+      status TEXT DEFAULT 'published',
+      topics_json TEXT NOT NULL,
+      sort_order INTEGER DEFAULT 0,
+      updated_at TEXT NOT NULL
+    )`),
   ]);
 
-  // Safe additive column migration for existing deployments
+  // Safe additive column migration & subject rename preservation
   try {
     await db.prepare(`ALTER TABLE questions ADD COLUMN access_tier TEXT DEFAULT 'free'`).run();
   } catch (_) {}
   try {
     await db.prepare(`ALTER TABLE questions ADD COLUMN approval_status TEXT DEFAULT 'approved'`).run();
+  } catch (_) {}
+  try {
+    await db.prepare(`UPDATE questions SET main_category = 'State Special GK' WHERE main_category = 'Odisha Special GK'`).run();
+    await db.prepare(`UPDATE study_materials SET subject = 'State Special GK' WHERE subject = 'Odisha Special GK'`).run();
+    await db.prepare(`UPDATE portal_subjects SET name = 'State Special GK' WHERE name = 'Odisha Special GK'`).run();
   } catch (_) {}
 
   await seedDefaultPortalData(db);
@@ -186,7 +203,7 @@ const DEFAULT_PLANS = [
     billingCycle: 'quarterly',
     durationDays: 90,
     priceInr: 499,
-    features: ['Everything in Monthly', 'Odisha Special GK & UPSC GS', 'Sectional Speed Tests', 'Save 17% vs Monthly'],
+    features: ['Everything in Monthly', 'State Special GK & UPSC GS', 'Sectional Speed Tests', 'Save 17% vs Monthly'],
     isActive: true,
   },
   {
@@ -384,6 +401,27 @@ async function resolveAccessContext(request, env) {
   };
 }
 
+async function getSubjectAccessRules(db) {
+  const premiumSubjects = new Set();
+  const premiumTopicKeys = new Set();
+  const draftSubjects = new Set();
+  const rows = await db.prepare(`SELECT name, access_level, status, topics_json FROM portal_subjects`).all();
+  for (const r of rows.results || []) {
+    const subjName = r.name === 'Odisha Special GK' ? 'State Special GK' : r.name;
+    if (r.status === 'draft') draftSubjects.add(subjName);
+    if (r.access_level === 'premium') premiumSubjects.add(subjName);
+    try {
+      const topics = JSON.parse(r.topics_json || '[]');
+      for (const t of topics) {
+        if (t && t.name && t.accessLevel === 'premium') {
+          premiumTopicKeys.add(`${subjName}::${t.name}`);
+        }
+      }
+    } catch (_) {}
+  }
+  return { premiumSubjects, premiumTopicKeys, draftSubjects };
+}
+
 function jsonRes(body, status = 200) {
   return new Response(JSON.stringify(body), {
     status,
@@ -578,25 +616,39 @@ export default {
 
           const qRows = await env.DB.prepare(sql).all();
           const hRows = await env.DB.prepare(`SELECT id FROM hidden_questions`).all();
-          const questions = (qRows.results || []).map((r) => ({
-            id: r.id,
-            mainCategory: r.main_category,
-            subCategory: r.sub_category,
-            subject: r.subject,
-            difficulty: r.difficulty,
-            ageGroup: r.age_group,
-            educationLevel: r.education_level,
-            exam: r.exam,
-            question: r.question,
-            options: JSON.parse(r.options_json || '[]'),
-            correctIndex: Number(r.correct_index || 0),
-            explanation: r.explanation || '',
-            source: r.source || 'admin',
-            generatedBy: r.generated_by || undefined,
-            accessTier: r.access_tier === 'premium' ? 'premium' : 'free',
-            approvalStatus: r.approval_status || 'approved',
-            createdAt: r.created_at,
-          }));
+          const rules = await getSubjectAccessRules(env.DB);
+          const questions = (qRows.results || [])
+            .map((r) => {
+              const normMain = r.main_category === 'Odisha Special GK' ? 'State Special GK' : r.main_category;
+              const isSubjectLocked = rules.premiumSubjects.has(normMain) || rules.premiumTopicKeys.has(`${normMain}::${r.sub_category}`);
+              const effectiveTier = r.access_tier === 'premium' || isSubjectLocked ? 'premium' : 'free';
+              return {
+                id: r.id,
+                mainCategory: normMain,
+                subCategory: r.sub_category,
+                subject: r.subject === 'Odisha Special GK' ? 'State Special GK' : r.subject,
+                difficulty: r.difficulty,
+                ageGroup: r.age_group,
+                educationLevel: r.education_level,
+                exam: r.exam,
+                question: r.question,
+                options: JSON.parse(r.options_json || '[]'),
+                correctIndex: Number(r.correct_index || 0),
+                explanation: r.explanation || '',
+                source: r.source || 'admin',
+                generatedBy: r.generated_by || undefined,
+                accessTier: effectiveTier,
+                approvalStatus: r.approval_status || 'approved',
+                createdAt: r.created_at,
+                _inDraftSubject: rules.draftSubjects.has(normMain),
+              };
+            })
+            .filter((q) => {
+              if (!ctx.isAdmin && q._inDraftSubject) return false;
+              if (!ctx.isPremium && !ctx.isAdmin && q.accessTier === 'premium') return false;
+              delete q._inDraftSubject;
+              return true;
+            });
           return jsonRes({
             d1Connected: true,
             accessTier: ctx.tier,
@@ -848,6 +900,86 @@ export default {
       }
     }
 
+    // 4D-bis. Unified Subject & Topic Catalog Management (Public Published GET, Admin CRUD POST/DELETE)
+    if (url.pathname === '/api/portal/subjects') {
+      if (request.method === 'GET') {
+        const ctx = await resolveAccessContext(request, env);
+        const includeDrafts = url.searchParams.get('includeDrafts') === '1' && ctx.isAdmin;
+        if (!env.DB) {
+          return jsonRes({ d1Connected: false, subjects: [] });
+        }
+        await ensureD1Tables(env.DB);
+        const sql = includeDrafts
+          ? `SELECT * FROM portal_subjects ORDER BY sort_order ASC, name ASC`
+          : `SELECT * FROM portal_subjects WHERE status = 'published' ORDER BY sort_order ASC, name ASC`;
+        const rows = await env.DB.prepare(sql).all();
+        const subjects = (rows.results || []).map((s) => ({
+          id: s.id,
+          name: s.name,
+          description: s.description,
+          categoryGroup: s.category_group,
+          icon: s.icon,
+          accessLevel: s.access_level === 'premium' ? 'premium' : 'free',
+          status: s.status === 'draft' ? 'draft' : 'published',
+          topics: JSON.parse(s.topics_json || '[]'),
+          sortOrder: Number(s.sort_order || 0),
+          updatedAt: s.updated_at,
+        }));
+        return jsonRes({ d1Connected: true, subjects });
+      }
+
+      if (!isAdminAuthorized(request, env)) {
+        return jsonRes({ error: 'Unauthorized: Admin access required.' }, 401);
+      }
+      if (!env.DB) {
+        return jsonRes({ ok: true, d1Connected: false });
+      }
+      await ensureD1Tables(env.DB);
+      if (request.method === 'POST') {
+        const body = await request.json();
+        const id = String(body.id || `subj_${Date.now().toString(36)}`);
+        const name = String(body.name || '').trim();
+        if (!name) return jsonRes({ error: 'Subject name is required' }, 400);
+        const description = String(body.description || '').trim();
+        const categoryGroup = String(body.categoryGroup || 'Core GK & Academic');
+        const icon = String(body.icon || '📚');
+        const accessLevel = body.accessLevel === 'premium' ? 'premium' : 'free';
+        const status = body.status === 'draft' ? 'draft' : 'published';
+        const topics = Array.isArray(body.topics) ? body.topics : [];
+        const sortOrder = Number(body.sortOrder || 50);
+        const now = new Date().toISOString();
+
+        await env.DB.prepare(
+          `INSERT INTO portal_subjects (id, name, description, category_group, icon, access_level, status, topics_json, sort_order, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             name=excluded.name, description=excluded.description, category_group=excluded.category_group,
+             icon=excluded.icon, access_level=excluded.access_level, status=excluded.status,
+             topics_json=excluded.topics_json, sort_order=excluded.sort_order, updated_at=excluded.updated_at`
+        )
+          .bind(id, name, description, categoryGroup, icon, accessLevel, status, JSON.stringify(topics), sortOrder, now)
+          .run();
+
+        if (body.previousName && body.previousName !== name) {
+          await env.DB.prepare(`UPDATE questions SET main_category = ? WHERE main_category = ?`).bind(name, body.previousName).run();
+          await env.DB.prepare(`UPDATE study_materials SET subject = ? WHERE subject = ?`).bind(name, body.previousName).run();
+        }
+        if (body.syncItemsTier) {
+          await env.DB.prepare(`UPDATE questions SET access_tier = ? WHERE main_category = ?`).bind(accessLevel, name).run();
+          await env.DB.prepare(`UPDATE study_materials SET access_tier = ? WHERE subject = ?`).bind(accessLevel, name).run();
+        }
+        return jsonRes({ ok: true });
+      }
+
+      if (request.method === 'DELETE') {
+        const id = url.searchParams.get('id');
+        if (id) {
+          await env.DB.prepare(`DELETE FROM portal_subjects WHERE id = ?`).bind(id).run();
+        }
+        return jsonRes({ ok: true });
+      }
+    }
+
     if (url.pathname === '/api/subscriptions/create-order' && request.method === 'POST') {
       const ctx = await resolveAccessContext(request, env);
       if (!ctx.isAuthenticated) {
@@ -1048,19 +1180,28 @@ export default {
         }
         await ensureD1Tables(env.DB);
         const allowPremium = ctx.isPremium || ctx.isAdmin;
+        const rules = await getSubjectAccessRules(env.DB);
         const matRows = allowPremium
           ? await env.DB.prepare(`SELECT * FROM study_materials ORDER BY created_at DESC LIMIT 200`).all()
           : await env.DB.prepare(`SELECT * FROM study_materials WHERE access_tier = 'free' ORDER BY created_at DESC LIMIT 200`).all();
         const mockRows = allowPremium
           ? await env.DB.prepare(`SELECT * FROM mock_tests ORDER BY created_at DESC LIMIT 200`).all()
           : await env.DB.prepare(`SELECT * FROM mock_tests WHERE access_tier = 'free' ORDER BY created_at DESC LIMIT 200`).all();
-        return jsonRes({
-          d1Connected: true,
-          materials: matRows.results || [],
-          mockTests: (mockRows.results || []).map((m) => ({
+        const materials = (matRows.results || []).filter((m) => {
+          const normSub = m.subject === 'Odisha Special GK' ? 'State Special GK' : m.subject;
+          if (allowPremium) return true;
+          return !rules.premiumSubjects.has(normSub) && !rules.premiumTopicKeys.has(`${normSub}::${m.topic}`);
+        });
+        const mockTests = (mockRows.results || [])
+          .filter((m) => allowPremium || !rules.premiumSubjects.has(m.subject === 'Odisha Special GK' ? 'State Special GK' : m.subject))
+          .map((m) => ({
             ...m,
             questionIds: JSON.parse(m.question_ids_json || '[]'),
-          })),
+          }));
+        return jsonRes({
+          d1Connected: true,
+          materials,
+          mockTests,
         });
       }
 
@@ -1106,6 +1247,86 @@ export default {
               now
             )
             .run();
+        }
+        return jsonRes({ ok: true });
+      }
+    }
+
+    // 4D-bis. Unified Subject & Topic Catalog Management (Public Published GET, Admin CRUD POST/DELETE)
+    if (url.pathname === '/api/portal/subjects') {
+      if (request.method === 'GET') {
+        const ctx = await resolveAccessContext(request, env);
+        const includeDrafts = url.searchParams.get('includeDrafts') === '1' && ctx.isAdmin;
+        if (!env.DB) {
+          return jsonRes({ d1Connected: false, subjects: [] });
+        }
+        await ensureD1Tables(env.DB);
+        const sql = includeDrafts
+          ? `SELECT * FROM portal_subjects ORDER BY sort_order ASC, name ASC`
+          : `SELECT * FROM portal_subjects WHERE status = 'published' ORDER BY sort_order ASC, name ASC`;
+        const rows = await env.DB.prepare(sql).all();
+        const subjects = (rows.results || []).map((s) => ({
+          id: s.id,
+          name: s.name,
+          description: s.description,
+          categoryGroup: s.category_group,
+          icon: s.icon,
+          accessLevel: s.access_level === 'premium' ? 'premium' : 'free',
+          status: s.status === 'draft' ? 'draft' : 'published',
+          topics: JSON.parse(s.topics_json || '[]'),
+          sortOrder: Number(s.sort_order || 0),
+          updatedAt: s.updated_at,
+        }));
+        return jsonRes({ d1Connected: true, subjects });
+      }
+
+      if (!isAdminAuthorized(request, env)) {
+        return jsonRes({ error: 'Unauthorized: Admin access required.' }, 401);
+      }
+      if (!env.DB) {
+        return jsonRes({ ok: true, d1Connected: false });
+      }
+      await ensureD1Tables(env.DB);
+      if (request.method === 'POST') {
+        const body = await request.json();
+        const id = String(body.id || `subj_${Date.now().toString(36)}`);
+        const name = String(body.name || '').trim();
+        if (!name) return jsonRes({ error: 'Subject name is required' }, 400);
+        const description = String(body.description || '').trim();
+        const categoryGroup = String(body.categoryGroup || 'Core GK & Academic');
+        const icon = String(body.icon || '📚');
+        const accessLevel = body.accessLevel === 'premium' ? 'premium' : 'free';
+        const status = body.status === 'draft' ? 'draft' : 'published';
+        const topics = Array.isArray(body.topics) ? body.topics : [];
+        const sortOrder = Number(body.sortOrder || 50);
+        const now = new Date().toISOString();
+
+        await env.DB.prepare(
+          `INSERT INTO portal_subjects (id, name, description, category_group, icon, access_level, status, topics_json, sort_order, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             name=excluded.name, description=excluded.description, category_group=excluded.category_group,
+             icon=excluded.icon, access_level=excluded.access_level, status=excluded.status,
+             topics_json=excluded.topics_json, sort_order=excluded.sort_order, updated_at=excluded.updated_at`
+        )
+          .bind(id, name, description, categoryGroup, icon, accessLevel, status, JSON.stringify(topics), sortOrder, now)
+          .run();
+
+        if (body.previousName && body.previousName !== name) {
+          await env.DB.prepare(`UPDATE questions SET main_category = ? WHERE main_category = ?`).bind(name, body.previousName).run();
+          await env.DB.prepare(`UPDATE study_materials SET subject = ? WHERE subject = ?`).bind(name, body.previousName).run();
+        }
+        if (body.syncItemsTier) {
+          await env.DB.prepare(`UPDATE questions SET access_tier = ? WHERE main_category = ?`).bind(accessLevel, name).run();
+          await env.DB.prepare(`UPDATE study_materials SET access_tier = ? WHERE subject = ?`).bind(accessLevel, name).run();
+        }
+        return jsonRes({ ok: true });
+      }
+
+      if (request.method === 'DELETE') {
+        const id = url.searchParams.get('id');
+        if (id) {
+          await env.DB.prepare(`DELETE FROM portal_subjects WHERE id = ?`).bind(id).run();
         }
         return jsonRes({ ok: true });
       }
@@ -1288,6 +1509,86 @@ export default {
         )
           .bind(`sub_${email}`, email, tier, String(body.planId || 'admin_grant'), status, now, expiresAt, now)
           .run();
+        return jsonRes({ ok: true });
+      }
+    }
+
+    // 4D-bis. Unified Subject & Topic Catalog Management (Public Published GET, Admin CRUD POST/DELETE)
+    if (url.pathname === '/api/portal/subjects') {
+      if (request.method === 'GET') {
+        const ctx = await resolveAccessContext(request, env);
+        const includeDrafts = url.searchParams.get('includeDrafts') === '1' && ctx.isAdmin;
+        if (!env.DB) {
+          return jsonRes({ d1Connected: false, subjects: [] });
+        }
+        await ensureD1Tables(env.DB);
+        const sql = includeDrafts
+          ? `SELECT * FROM portal_subjects ORDER BY sort_order ASC, name ASC`
+          : `SELECT * FROM portal_subjects WHERE status = 'published' ORDER BY sort_order ASC, name ASC`;
+        const rows = await env.DB.prepare(sql).all();
+        const subjects = (rows.results || []).map((s) => ({
+          id: s.id,
+          name: s.name,
+          description: s.description,
+          categoryGroup: s.category_group,
+          icon: s.icon,
+          accessLevel: s.access_level === 'premium' ? 'premium' : 'free',
+          status: s.status === 'draft' ? 'draft' : 'published',
+          topics: JSON.parse(s.topics_json || '[]'),
+          sortOrder: Number(s.sort_order || 0),
+          updatedAt: s.updated_at,
+        }));
+        return jsonRes({ d1Connected: true, subjects });
+      }
+
+      if (!isAdminAuthorized(request, env)) {
+        return jsonRes({ error: 'Unauthorized: Admin access required.' }, 401);
+      }
+      if (!env.DB) {
+        return jsonRes({ ok: true, d1Connected: false });
+      }
+      await ensureD1Tables(env.DB);
+      if (request.method === 'POST') {
+        const body = await request.json();
+        const id = String(body.id || `subj_${Date.now().toString(36)}`);
+        const name = String(body.name || '').trim();
+        if (!name) return jsonRes({ error: 'Subject name is required' }, 400);
+        const description = String(body.description || '').trim();
+        const categoryGroup = String(body.categoryGroup || 'Core GK & Academic');
+        const icon = String(body.icon || '📚');
+        const accessLevel = body.accessLevel === 'premium' ? 'premium' : 'free';
+        const status = body.status === 'draft' ? 'draft' : 'published';
+        const topics = Array.isArray(body.topics) ? body.topics : [];
+        const sortOrder = Number(body.sortOrder || 50);
+        const now = new Date().toISOString();
+
+        await env.DB.prepare(
+          `INSERT INTO portal_subjects (id, name, description, category_group, icon, access_level, status, topics_json, sort_order, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(id) DO UPDATE SET
+             name=excluded.name, description=excluded.description, category_group=excluded.category_group,
+             icon=excluded.icon, access_level=excluded.access_level, status=excluded.status,
+             topics_json=excluded.topics_json, sort_order=excluded.sort_order, updated_at=excluded.updated_at`
+        )
+          .bind(id, name, description, categoryGroup, icon, accessLevel, status, JSON.stringify(topics), sortOrder, now)
+          .run();
+
+        if (body.previousName && body.previousName !== name) {
+          await env.DB.prepare(`UPDATE questions SET main_category = ? WHERE main_category = ?`).bind(name, body.previousName).run();
+          await env.DB.prepare(`UPDATE study_materials SET subject = ? WHERE subject = ?`).bind(name, body.previousName).run();
+        }
+        if (body.syncItemsTier) {
+          await env.DB.prepare(`UPDATE questions SET access_tier = ? WHERE main_category = ?`).bind(accessLevel, name).run();
+          await env.DB.prepare(`UPDATE study_materials SET access_tier = ? WHERE subject = ?`).bind(accessLevel, name).run();
+        }
+        return jsonRes({ ok: true });
+      }
+
+      if (request.method === 'DELETE') {
+        const id = url.searchParams.get('id');
+        if (id) {
+          await env.DB.prepare(`DELETE FROM portal_subjects WHERE id = ?`).bind(id).run();
+        }
         return jsonRes({ ok: true });
       }
     }

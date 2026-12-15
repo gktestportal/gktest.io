@@ -149,6 +149,19 @@ CREATE TABLE IF NOT EXISTS free_daily_usage (
   updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS portal_subjects (
+  id TEXT PRIMARY KEY,
+  name TEXT UNIQUE NOT NULL,
+  description TEXT NOT NULL,
+  category_group TEXT DEFAULT 'Core Subjects',
+  icon TEXT DEFAULT '📚',
+  access_level TEXT DEFAULT 'free',
+  status TEXT DEFAULT 'published',
+  topics_json TEXT NOT NULL,
+  sort_order INTEGER DEFAULT 0,
+  updated_at TEXT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_questions_tier ON questions(access_tier, approval_status);
 CREATE INDEX IF NOT EXISTS idx_sub_email ON student_subscriptions(student_email, status);
 CREATE INDEX IF NOT EXISTS idx_tx_email ON payment_transactions(student_email, status);
