@@ -7,9 +7,12 @@ import {
   ArrowRight,
   Award,
   Bookmark,
+  BookOpen,
   CheckCircle2,
+  Crown,
   Flame,
   Layers,
+  Lock,
   RotateCcw,
   Search,
   Sparkles,
@@ -307,6 +310,98 @@ export default function HomePage() {
                 <div className="xp-stat-val">🔥 {bestStreak}</div>
                 <div className="xp-stat-lbl">Best Streak</div>
               </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Dual Aspirant Portals Selection */}
+      <section style={{ padding: '32px 0 10px' }} aria-label="Choose Aspirant Learning Portal">
+        <div className="container">
+          <div style={{ textAlign: 'center', marginBottom: 22 }}>
+            <span className="pill" style={{ background: '#eff6ff', color: '#1d4ed8', fontWeight: 700, marginBottom: 8 }}>
+              GKTEST ACADEMY LEARNING PORTALS
+            </span>
+            <h2 style={{ fontSize: 'clamp(1.4rem, 2.5vw, 1.95rem)', margin: '6px 0 6px' }}>
+              Choose Your Preparation Track
+            </h2>
+            <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.95rem' }}>
+              Both portals share clean navigation and progress tracking—unlock AI Question Studio &amp; 7 Advanced Modules in Premium.
+            </p>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 20 }}>
+            {/* Free Aspirant Card */}
+            <div
+              className="card"
+              style={{
+                padding: 26,
+                border: '1.5px solid #93c5fd',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                gap: 16,
+              }}
+            >
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                  <span className="pill" style={{ background: '#ecfdf5', color: '#047857', fontWeight: 800 }}>
+                    <BookOpen size={13} /> FREE TRACK
+                  </span>
+                  <span style={{ fontWeight: 800, color: '#047857', fontSize: '0.95rem' }}>₹0 / Forever</span>
+                </div>
+                <h3 style={{ fontSize: '1.35rem', margin: '0 0 8px' }}>Free Aspirant Portal</h3>
+                <p style={{ fontSize: '0.92rem', color: 'var(--text-secondary)', margin: '0 0 14px', lineHeight: 1.55 }}>
+                  Essential exam readiness with manually curated MCQs, daily Current Affairs, basic Mock Tests, and free notes.
+                </p>
+                <ul style={{ margin: 0, paddingLeft: 18, fontSize: '0.88rem', color: 'var(--text-secondary)', display: 'grid', gap: 6 }}>
+                  <li>Topic-wise Free MCQs &amp; standard explanations</li>
+                  <li>Daily Free practice &amp; basic Mini Mock Tests</li>
+                  <li>Bookmarks, Progress Report &amp; Free Study Notes</li>
+                </ul>
+              </div>
+              <Link href="/portal/free/" className="btn btn-primary" style={{ justifyContent: 'center' }}>
+                <Zap size={16} /> Free Aspirant – Start Free Learning
+              </Link>
+            </div>
+
+            {/* Premium Aspirant Card */}
+            <div
+              className="card"
+              style={{
+                padding: 26,
+                border: '2px solid #f59e0b',
+                background: 'linear-gradient(145deg, rgba(15, 39, 68, 0.04), rgba(245, 158, 11, 0.08))',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'space-between',
+                gap: 16,
+              }}
+            >
+              <div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+                  <span className="pill" style={{ background: '#fef3c7', color: '#b45309', fontWeight: 800 }}>
+                    <Crown size={13} /> PREMIUM PRO
+                  </span>
+                  <span style={{ fontWeight: 800, color: '#b45309', fontSize: '0.95rem' }}>Plans from ₹199</span>
+                </div>
+                <h3 style={{ fontSize: '1.35rem', margin: '0 0 8px' }}>Premium Aspirant Portal</h3>
+                <p style={{ fontSize: '0.92rem', color: 'var(--text-secondary)', margin: '0 0 14px', lineHeight: 1.55 }}>
+                  Unlock AI-powered question generation, 7 dedicated special subjects, full-length timed mock exams &amp; PYQ analytics.
+                </p>
+                <ul style={{ margin: 0, paddingLeft: 18, fontSize: '0.88rem', color: 'var(--text-secondary)', display: 'grid', gap: 6 }}>
+                  <li>AI Question Studio + Curated Premium Bank</li>
+                  <li>Odisha Special GK, UPSC GS, Banking, Teaching &amp; Reasoning</li>
+                  <li>Timed Mock Series, PYQs &amp; Interview Preparation</li>
+                </ul>
+              </div>
+              <Link
+                href="/portal/premium/"
+                className="btn btn-primary"
+                style={{ justifyContent: 'center', background: 'linear-gradient(135deg, #f59e0b, #d97706)' }}
+              >
+                <Crown size={16} /> Premium Aspirant – Unlock Advanced Learning
+              </Link>
             </div>
           </div>
         </div>

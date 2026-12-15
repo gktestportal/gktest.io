@@ -12,8 +12,11 @@ export const DIFFICULTY_POINTS = {
   Simple: 10,
   Easy: 10,
   Medium: 15,
+  Moderate: 15,
   Hard: 25,
+  Difficult: 25,
   'Very Difficult': 35,
+  Advanced: 35,
 };
 
 export const DIFFICULTY_LEVELS = ['Simple', 'Medium', 'Hard', 'Very Difficult'];

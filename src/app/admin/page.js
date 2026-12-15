@@ -6,6 +6,7 @@ import {
   Bot,
   CheckCircle2,
   Cpu,
+  Crown,
   Database,
   Download,
   FilePlus2,
@@ -57,6 +58,8 @@ import {
 } from '@/lib/emailTemplates';
 import { useQuiz } from '@/context/QuizContext';
 import AdminAnalyticsPanel from '@/components/AdminAnalyticsPanel';
+import AdminPortalsManager from '@/components/AdminPortalsManager';
+import { PREMIUM_SUBJECT_CATEGORIES } from '@/data/premiumResources';
 import {
   clearAdminSession,
   getCurrentUserRole,
@@ -71,6 +74,7 @@ const GEN_SETTINGS_KEY = 'gk_india_academy_gen_settings_v1';
 const SIDEBAR_ICONS = {
   layout: LayoutDashboard,
   chart: BarChart3,
+  crown: Crown,
   bot: Bot,
   filePlus: FilePlus2,
   key: KeyRound,
@@ -103,8 +107,11 @@ export default function AdminPage() {
   const {
     allQuestions,
     customQuestions,
+    pendingReviewQuestions,
     addCustomQuestion,
     addCustomQuestionsBatch,
+    approveQuestionDraft,
+    rejectQuestionDraft,
     updateCustomQuestion,
     deleteCustomQuestion,
   } = useQuiz();
@@ -121,6 +128,7 @@ export default function AdminPage() {
   const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'analytics' | 'ai-gen' | 'manual' | 'providers' | 'seo' | 'email'
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [bankFilter, setBankFilter] = useState('all'); // 'all' | 'ai' | 'admin' | 'builtin'
+  const [bankTierFilter, setBankTierFilter] = useState('all'); // 'all' | 'free' | 'premium'
   const [bankMainCat, setBankMainCat] = useState('All Subjects');
   const [bankSubCat, setBankSubCat] = useState('All Subcategories');
   const [bankSearch, setBankSearch] = useState('');
@@ -139,6 +147,7 @@ export default function AdminPage() {
   const [genError, setGenError] = useState('');
   const [drafts, setDrafts] = useState([]);
   const [selectedDraftIds, setSelectedDraftIds] = useState([]);
+  const [aiPublishTier, setAiPublishTier] = useState('premium');
   const [publishMsg, setPublishMsg] = useState('');
 
   // SEO & Ping state
@@ -159,6 +168,7 @@ export default function AdminPage() {
   // Manual Add MCQ state
   const [manMainCat, setManMainCat] = useState(MAIN_CATEGORIES[0]);
   const [manSubCat, setManSubCat] = useState(CATEGORY_TREE[MAIN_CATEGORIES[0]][0]);
+  const [manAccessTier, setManAccessTier] = useState('free');
   const [difficulty, setDifficulty] = useState('Medium');
   const [manAgeGroup, setManAgeGroup] = useState('All Ages');
   const [manEduLevel, setManEduLevel] = useState('Competitive Exams');
@@ -236,6 +246,8 @@ export default function AdminPage() {
       if (bankFilter === 'ai' && q.source !== 'ai' && !q.generatedBy) return false;
       if (bankFilter === 'admin' && (!isCustom || q.source === 'ai' || q.generatedBy)) return false;
       if (bankFilter === 'builtin' && isCustom) return false;
+      const tier = q.accessTier === 'premium' ? 'premium' : 'free';
+      if (bankTierFilter !== 'all' && tier !== bankTierFilter) return false;
       if (bankMainCat !== 'All Subjects' && q.mainCategory !== bankMainCat) return false;
       if (bankSubCat !== 'All Subcategories' && q.subCategory !== bankSubCat && q.subject !== bankSubCat) return false;
       if (bankSearch.trim()) {
@@ -245,7 +257,7 @@ export default function AdminPage() {
       }
       return true;
     });
-  }, [allQuestions, customQuestions, bankFilter, bankMainCat, bankSubCat, bankSearch]);
+  }, [allQuestions, customQuestions, bankFilter, bankTierFilter, bankMainCat, bankSubCat, bankSearch]);
 
   function updateGenSettings(patch) {
     setGenSettings((prev) => {
@@ -343,7 +355,8 @@ export default function AdminPage() {
 
   function handleManMainCatChange(val) {
     setManMainCat(val);
-    const subs = CATEGORY_TREE[val] || [];
+    const premCat = PREMIUM_SUBJECT_CATEGORIES.find((c) => c.name === val);
+    const subs = premCat ? premCat.topics : (CATEGORY_TREE[val] || []);
     setManSubCat(subs[0] || val);
   }
 
@@ -398,12 +411,14 @@ export default function AdminPage() {
   }
 
   async function handlePublishSelected() {
-    const toPublish = drafts.filter((d) => selectedDraftIds.includes(d.tempId));
+    const toPublish = drafts
+      .filter((d) => selectedDraftIds.includes(d.tempId))
+      .map((d) => ({ ...d, accessTier: aiPublishTier, approvalStatus: 'approved' }));
     if (toPublish.length === 0) return;
     addCustomQuestionsBatch(toPublish);
     setDrafts((prev) => prev.filter((d) => !selectedDraftIds.includes(d.tempId)));
     setSelectedDraftIds([]);
-    setPublishMsg(`Published ${toPublish.length} unique MCQ(s) & updated Sitemap XML (${sitemapUrlsCount + toPublish.length} URLs)!`);
+    setPublishMsg(`Published ${toPublish.length} unique ${aiPublishTier.toUpperCase()} MCQ(s) & updated Sitemap XML (${sitemapUrlsCount + toPublish.length} URLs)!`);
     handlePingSearchEngines();
     setTimeout(() => setPublishMsg(''), 5000);
   }
@@ -500,10 +515,13 @@ export default function AdminPage() {
 
   function handleEditQuestion(q) {
     setEditingId(q.id);
-    const mc = MAIN_CATEGORIES.includes(q.mainCategory) ? q.mainCategory : MAIN_CATEGORIES[0];
+    const isPremCat = PREMIUM_SUBJECT_CATEGORIES.some((c) => c.name === q.mainCategory);
+    const mc = isPremCat || MAIN_CATEGORIES.includes(q.mainCategory) ? q.mainCategory : MAIN_CATEGORIES[0];
     setManMainCat(mc);
-    const validSubs = CATEGORY_TREE[mc] || [];
+    const premObj = PREMIUM_SUBJECT_CATEGORIES.find((c) => c.name === mc);
+    const validSubs = premObj ? premObj.topics : (CATEGORY_TREE[mc] || []);
     setManSubCat(validSubs.includes(q.subCategory) ? q.subCategory : (validSubs[0] || q.subCategory || mc));
+    setManAccessTier(q.accessTier === 'premium' ? 'premium' : 'free');
     setDifficulty(DIFFICULTY_LEVELS.includes(q.difficulty) ? q.difficulty : 'Medium');
     setManAgeGroup(AGE_GROUPS.includes(q.ageGroup) ? q.ageGroup : 'All Ages');
     setManEduLevel(EDUCATION_LEVELS.includes(q.educationLevel) ? q.educationLevel : 'Competitive Exams');
@@ -538,6 +556,8 @@ export default function AdminPage() {
       mainCategory: manMainCat,
       subCategory: manSubCat,
       subject: manSubCat,
+      accessTier: manAccessTier,
+      approvalStatus: 'approved',
       difficulty,
       ageGroup: manAgeGroup,
       educationLevel: manEduLevel,
@@ -862,6 +882,14 @@ export default function AdminPage() {
               />
             )}
 
+            {activeTab === 'portals' && (
+              <AdminPortalsManager
+                pendingReviewQuestions={pendingReviewQuestions}
+                onApproveDraft={(id, tier) => approveQuestionDraft(id, tier)}
+                onRejectDraft={(id) => rejectQuestionDraft(id)}
+              />
+            )}
+
             {/* TAB 2: AI QUESTION STUDIO */}
             {activeTab === 'ai-gen' && (
               <div className="quiz-card">
@@ -1029,14 +1057,25 @@ export default function AdminPage() {
                       <h3 style={{ fontSize: '1.05rem', color: '#0f2744' }}>
                         Preview Generated MCQs ({selectedDraftIds.length}/{drafts.length} selected)
                       </h3>
-                      <button
-                        type="button"
-                        className="btn btn-primary"
-                        onClick={handlePublishSelected}
-                        disabled={selectedDraftIds.length === 0}
-                      >
-                        <Send size={15} /> Publish Selected &amp; Index Sitemap
-                      </button>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                        <select
+                          className="filter-select"
+                          value={aiPublishTier}
+                          onChange={(e) => setAiPublishTier(e.target.value)}
+                          aria-label="Target Portal Tier"
+                        >
+                          <option value="premium">Assign: Premium Portal Only</option>
+                          <option value="free">Assign: Free + Public Portal</option>
+                        </select>
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          onClick={handlePublishSelected}
+                          disabled={selectedDraftIds.length === 0}
+                        >
+                          <Send size={15} /> Publish Selected &amp; Index Sitemap
+                        </button>
+                      </div>
                     </div>
 
                     <div style={{ display: 'grid', gap: 12 }}>
@@ -1119,14 +1158,25 @@ export default function AdminPage() {
                   <form onSubmit={handleAddQuestion} style={{ display: 'grid', gap: 12 }}>
                     <div className="admin-form-grid">
                       <select className="filter-select" value={manMainCat} onChange={(e) => handleManMainCatChange(e.target.value)}>
-                        {MAIN_CATEGORIES.map((c) => (
-                          <option key={c} value={c}>{c}</option>
-                        ))}
+                        <optgroup label="Core Subjects">
+                          {MAIN_CATEGORIES.map((c) => (
+                            <option key={c} value={c}>{c}</option>
+                          ))}
+                        </optgroup>
+                        <optgroup label="7 Premium Special Subjects">
+                          {PREMIUM_SUBJECT_CATEGORIES.map((c) => (
+                            <option key={c.id} value={c.name}>{c.name}</option>
+                          ))}
+                        </optgroup>
                       </select>
                       <select className="filter-select" value={manSubCat} onChange={(e) => setManSubCat(e.target.value)}>
-                        {(CATEGORY_TREE[manMainCat] || []).map((sc) => (
+                        {(PREMIUM_SUBJECT_CATEGORIES.find((c) => c.name === manMainCat)?.topics || CATEGORY_TREE[manMainCat] || []).map((sc) => (
                           <option key={sc} value={sc}>{sc}</option>
                         ))}
+                      </select>
+                      <select className="filter-select" value={manAccessTier} onChange={(e) => setManAccessTier(e.target.value)}>
+                        <option value="free">Access: Free Portal (Public)</option>
+                        <option value="premium">Access: Premium Portal Only</option>
                       </select>
                       <select className="filter-select" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
                         {DIFFICULTY_LEVELS.map((d) => (
@@ -1188,6 +1238,11 @@ export default function AdminPage() {
                       <option value="admin">Admin Manual ({stats.manualCount})</option>
                       <option value="builtin">Starter Bank</option>
                     </select>
+                    <select className="filter-select" value={bankTierFilter} onChange={(e) => setBankTierFilter(e.target.value)}>
+                      <option value="all">All Access Tiers</option>
+                      <option value="free">Free Only</option>
+                      <option value="premium">Premium Only</option>
+                    </select>
                     <select
                       className="filter-select"
                       value={bankMainCat}
@@ -1241,7 +1296,21 @@ export default function AdminPage() {
                         }}
                       >
                         <div>
-                          <strong style={{ color: '#0f2744' }}>{q.question}</strong>
+                          <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginBottom: 4 }}>
+                            <span
+                              style={{
+                                fontSize: '0.7rem',
+                                fontWeight: 800,
+                                padding: '2px 8px',
+                                borderRadius: 999,
+                                background: q.accessTier === 'premium' ? '#fef3c7' : '#ecfdf5',
+                                color: q.accessTier === 'premium' ? '#b45309' : '#047857',
+                              }}
+                            >
+                              {q.accessTier === 'premium' ? 'PREMIUM' : 'FREE'}
+                            </span>
+                            <strong style={{ color: '#0f2744' }}>{q.question}</strong>
+                          </div>
                           <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: 2 }}>
                             {q.mainCategory || q.subject} › {q.subCategory || q.subject} • {q.difficulty} • {q.ageGroup || 'All Ages'} • {q.educationLevel || 'All Levels'}
                             {q.generatedBy ? ` • AI: ${q.generatedBy.toUpperCase()}` : ''}

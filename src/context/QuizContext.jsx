@@ -9,7 +9,9 @@ import {
 import { sendResendEmail } from '@/lib/resendEmail';
 import { winCelebrationTemplate } from '@/lib/emailTemplates';
 import { trackQuizAttempt, trackQuizComplete } from '@/lib/analyticsStore';
-import { getCurrentUserRole, isPrivilegedRole } from '@/config/navigation';
+import { ADMIN_SESSION_KEY, getCurrentUserRole, isPrivilegedRole, ROLE_CHANGED_EVENT } from '@/config/navigation';
+import { INITIAL_PREMIUM_QUESTIONS } from '@/data/premiumResources';
+import { fetchAccessContext, getStudentToken, SUBSCRIPTION_CHANGED_EVENT } from '@/lib/portalStore';
 
 const STORAGE_KEY = 'gk_india_academy_progress_v1';
 
@@ -62,26 +64,36 @@ export function QuizProvider({ children }) {
   const [state, setState] = useState(defaultProgress);
   const [hydrated, setHydrated] = useState(false);
   const [levelUpModal, setLevelUpModal] = useState(null);
+  const [accessContext, setAccessContext] = useState({
+    authenticated: false,
+    isAdmin: false,
+    isPremium: false,
+    tier: 'free',
+    student: null,
+    subscription: { tier: 'free', status: 'free', expiresAt: null },
+  });
 
-  useEffect(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw);
-        setState({ ...defaultProgress, ...parsed });
-      }
-    } catch (_) {}
-    setHydrated(true);
+  async function syncQuestionsAndAccess() {
+    const role = getCurrentUserRole();
+    const isAdmin = isPrivilegedRole(role);
+    const adminHeader = isAdmin ? ADMIN_AUTH_HEADER : '';
+    const ctx = await fetchAccessContext(adminHeader);
+    setAccessContext({ ...ctx, isAdmin: ctx.isAdmin || isAdmin, isPremium: ctx.isPremium || isAdmin });
 
-    // Sync any Cloudflare D1 database questions cleanly without overwriting local progress
-    fetch('/api/questions')
+    const headers = {};
+    const stuToken = getStudentToken();
+    if (stuToken) headers['X-Student-Token'] = stuToken;
+    if (isAdmin) headers['X-Admin-Auth'] = ADMIN_AUTH_HEADER;
+
+    const query = isAdmin ? '/api/questions?includePending=1' : '/api/questions';
+    fetch(query, { headers, cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (!data || !data.d1Connected) return;
         setState((prev) => {
           const existingMap = new Map(prev.customQuestions.map((q) => [q.id, q]));
           for (const dq of data.questions || []) {
-            if (!existingMap.has(dq.id)) existingMap.set(dq.id, dq);
+            existingMap.set(dq.id, dq);
           }
           const hiddenSet = new Set([...(prev.deletedQuestionIds || []), ...(data.hiddenIds || [])]);
           return {
@@ -92,6 +104,26 @@ export function QuizProvider({ children }) {
         });
       })
       .catch(() => {});
+  }
+
+  useEffect(() => {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        setState({ ...defaultProgress, ...parsed });
+      }
+    } catch (_) {}
+    setHydrated(true);
+    syncQuestionsAndAccess();
+
+    const onRefresh = () => syncQuestionsAndAccess();
+    window.addEventListener(SUBSCRIPTION_CHANGED_EVENT, onRefresh);
+    window.addEventListener(ROLE_CHANGED_EVENT, onRefresh);
+    return () => {
+      window.removeEventListener(SUBSCRIPTION_CHANGED_EVENT, onRefresh);
+      window.removeEventListener(ROLE_CHANGED_EVENT, onRefresh);
+    };
   }, []);
 
   useEffect(() => {
@@ -102,18 +134,50 @@ export function QuizProvider({ children }) {
   }, [state, hydrated]);
 
   const hiddenIds = new Set(state.deletedQuestionIds || []);
-  const allQuestions = [...state.customQuestions, ...INITIAL_QUESTIONS]
-    .filter((q) => !hiddenIds.has(q.id))
-    .map((q) => {
-      const mappedLegacy = q.mainCategory ? (LEGACY_CATEGORY_MAP[q.mainCategory] || q.mainCategory) : null;
-      return {
-        ...q,
-        mainCategory: mappedLegacy || inferMainCategory(q.subject),
-        subCategory: q.subCategory || q.subject,
-        ageGroup: q.ageGroup || 'All Ages',
-        educationLevel: q.educationLevel || 'Competitive Exams',
-      };
-    });
+  const canSeePremium = Boolean(accessContext.isPremium || accessContext.isAdmin);
+  const canSeePending = Boolean(accessContext.isAdmin);
+
+  const normalizedCustom = (state.customQuestions || []).map((q) => {
+    const mappedLegacy = q.mainCategory ? (LEGACY_CATEGORY_MAP[q.mainCategory] || q.mainCategory) : null;
+    return {
+      ...q,
+      mainCategory: mappedLegacy || inferMainCategory(q.subject),
+      subCategory: q.subCategory || q.subject,
+      ageGroup: q.ageGroup || 'All Ages',
+      educationLevel: q.educationLevel || 'Competitive Exams',
+      accessTier: q.accessTier === 'premium' ? 'premium' : 'free',
+      approvalStatus: q.approvalStatus || 'approved',
+    };
+  });
+
+  const starterFree = INITIAL_QUESTIONS.map((q) => ({
+    ...q,
+    mainCategory: (q.mainCategory && (LEGACY_CATEGORY_MAP[q.mainCategory] || q.mainCategory)) || inferMainCategory(q.subject),
+    subCategory: q.subCategory || q.subject,
+    ageGroup: q.ageGroup || 'All Ages',
+    educationLevel: q.educationLevel || 'Competitive Exams',
+    accessTier: 'free',
+    approvalStatus: 'approved',
+  }));
+
+  const starterPremium = canSeePremium ? INITIAL_PREMIUM_QUESTIONS : [];
+
+  const mergedQuestions = [...normalizedCustom, ...starterFree, ...starterPremium].filter((q) => !hiddenIds.has(q.id));
+
+  const freeQuestions = mergedQuestions.filter(
+    (q) => q.accessTier !== 'premium' && q.approvalStatus === 'approved'
+  );
+  const premiumQuestions = canSeePremium
+    ? mergedQuestions.filter((q) => q.accessTier === 'premium' && q.approvalStatus === 'approved')
+    : [];
+  const pendingReviewQuestions = canSeePending
+    ? mergedQuestions.filter((q) => q.approvalStatus === 'pending')
+    : [];
+
+  // Default public list exposes Free approved questions, plus Premium approved questions ONLY for verified Premium/Admin
+  const allQuestions = canSeePremium
+    ? mergedQuestions.filter((q) => q.approvalStatus === 'approved')
+    : freeQuestions;
   const levelInfo = getLevelInfo(state.points);
 
   function answerQuestion(question, selectedIndex) {
@@ -234,6 +298,8 @@ export function QuizProvider({ children }) {
     if (!isPrivilegedRole(getCurrentUserRole())) return null;
     const newQ = {
       ...q,
+      accessTier: q.accessTier === 'premium' ? 'premium' : 'free',
+      approvalStatus: q.approvalStatus || 'approved',
       source: q.source || 'admin',
       createdAt: new Date().toISOString(),
       id: (q.source === 'community' ? 'user-' : 'custom-') + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
@@ -251,27 +317,40 @@ export function QuizProvider({ children }) {
   }
 
   function addCustomQuestionsBatch(questions) {
-    if (!isPrivilegedRole(getCurrentUserRole())) return [];
+    if (!isPrivilegedRole(getCurrentUserRole()) && !accessContext.isPremium) return [];
+    const isAdmin = isPrivilegedRole(getCurrentUserRole());
     const now = Date.now();
     const stamped = questions.map((q, idx) => {
       const { tempId, ...rest } = q;
       return {
         ...rest,
+        accessTier: rest.accessTier === 'premium' ? 'premium' : 'free',
+        approvalStatus: rest.approvalStatus || (isAdmin ? 'approved' : 'pending'),
         source: rest.source || 'ai',
         createdAt: new Date().toISOString(),
-        id: `ai-${now.toString(36)}-${idx}`,
+        id: rest.id || `ai-${now.toString(36)}-${idx}`,
       };
     });
     setState((prev) => ({
       ...prev,
       customQuestions: [...stamped, ...prev.customQuestions],
     }));
-    fetch('/api/questions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Admin-Auth': ADMIN_AUTH_HEADER },
-      body: JSON.stringify({ questions: stamped }),
-    }).catch(() => {});
+    if (isAdmin) {
+      fetch('/api/questions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Auth': ADMIN_AUTH_HEADER },
+        body: JSON.stringify({ questions: stamped }),
+      }).catch(() => {});
+    }
     return stamped;
+  }
+
+  function approveQuestionDraft(id, accessTier = 'premium') {
+    updateCustomQuestion(id, { approvalStatus: 'approved', accessTier });
+  }
+
+  function rejectQuestionDraft(id) {
+    deleteCustomQuestion(id);
   }
 
   function updateCustomQuestion(id, updates) {
@@ -343,6 +422,11 @@ export function QuizProvider({ children }) {
       value={{
         ...state,
         allQuestions,
+        freeQuestions,
+        premiumQuestions,
+        pendingReviewQuestions,
+        accessContext,
+        refreshAccessContext: syncQuestionsAndAccess,
         levelInfo,
         hydrated,
         levelUpModal,
@@ -352,6 +436,8 @@ export function QuizProvider({ children }) {
         toggleBookmark,
         addCustomQuestion,
         addCustomQuestionsBatch,
+        approveQuestionDraft,
+        rejectQuestionDraft,
         updateCustomQuestion,
         deleteCustomQuestion,
         resetProgress,

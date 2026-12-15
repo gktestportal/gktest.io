@@ -23,6 +23,8 @@ export function collectSiteUrls(allQuestions = INITIAL_QUESTIONS, baseUrl = SITE
   const cleanBase = baseUrl.replace(/\/+$/, '');
   const staticPaths = [
     { path: '/', lastmod: '2026-12-15', priority: '1.0', changefreq: 'daily' },
+    { path: '/portal/free/', lastmod: '2026-12-15', priority: '0.9', changefreq: 'daily' },
+    { path: '/portal/premium/', lastmod: '2026-12-15', priority: '0.9', changefreq: 'weekly' },
     { path: '/subjects/', lastmod: '2026-12-15', priority: '0.9', changefreq: 'weekly' },
     { path: '/levels/', lastmod: '2026-12-14', priority: '0.8', changefreq: 'weekly' },
     { path: '/about/', lastmod: '2026-12-14', priority: '0.7', changefreq: 'monthly' },
@@ -55,8 +57,10 @@ export function collectSiteUrls(allQuestions = INITIAL_QUESTIONS, baseUrl = SITE
     }
   });
 
-  // Canonical Individual MCQ / Current Affairs pages
-  const sourceQuestions = allQuestions.length ? allQuestions : INITIAL_QUESTIONS;
+  // Canonical Individual MCQ / Current Affairs pages (public Free questions only)
+  const sourceQuestions = (allQuestions.length ? allQuestions : INITIAL_QUESTIONS).filter(
+    (q) => q && q.id && q.accessTier !== 'premium'
+  );
   sourceQuestions.forEach((q) => {
     if (!q?.id) return;
     const loc = `${cleanBase}/mcq/${encodeURIComponent(q.id)}/`;

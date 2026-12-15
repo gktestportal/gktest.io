@@ -9,6 +9,8 @@ export const ROLE_CHANGED_EVENT = 'gktest:role-changed';
 export const NAVIGATION_CONFIG = [
   // Top header public links
   { id: 'practice', href: '/', label: 'Practice MCQs', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
+  { id: 'free-portal', href: '/portal/free/', label: 'Free Portal', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
+  { id: 'premium-portal', href: '/portal/premium/', label: 'Premium Portal', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
   { id: 'subjects', href: '/subjects/', label: 'Subjects', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
   { id: 'levels', href: '/levels/', label: 'Levels', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
   { id: 'about', href: '/about/', label: 'About', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
@@ -26,6 +28,7 @@ export const NAVIGATION_CONFIG = [
   // Left sidebar management items (strictly 'admin' or 'ceo')
   { id: 'overview', label: 'Dashboard Home', iconKey: 'layout', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
   { id: 'analytics', label: 'Analytics System', iconKey: 'chart', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  { id: 'portals', label: 'Portals & Subscriptions', iconKey: 'crown', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
   { id: 'ai-gen', label: 'AI Question Studio', iconKey: 'bot', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
   { id: 'manual', label: 'Manual & Custom MCQ', iconKey: 'filePlus', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
   { id: 'providers', label: 'AI API Providers', iconKey: 'key', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
