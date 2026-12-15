@@ -393,7 +393,7 @@ Age Group: ${isDefaultAge ? 'General learners & aspirants' : ageGroup}
 Education Level: ${isDefaultEdu ? 'Mixed School to Graduate/Competitive' : educationLevel}${customFocus.trim() ? `\nExtra Note: ${customFocus.trim()}` : ''}${recentStems ? `\nDO NOT repeat or paraphrase any of these existing questions: ${recentStems}` : ''}
 
 Return strictly a JSON array matching this schema (use single quotes inside text if needed, never unescaped double quotes):
-[{"question":"...","options":["A","B","C","D"],"correctIndex":0,"explanation":"1 short sentence","exam":"tag","mainCategory":"${isDefaultCat ? 'Science' : mainCategory}","subCategory":"${isDefaultSub ? 'Physics' : subCategory}","difficulty":"${isDefaultDiff ? 'Medium' : difficulty}"}]`;
+[{"question":"...","options":["A","B","C","D"],"correctIndex":0,"explanation":"1 short sentence","exam":"tag","mainCategory":"${isDefaultCat ? 'Science & Technology' : mainCategory}","subCategory":"${isDefaultSub ? 'Physics' : subCategory}","difficulty":"${isDefaultDiff ? 'Medium' : difficulty}"}]`;
 
   const candidates = buildCandidateModels(providerId, availableModels, difficulty, model);
   const { text: raw, modelUsed } = await callWithFallback(providerId, apiKey, candidates, prompt, {

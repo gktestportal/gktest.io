@@ -26,18 +26,32 @@ const defaultProgress = {
 
 const QuizContext = createContext(null);
 
+const LEGACY_CATEGORY_MAP = {
+  Literature: 'Languages & Literature',
+  Mathematics: 'Mathematics & Reasoning',
+  Science: 'Science & Technology',
+  'AI & Technology': 'Science & Technology',
+  History: 'History & Heritage',
+  Geography: 'Geography & Environment',
+  India: 'Indian Studies & Politics',
+  'Politics & Law': 'Indian Studies & Politics',
+  Engineering: 'Engineering & Applied Science',
+};
+
 function inferMainCategory(subject = '') {
   const s = subject.toLowerCase();
-  if (s.includes('current affairs') || s === 'national' || s === 'international') return 'Current Affairs';
-  if (s.includes('literature') || s === 'hindi' || s === 'odia' || s === 'sanskrit' || s === 'english') return 'Literature';
-  if (s.includes('math') || s.includes('aptitude') || s.includes('algebra') || s.includes('geometry')) return 'Mathematics';
-  if (s.includes('polity') || s.includes('constitution') || s.includes('law')) return 'Politics & Law';
-  if (s.includes('history')) return 'History';
-  if (s.includes('geography')) return 'Geography';
-  if (s.includes('science') || s.includes('physics') || s.includes('chemistry') || s.includes('biology')) return 'Science';
-  if (s.includes('economy')) return 'India';
-  if (s.includes('computer') || s.includes('engineering')) return 'Engineering';
-  if (s.includes('ai') || s.includes('artificial intelligence')) return 'AI & Technology';
+  if (s.includes('current affairs') || s === 'national' || s.includes('scheme') || s.includes('appointment')) return 'Current Affairs';
+  if (s.includes('international relations') || s === 'un' || s.includes('organisations') || s.includes('diplomacy') || s.includes('global affairs')) return 'International Studies';
+  if (s === 'international') return 'Current Affairs';
+  if (s.includes('literature') || s.includes('grammar') || s === 'hindi' || s === 'odia' || s === 'sanskrit' || s.includes('english')) return 'Languages & Literature';
+  if (s.includes('math') || s.includes('aptitude') || s.includes('algebra') || s.includes('geometry') || s.includes('arithmetic') || s.includes('reasoning') || s.includes('statistic')) return 'Mathematics & Reasoning';
+  if (s.includes('economy') || s.includes('economics') || s.includes('banking') || s.includes('budget') || s.includes('tax') || s.includes('finance') || s.includes('financial')) return 'Economics & Finance';
+  if (s.includes('polity') || s.includes('constitution') || s.includes('governance') || s.includes('law') || s.includes('society')) return 'Indian Studies & Politics';
+  if (s.includes('history') || s.includes('ancient') || s.includes('medieval') || s.includes('archaeology') || s.includes('culture')) return 'History & Heritage';
+  if (s.includes('geography') || s.includes('ecology') || s.includes('climate') || s.includes('biodiversity') || s.includes('environment')) return 'Geography & Environment';
+  if (s.includes('civil') || s.includes('mechanical') || s.includes('electrical') || s.includes('electronics') || s.includes('architecture') || s.includes('engineering')) return 'Engineering & Applied Science';
+  if (s.includes('sport') || s.includes('game') || s.includes('trophy') || s.includes('trophies') || s.includes('championship') || s.includes('award') || s.includes('honour')) return 'Sports & Awards';
+  if (s.includes('science') || s.includes('physics') || s.includes('chemistry') || s.includes('biology') || s.includes('computer') || s.includes('space') || s.includes('invention') || s === 'ai') return 'Science & Technology';
   return 'General Knowledge';
 }
 
@@ -89,13 +103,16 @@ export function QuizProvider({ children }) {
   const hiddenIds = new Set(state.deletedQuestionIds || []);
   const allQuestions = [...state.customQuestions, ...INITIAL_QUESTIONS]
     .filter((q) => !hiddenIds.has(q.id))
-    .map((q) => ({
-      ...q,
-      mainCategory: q.mainCategory || inferMainCategory(q.subject),
-      subCategory: q.subCategory || q.subject,
-      ageGroup: q.ageGroup || 'All Ages',
-      educationLevel: q.educationLevel || 'Competitive Exams',
-    }));
+    .map((q) => {
+      const mappedLegacy = q.mainCategory ? (LEGACY_CATEGORY_MAP[q.mainCategory] || q.mainCategory) : null;
+      return {
+        ...q,
+        mainCategory: mappedLegacy || inferMainCategory(q.subject),
+        subCategory: q.subCategory || q.subject,
+        ageGroup: q.ageGroup || 'All Ages',
+        educationLevel: q.educationLevel || 'Competitive Exams',
+      };
+    });
   const levelInfo = getLevelInfo(state.points);
 
   function answerQuestion(question, selectedIndex) {

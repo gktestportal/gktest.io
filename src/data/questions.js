@@ -19,17 +19,18 @@ export const DIFFICULTY_POINTS = {
 export const DIFFICULTY_LEVELS = ['Simple', 'Medium', 'Hard', 'Very Difficult'];
 
 export const CATEGORY_TREE = {
-  'Current Affairs': ['National', 'International'],
-  Literature: ['English', 'Hindi', 'Odia', 'Sanskrit'],
-  Mathematics: ['Arithmetic & Number System', 'Algebra', 'Geometry & Trigonometry', 'Probability & Statistics', 'Quantitative Aptitude', 'Calculus & Logic'],
-  Science: ['Physics', 'Chemistry', 'Biology', 'Space & Astronomy', 'Environmental Science'],
-  History: ['Ancient India', 'Medieval India', 'Modern India', 'World History', 'Art & Culture'],
-  Engineering: ['Computer Science', 'Mechanical Engineering', 'Electrical & Electronics', 'Civil Engineering', 'Software & Systems'],
-  'AI & Technology': ['Artificial Intelligence', 'Machine Learning', 'Cybersecurity', 'Cloud & Web', 'Robotics'],
-  India: ['Indian Constitution', 'Government Schemes', 'Indian Economy', 'Awards & Sports'],
-  Geography: ['Indian Geography', 'World Geography', 'Rivers & Mountains', 'Climate & Ecology'],
-  'Politics & Law': ['Indian Polity', 'Constitution', 'Public Administration', 'International Relations', 'Legal Studies'],
-  'General Knowledge': ['Static GK', 'English & Reasoning'],
+  'Current Affairs': ['National', 'International', 'Government Schemes', 'Appointments', 'Events'],
+  'Languages & Literature': ['English', 'Hindi', 'Odia', 'Sanskrit', 'World Literature', 'Grammar'],
+  'Mathematics & Reasoning': ['Arithmetic', 'Algebra', 'Geometry', 'Statistics', 'Logical Reasoning'],
+  'Science & Technology': ['Physics', 'Chemistry', 'Biology', 'AI', 'Space Science', 'Inventions', 'Computer Science'],
+  'History & Heritage': ['Ancient', 'Medieval', 'Modern History', 'World History', 'Archaeology', 'Culture'],
+  'Geography & Environment': ['Physical', 'Indian', 'World Geography', 'Ecology', 'Climate', 'Biodiversity'],
+  'Indian Studies & Politics': ['Indian Constitution', 'Polity', 'Governance', 'Law', 'Economy', 'Society'],
+  'Economics & Finance': ['Microeconomics', 'Macroeconomics', 'Banking', 'Budget', 'Taxation', 'Financial Awareness'],
+  'Engineering & Applied Science': ['Civil', 'Mechanical', 'Electrical', 'Electronics', 'Architecture', 'Applied Technology'],
+  'Sports & Awards': ['Sports', 'Games', 'Trophies', 'Championships', 'Awards', 'Honours', 'Personalities'],
+  'International Studies': ['International Relations', 'Organisations', 'UN', 'Global Affairs', 'Diplomacy'],
+  'General Knowledge': ['Static GK', 'Important Facts', 'Famous Personalities', 'Books', 'Places', 'Miscellaneous'],
 };
 
 export const MAIN_CATEGORIES = Object.keys(CATEGORY_TREE);
@@ -66,21 +67,8 @@ export const EDUCATION_LEVELS = [
 
 export const SUBJECTS = [
   'All Subjects',
-  'Indian Polity',
-  'Indian History',
-  'Indian Geography',
-  'Indian Economy',
-  'General Science',
-  'Current Affairs',
-  'Static GK',
-  'Mathematics & Aptitude',
-  'English & Reasoning',
-  'Physics',
-  'Chemistry',
-  'Biology',
-  'Computer Science',
-  'Artificial Intelligence',
-  'Constitution',
+  ...Object.keys(CATEGORY_TREE),
+  ...Object.values(CATEGORY_TREE).flat(),
 ];
 
 export const BADGES = [
@@ -334,9 +322,9 @@ export const INITIAL_QUESTIONS = [
   },
   {
     id: 'q-20',
-    mainCategory: 'Current Affairs',
-    subCategory: 'International',
-    subject: 'International',
+    mainCategory: 'International Studies',
+    subCategory: 'UN',
+    subject: 'UN',
     difficulty: 'Medium',
     exam: 'UPSC / SSC / Banking',
     question: 'Where is the headquarters of the International Court of Justice (ICJ), the principal judicial organ of the United Nations, located?',
@@ -346,7 +334,7 @@ export const INITIAL_QUESTIONS = [
   },
   {
     id: 'q-21',
-    mainCategory: 'Literature',
+    mainCategory: 'Languages & Literature',
     subCategory: 'English',
     subject: 'English',
     difficulty: 'Simple',
@@ -358,7 +346,7 @@ export const INITIAL_QUESTIONS = [
   },
   {
     id: 'q-22',
-    mainCategory: 'Literature',
+    mainCategory: 'Languages & Literature',
     subCategory: 'Hindi',
     subject: 'Hindi',
     difficulty: 'Simple',
@@ -370,7 +358,7 @@ export const INITIAL_QUESTIONS = [
   },
   {
     id: 'q-23',
-    mainCategory: 'Literature',
+    mainCategory: 'Languages & Literature',
     subCategory: 'Odia',
     subject: 'Odia',
     difficulty: 'Medium',
@@ -382,7 +370,7 @@ export const INITIAL_QUESTIONS = [
   },
   {
     id: 'q-24',
-    mainCategory: 'Literature',
+    mainCategory: 'Languages & Literature',
     subCategory: 'Sanskrit',
     subject: 'Sanskrit',
     difficulty: 'Simple',
@@ -391,5 +379,34 @@ export const INITIAL_QUESTIONS = [
     options: ['Bhasa', 'Bhavabhuti', 'Kalidasa', 'Banabhatta'],
     correctIndex: 2,
     explanation: 'Mahakavi Kalidasa wrote "Abhijnanashakuntalam", one of the greatest works of classical Sanskrit literature.',
+  },
+  {
+    id: 'q-25',
+    mainCategory: 'Engineering & Applied Science',
+    subCategory: 'Electrical',
+    subject: 'Electrical',
+    difficulty: 'Simple',
+    exam: 'SSC JE / RRB JE / GATE',
+    question: 'Which device is used to step up or step down alternating current (AC) voltage using electromagnetic induction?',
+    options: ['Rectifier', 'Transformer', 'Inverter', 'Commutator'],
+    correctIndex: 1,
+    explanation: 'A transformer transfers electrical energy between circuits via mutual electromagnetic induction to step AC voltage up or down.',
+  },
+  {
+    id: 'q-26',
+    mainCategory: 'Sports & Awards',
+    subCategory: 'Awards',
+    subject: 'Awards',
+    difficulty: 'Simple',
+    exam: 'SSC / Railway / Banking',
+    question: 'Which is India’s highest sporting honour awarded annually by the Ministry of Youth Affairs and Sports?',
+    options: [
+      'Arjuna Award',
+      'Dronacharya Award',
+      'Major Dhyan Chand Khel Ratna Award',
+      'Dhyan Chand Award',
+    ],
+    correctIndex: 2,
+    explanation: 'The Major Dhyan Chand Khel Ratna Award (formerly Rajiv Gandhi Khel Ratna) is India’s highest sporting honour.',
   },
 ];

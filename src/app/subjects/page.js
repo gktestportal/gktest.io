@@ -8,15 +8,16 @@ import { useQuiz } from '@/context/QuizContext';
 
 const SUBJECT_ICONS = {
   'Current Affairs': '📰',
-  Literature: '📖',
-  Mathematics: '📐',
-  Science: '🔬',
-  History: '🏛️',
-  Engineering: '⚙️',
-  'AI & Technology': '🤖',
-  India: '🇮🇳',
-  Geography: '🌍',
-  'Politics & Law': '⚖️',
+  'Languages & Literature': '📖',
+  'Mathematics & Reasoning': '📐',
+  'Science & Technology': '🔬',
+  'History & Heritage': '🏛️',
+  'Geography & Environment': '🌍',
+  'Indian Studies & Politics': '🇮🇳',
+  'Economics & Finance': '💰',
+  'Engineering & Applied Science': '⚙️',
+  'Sports & Awards': '🏆',
+  'International Studies': '🌐',
   'General Knowledge': '📚',
 };
 
@@ -75,7 +76,7 @@ export default function SubjectsPage() {
             Explore All Subjects, Topics &amp; Subcategories
           </h1>
           <p style={{ color: 'var(--text-body)', marginBottom: 18 }}>
-            Browse every GK subject including <strong>Current Affairs (National &amp; International)</strong>, <strong>Literature (English, Hindi, Odia &amp; Sanskrit)</strong>, Mathematics, Science, History, Engineering, AI, and Indian Polity.
+            Browse all 12 subjects and subcategories across <strong>Current Affairs</strong>, <strong>Languages &amp; Literature</strong>, <strong>Mathematics &amp; Reasoning</strong>, <strong>Science &amp; Technology</strong>, <strong>History &amp; Heritage</strong>, <strong>Geography &amp; Environment</strong>, <strong>Indian Studies &amp; Politics</strong>, <strong>Economics &amp; Finance</strong>, <strong>Engineering &amp; Applied Science</strong>, <strong>Sports &amp; Awards</strong>, <strong>International Studies</strong>, and <strong>General Knowledge</strong>.
           </p>
 
           <form onSubmit={handleSearchSubmit} style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>

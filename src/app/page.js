@@ -203,15 +203,16 @@ export default function HomePage() {
   const keys = ['A', 'B', 'C', 'D'];
   const catIcons = {
     'Current Affairs': '📰',
-    Literature: '📖',
-    Mathematics: '📐',
-    Science: '🔬',
-    History: '🏛️',
-    Engineering: '⚙️',
-    'AI & Technology': '🤖',
-    India: '🇮🇳',
-    Geography: '🌍',
-    'Politics & Law': '⚖️',
+    'Languages & Literature': '📖',
+    'Mathematics & Reasoning': '📐',
+    'Science & Technology': '🔬',
+    'History & Heritage': '🏛️',
+    'Geography & Environment': '🌍',
+    'Indian Studies & Politics': '🇮🇳',
+    'Economics & Finance': '💰',
+    'Engineering & Applied Science': '⚙️',
+    'Sports & Awards': '🏆',
+    'International Studies': '🌐',
     'General Knowledge': '📚',
   };
 
@@ -245,7 +246,7 @@ export default function HomePage() {
             </div>
             <div className="hero-trust-row">
               <span className="hero-trust-item">
-                <Layers size={15} color="#2563eb" /> 9 Core Categories
+                <Layers size={15} color="#2563eb" /> 12 Core Subjects
               </span>
               <span className="hero-trust-item">
                 <Trophy size={15} color="#d97706" /> 7 Progressive Levels
