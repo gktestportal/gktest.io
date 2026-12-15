@@ -24,6 +24,9 @@ export const metadata = {
   icons: {
     icon: '/favicon.svg',
   },
+  verification: {
+    google: 'm-M8cTv8u-EcFT1YecaRbqiPDb-OrGUW5-knNt5XGpQ',
+  },
 };
 
 export default function RootLayout({ children }) {
