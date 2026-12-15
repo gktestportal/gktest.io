@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { BookOpen, Layers, Search, Sparkles, ArrowRight } from 'lucide-react';
 import { CATEGORY_TREE, MAIN_CATEGORIES } from '@/data/questions';
+import { slugify } from '@/lib/seoSitemap';
 import { useQuiz } from '@/context/QuizContext';
 
 const SUBJECT_ICONS = {
@@ -144,12 +145,12 @@ export default function SubjectsPage() {
                   </div>
                 </div>
 
-                <div style={{ paddingTop: 10, borderTop: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <div style={{ paddingTop: 10, borderTop: '1px solid var(--border)', display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
                   <Link
-                    href={`/?category=${encodeURIComponent(cat.name)}#quiz-arena`}
+                    href={`/subjects/${slugify(cat.name)}/`}
                     style={{ fontSize: '0.86rem', fontWeight: 700, color: 'var(--blue-accent)', display: 'inline-flex', alignItems: 'center', gap: 6 }}
                   >
-                    <Sparkles size={14} /> Practice All {cat.name} <ArrowRight size={14} />
+                    <Sparkles size={14} /> {cat.name} Study Guide &amp; MCQs <ArrowRight size={14} />
                   </Link>
                 </div>
               </div>

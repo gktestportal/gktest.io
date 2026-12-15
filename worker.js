@@ -392,6 +392,22 @@ export default {
       }
     }
 
+    // Explicit Content-Type headers for SEO sitemap.xml and robots.txt
+    if (url.pathname === '/sitemap.xml') {
+      const assetRes = await env.ASSETS.fetch(request);
+      const headers = new Headers(assetRes.headers);
+      headers.set('Content-Type', 'application/xml; charset=utf-8');
+      headers.set('Cache-Control', 'public, max-age=300');
+      return new Response(assetRes.body, { status: assetRes.status, headers });
+    }
+
+    if (url.pathname === '/robots.txt') {
+      const assetRes = await env.ASSETS.fetch(request);
+      const headers = new Headers(assetRes.headers);
+      headers.set('Content-Type', 'text/plain; charset=utf-8');
+      return new Response(assetRes.body, { status: assetRes.status, headers });
+    }
+
     return env.ASSETS.fetch(request);
   },
 };

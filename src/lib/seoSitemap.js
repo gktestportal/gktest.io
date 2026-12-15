@@ -1,4 +1,4 @@
-import { CATEGORY_TREE } from '@/data/questions';
+import { INITIAL_QUESTIONS, MAIN_CATEGORIES } from '@/data/questions';
 
 export const SITE_URL = 'https://gktest.io';
 
@@ -10,66 +10,79 @@ export function slugify(text = '') {
     .replace(/(^-|-$)/g, '');
 }
 
-export function collectSiteUrls(allQuestions = [], baseUrl = SITE_URL) {
+function escapeXml(str = '') {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&apos;');
+}
+
+export function collectSiteUrls(allQuestions = INITIAL_QUESTIONS, baseUrl = SITE_URL) {
   const cleanBase = baseUrl.replace(/\/+$/, '');
   const staticPaths = [
-    { path: '/', priority: '1.0', changefreq: 'daily' },
-    { path: '/subjects/', priority: '0.9', changefreq: 'weekly' },
-    { path: '/levels/', priority: '0.9', changefreq: 'weekly' },
-    { path: '/about/', priority: '0.8', changefreq: 'monthly' },
-    { path: '/contact/', priority: '0.8', changefreq: 'monthly' },
-    { path: '/account/', priority: '0.7', changefreq: 'monthly' },
-    { path: '/privacy-policy/', priority: '0.5', changefreq: 'yearly' },
-    { path: '/terms/', priority: '0.5', changefreq: 'yearly' },
-    { path: '/disclaimer/', priority: '0.5', changefreq: 'yearly' },
+    { path: '/', lastmod: '2026-12-15', priority: '1.0', changefreq: 'daily' },
+    { path: '/subjects/', lastmod: '2026-12-15', priority: '0.9', changefreq: 'weekly' },
+    { path: '/levels/', lastmod: '2026-12-14', priority: '0.8', changefreq: 'weekly' },
+    { path: '/about/', lastmod: '2026-12-14', priority: '0.7', changefreq: 'monthly' },
+    { path: '/contact/', lastmod: '2026-12-14', priority: '0.7', changefreq: 'monthly' },
+    { path: '/privacy-policy/', lastmod: '2026-12-15', priority: '0.4', changefreq: 'yearly' },
+    { path: '/terms/', lastmod: '2026-12-14', priority: '0.4', changefreq: 'yearly' },
+    { path: '/disclaimer/', lastmod: '2026-12-14', priority: '0.4', changefreq: 'yearly' },
   ];
 
   const urls = staticPaths.map((item) => ({
     loc: `${cleanBase}${item.path}`,
+    lastmod: item.lastmod,
     priority: item.priority,
     changefreq: item.changefreq,
   }));
 
   const seen = new Set(urls.map((u) => u.loc));
 
-  // Add Main Category & Sub-Category SEO links
-  Object.entries(CATEGORY_TREE).forEach(([cat, subs]) => {
-    const catUrl = `${cleanBase}/?category=${encodeURIComponent(cat)}`;
-    if (!seen.has(catUrl)) {
-      seen.add(catUrl);
-      urls.push({ loc: catUrl, priority: '0.8', changefreq: 'daily' });
+  // Canonical Subject Study pages (no homepage filter query URLs)
+  MAIN_CATEGORIES.forEach((cat) => {
+    const loc = `${cleanBase}/subjects/${slugify(cat)}/`;
+    if (!seen.has(loc)) {
+      seen.add(loc);
+      urls.push({
+        loc,
+        lastmod: cat === 'Current Affairs' || cat === 'Languages & Literature' ? '2026-12-15' : '2026-12-14',
+        priority: '0.8',
+        changefreq: 'weekly',
+      });
     }
-    subs.forEach((sub) => {
-      const subUrl = `${cleanBase}/?category=${encodeURIComponent(cat)}&amp;topic=${encodeURIComponent(sub)}`;
-      if (!seen.has(subUrl)) {
-        seen.add(subUrl);
-        urls.push({ loc: subUrl, priority: '0.7', changefreq: 'daily' });
-      }
-    });
   });
 
-  // Add links for generated/custom questions
-  allQuestions.forEach((q) => {
-    const cat = q.mainCategory || 'General Knowledge';
-    const sub = q.subCategory || q.subject || 'Static GK';
-    const qUrl = `${cleanBase}/?category=${encodeURIComponent(cat)}&amp;topic=${encodeURIComponent(sub)}&amp;q=${encodeURIComponent(slugify(q.question).slice(0, 48))}`;
-    if (!seen.has(qUrl)) {
-      seen.add(qUrl);
-      urls.push({ loc: qUrl, priority: '0.6', changefreq: 'weekly' });
+  // Canonical Individual MCQ / Current Affairs pages
+  const sourceQuestions = allQuestions.length ? allQuestions : INITIAL_QUESTIONS;
+  sourceQuestions.forEach((q) => {
+    if (!q?.id) return;
+    const loc = `${cleanBase}/mcq/${encodeURIComponent(q.id)}/`;
+    if (!seen.has(loc)) {
+      seen.add(loc);
+      const dt = q.updatedAt || q.createdAt || '2026-12-14';
+      const lastmod = String(dt).slice(0, 10);
+      urls.push({
+        loc,
+        lastmod,
+        priority: '0.7',
+        changefreq: 'monthly',
+      });
     }
   });
 
   return urls;
 }
 
-export function buildSitemapXml(allQuestions = [], baseUrl = SITE_URL) {
-  const today = new Date().toISOString().split('T')[0];
+export function buildSitemapXml(allQuestions = INITIAL_QUESTIONS, baseUrl = SITE_URL) {
   const urls = collectSiteUrls(allQuestions, baseUrl);
   const body = urls
     .map(
       (u) => `  <url>
-    <loc>${u.loc}</loc>
-    <lastmod>${today}</lastmod>
+    <loc>${escapeXml(u.loc)}</loc>
+    <lastmod>${escapeXml(u.lastmod)}</lastmod>
     <changefreq>${u.changefreq}</changefreq>
     <priority>${u.priority}</priority>
   </url>`
