@@ -16,8 +16,10 @@ import {
   Lock,
   LogOut,
   Mail,
+  Pencil,
   Plus,
   RefreshCw,
+  Search,
   Send,
   ShieldCheck,
   Sparkles,
@@ -84,6 +86,7 @@ export default function AdminPage() {
     customQuestions,
     addCustomQuestion,
     addCustomQuestionsBatch,
+    updateCustomQuestion,
     deleteCustomQuestion,
   } = useQuiz();
 
@@ -94,9 +97,12 @@ export default function AdminPage() {
   const [error, setError] = useState('');
 
   // Left-sidebar active section
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'ai-gen' | 'manual' | 'providers' | 'seo' | 'email'
-  const [bankFilter, setBankFilter] = useState('all'); // 'all' | 'ai' | 'community' | 'admin'
+  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'analytics' | 'ai-gen' | 'manual' | 'providers' | 'seo' | 'email'
+  const [bankFilter, setBankFilter] = useState('all'); // 'all' | 'ai' | 'admin' | 'builtin'
+  const [bankMainCat, setBankMainCat] = useState('All Subjects');
+  const [bankSubCat, setBankSubCat] = useState('All Subcategories');
   const [bankSearch, setBankSearch] = useState('');
+  const [editingId, setEditingId] = useState(null);
 
   // AI Provider configs
   const [aiConfigs, setAiConfigs] = useState(buildDefaultAiConfig);
@@ -202,17 +208,21 @@ export default function AdminPage() {
   }, [allQuestions, customQuestions, aiConfigs]);
 
   const filteredBank = useMemo(() => {
-    return customQuestions.filter((q) => {
+    return allQuestions.filter((q) => {
+      const isCustom = customQuestions.some((cq) => cq.id === q.id);
       if (bankFilter === 'ai' && q.source !== 'ai' && !q.generatedBy) return false;
-      if (bankFilter === 'admin' && (q.source === 'ai' || q.generatedBy)) return false;
+      if (bankFilter === 'admin' && (!isCustom || q.source === 'ai' || q.generatedBy)) return false;
+      if (bankFilter === 'builtin' && isCustom) return false;
+      if (bankMainCat !== 'All Subjects' && q.mainCategory !== bankMainCat) return false;
+      if (bankSubCat !== 'All Subcategories' && q.subCategory !== bankSubCat && q.subject !== bankSubCat) return false;
       if (bankSearch.trim()) {
         const s = bankSearch.trim().toLowerCase();
-        const blob = `${q.question} ${q.mainCategory || ''} ${q.subCategory || ''}`.toLowerCase();
+        const blob = `${q.question} ${q.mainCategory || ''} ${q.subCategory || ''} ${q.subject || ''} ${q.explanation || ''} ${q.exam || ''}`.toLowerCase();
         if (!blob.includes(s)) return false;
       }
       return true;
     });
-  }, [customQuestions, bankFilter, bankSearch]);
+  }, [allQuestions, customQuestions, bankFilter, bankMainCat, bankSubCat, bankSearch]);
 
   function updateGenSettings(patch) {
     setGenSettings((prev) => {
@@ -466,10 +476,41 @@ export default function AdminPage() {
     } catch (_) {}
   }
 
+  function handleEditQuestion(q) {
+    setEditingId(q.id);
+    const mc = MAIN_CATEGORIES.includes(q.mainCategory) ? q.mainCategory : MAIN_CATEGORIES[0];
+    setManMainCat(mc);
+    const validSubs = CATEGORY_TREE[mc] || [];
+    setManSubCat(validSubs.includes(q.subCategory) ? q.subCategory : (validSubs[0] || q.subCategory || mc));
+    setDifficulty(DIFFICULTY_LEVELS.includes(q.difficulty) ? q.difficulty : 'Medium');
+    setManAgeGroup(AGE_GROUPS.includes(q.ageGroup) ? q.ageGroup : 'All Ages');
+    setManEduLevel(EDUCATION_LEVELS.includes(q.educationLevel) ? q.educationLevel : 'Competitive Exams');
+    setExam(q.exam || 'All Exams');
+    setQuestion(q.question || '');
+    setOptA(q.options?.[0] || '');
+    setOptB(q.options?.[1] || '');
+    setOptC(q.options?.[2] || '');
+    setOptD(q.options?.[3] || '');
+    setCorrectIndex(Number(q.correctIndex || 0));
+    setExplanation(q.explanation || '');
+    setSavedMsg('');
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function handleCancelEdit() {
+    setEditingId(null);
+    setQuestion('');
+    setOptA('');
+    setOptB('');
+    setOptC('');
+    setOptD('');
+    setExplanation('');
+  }
+
   function handleAddQuestion(e) {
     e.preventDefault();
     if (!question.trim() || !optA.trim() || !optB.trim() || !optC.trim() || !optD.trim()) return;
-    addCustomQuestion({
+    const payload = {
       source: 'admin',
       submittedBy: 'Admin',
       mainCategory: manMainCat,
@@ -483,14 +524,21 @@ export default function AdminPage() {
       options: [optA.trim(), optB.trim(), optC.trim(), optD.trim()],
       correctIndex: Number(correctIndex),
       explanation: explanation.trim() || 'Verified GK India Academy answer.',
-    });
+    };
+    if (editingId) {
+      updateCustomQuestion(editingId, payload);
+      setEditingId(null);
+      setSavedMsg(`Updated MCQ under "${manMainCat} › ${manSubCat}"!`);
+    } else {
+      addCustomQuestion(payload);
+      setSavedMsg(`Added MCQ under "${manMainCat} › ${manSubCat}"!`);
+    }
     setQuestion('');
     setOptA('');
     setOptB('');
     setOptC('');
     setOptD('');
     setExplanation('');
-    setSavedMsg('Question added to the Quiz Arena!');
     setTimeout(() => setSavedMsg(''), 3000);
   }
 
@@ -966,7 +1014,16 @@ export default function AdminPage() {
             {activeTab === 'manual' && (
               <>
                 <div className="quiz-card" style={{ marginBottom: 24 }}>
-                  <h1 style={{ fontSize: '1.3rem', color: '#0f2744', marginBottom: 14 }}>Add New MCQ Manually</h1>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
+                    <h1 style={{ fontSize: '1.3rem', color: '#0f2744' }}>
+                      {editingId ? 'Edit MCQ' : 'Add New MCQ Under Any Subject & Subcategory'}
+                    </h1>
+                    {editingId && (
+                      <button type="button" className="btn btn-secondary" onClick={handleCancelEdit}>
+                        Cancel Edit
+                      </button>
+                    )}
+                  </div>
                   {savedMsg && (
                     <div style={{ background: '#ecfdf5', color: '#065f46', padding: 10, borderRadius: 8, marginBottom: 14, fontWeight: 700 }}>
                       {savedMsg}
@@ -1017,7 +1074,7 @@ export default function AdminPage() {
                       </select>
                       <input className="filter-input" placeholder="Explanation" value={explanation} onChange={(e) => setExplanation(e.target.value)} />
                       <button type="submit" className="btn btn-primary">
-                        <Plus size={16} /> Add MCQ
+                        {editingId ? <><CheckCircle2 size={16} /> Save Changes</> : <><Plus size={16} /> Add MCQ</>}
                       </button>
                     </div>
                   </form>
@@ -1026,26 +1083,62 @@ export default function AdminPage() {
                 <div className="quiz-card">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
                     <h2 style={{ fontSize: '1.15rem', color: '#0f2744' }}>
-                      Published AI &amp; Manual Questions ({filteredBank.length})
+                      Manage Subjects, Subcategories &amp; MCQs ({filteredBank.length})
                     </h2>
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      <select className="filter-select" value={bankFilter} onChange={(e) => setBankFilter(e.target.value)}>
-                        <option value="all">All Sources</option>
-                        <option value="ai">AI Generated ({stats.aiCount})</option>
-                        <option value="admin">Admin Manual ({stats.manualCount})</option>
-                      </select>
+                  </div>
+
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      setBankSearch((s) => s.trim());
+                    }}
+                    className="admin-form-grid"
+                    style={{ marginBottom: 16 }}
+                  >
+                    <select className="filter-select" value={bankFilter} onChange={(e) => setBankFilter(e.target.value)}>
+                      <option value="all">All Sources ({allQuestions.length})</option>
+                      <option value="ai">AI Generated ({stats.aiCount})</option>
+                      <option value="admin">Admin Manual ({stats.manualCount})</option>
+                      <option value="builtin">Starter Bank</option>
+                    </select>
+                    <select
+                      className="filter-select"
+                      value={bankMainCat}
+                      onChange={(e) => {
+                        setBankMainCat(e.target.value);
+                        setBankSubCat('All Subcategories');
+                      }}
+                    >
+                      <option value="All Subjects">All Subjects</option>
+                      {MAIN_CATEGORIES.map((c) => (
+                        <option key={c} value={c}>{c}</option>
+                      ))}
+                    </select>
+                    <select className="filter-select" value={bankSubCat} onChange={(e) => setBankSubCat(e.target.value)}>
+                      <option value="All Subcategories">All Subcategories</option>
+                      {(bankMainCat !== 'All Subjects' && CATEGORY_TREE[bankMainCat]
+                        ? CATEGORY_TREE[bankMainCat]
+                        : Object.values(CATEGORY_TREE).flat()
+                      ).map((sc) => (
+                        <option key={sc} value={sc}>{sc}</option>
+                      ))}
+                    </select>
+                    <div style={{ display: 'flex', gap: 6 }}>
                       <input
                         className="filter-input"
-                        placeholder="Search entries..."
+                        placeholder="Search subject, topic, MCQ..."
                         value={bankSearch}
                         onChange={(e) => setBankSearch(e.target.value)}
                       />
+                      <button type="submit" className="btn btn-primary" style={{ padding: '10px 14px', flexShrink: 0 }} aria-label="Search Question Bank">
+                        <Search size={15} />
+                      </button>
                     </div>
-                  </div>
+                  </form>
 
                   {filteredBank.length === 0 ? (
                     <div style={{ color: '#64748b', fontSize: '0.9rem', padding: '16px 0' }}>
-                      No custom questions match this filter yet.
+                      No MCQs match this subject/subcategory filter yet.
                     </div>
                   ) : (
                     filteredBank.map((q) => (
@@ -1064,13 +1157,17 @@ export default function AdminPage() {
                           <strong style={{ color: '#0f2744' }}>{q.question}</strong>
                           <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: 2 }}>
                             {q.mainCategory || q.subject} › {q.subCategory || q.subject} • {q.difficulty} • {q.ageGroup || 'All Ages'} • {q.educationLevel || 'All Levels'}
-                            {q.source === 'community' ? ` • Contributor: ${q.submittedBy || 'User'}` : ''}
                             {q.generatedBy ? ` • AI: ${q.generatedBy.toUpperCase()}` : ''}
                           </div>
                         </div>
-                        <button type="button" className="btn btn-secondary" onClick={() => deleteCustomQuestion(q.id)} aria-label="Delete question">
-                          <Trash2 size={15} color="#ef4444" />
-                        </button>
+                        <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                          <button type="button" className="btn btn-secondary" onClick={() => handleEditQuestion(q)} aria-label="Edit question" title="Edit MCQ">
+                            <Pencil size={15} color="#2563eb" />
+                          </button>
+                          <button type="button" className="btn btn-secondary" onClick={() => deleteCustomQuestion(q.id)} aria-label="Delete question" title="Delete MCQ">
+                            <Trash2 size={15} color="#ef4444" />
+                          </button>
+                        </div>
                       </div>
                     ))
                   )}

@@ -38,3 +38,27 @@ CREATE TABLE IF NOT EXISTS student_registry (
 );
 
 CREATE INDEX IF NOT EXISTS idx_students_created_at ON student_registry(created_at);
+
+CREATE TABLE IF NOT EXISTS questions (
+  id TEXT PRIMARY KEY,
+  main_category TEXT NOT NULL,
+  sub_category TEXT NOT NULL,
+  subject TEXT NOT NULL,
+  difficulty TEXT NOT NULL,
+  age_group TEXT DEFAULT 'All Ages',
+  education_level TEXT DEFAULT 'Competitive Exams',
+  exam TEXT DEFAULT 'All Exams',
+  question TEXT NOT NULL,
+  options_json TEXT NOT NULL,
+  correct_index INTEGER NOT NULL,
+  explanation TEXT,
+  source TEXT DEFAULT 'admin',
+  generated_by TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS hidden_questions (
+  id TEXT PRIMARY KEY,
+  hidden_at TEXT NOT NULL
+);

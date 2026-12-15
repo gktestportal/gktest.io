@@ -57,6 +57,28 @@ async function ensureD1Tables(db) {
       target_exam TEXT,
       created_at TEXT NOT NULL
     )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS questions (
+      id TEXT PRIMARY KEY,
+      main_category TEXT NOT NULL,
+      sub_category TEXT NOT NULL,
+      subject TEXT NOT NULL,
+      difficulty TEXT NOT NULL,
+      age_group TEXT DEFAULT 'All Ages',
+      education_level TEXT DEFAULT 'Competitive Exams',
+      exam TEXT DEFAULT 'All Exams',
+      question TEXT NOT NULL,
+      options_json TEXT NOT NULL,
+      correct_index INTEGER NOT NULL,
+      explanation TEXT,
+      source TEXT DEFAULT 'admin',
+      generated_by TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS hidden_questions (
+      id TEXT PRIMARY KEY,
+      hidden_at TEXT NOT NULL
+    )`),
   ]);
 }
 
@@ -207,7 +229,130 @@ export default {
       }
     }
 
-    // 4. Resend Email API endpoint
+    // 4. Questions Database API (public GET, admin-protected POST/PUT/DELETE)
+    if (url.pathname === '/api/questions') {
+      if (request.method === 'GET') {
+        if (!env.DB) {
+          return new Response(JSON.stringify({ d1Connected: false, questions: [], hiddenIds: [] }), {
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+        try {
+          await ensureD1Tables(env.DB);
+          const qRows = await env.DB.prepare(`SELECT * FROM questions ORDER BY created_at DESC LIMIT 2000`).all();
+          const hRows = await env.DB.prepare(`SELECT id FROM hidden_questions`).all();
+          const questions = (qRows.results || []).map((r) => ({
+            id: r.id,
+            mainCategory: r.main_category,
+            subCategory: r.sub_category,
+            subject: r.subject,
+            difficulty: r.difficulty,
+            ageGroup: r.age_group,
+            educationLevel: r.education_level,
+            exam: r.exam,
+            question: r.question,
+            options: JSON.parse(r.options_json || '[]'),
+            correctIndex: Number(r.correct_index || 0),
+            explanation: r.explanation || '',
+            source: r.source || 'admin',
+            generatedBy: r.generated_by || undefined,
+            createdAt: r.created_at,
+          }));
+          return new Response(
+            JSON.stringify({
+              d1Connected: true,
+              questions,
+              hiddenIds: (hRows.results || []).map((h) => h.id),
+            }),
+            { headers: { 'Content-Type': 'application/json' } }
+          );
+        } catch (err) {
+          return new Response(JSON.stringify({ error: err.message }), {
+            status: 500,
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+      }
+
+      if (!isAdminAuthorized(request, env)) {
+        return new Response(JSON.stringify({ error: 'Unauthorized: Admin privileges required.' }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+
+      if (!env.DB) {
+        return new Response(JSON.stringify({ ok: true, storedIn: 'client-only' }), {
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+
+      try {
+        await ensureD1Tables(env.DB);
+        if (request.method === 'POST' || request.method === 'PUT') {
+          const body = await request.json();
+          const items = Array.isArray(body.questions) ? body.questions : [body];
+          const now = new Date().toISOString();
+          for (const q of items) {
+            if (!q || !q.id || !q.question) continue;
+            await env.DB.prepare(
+              `INSERT OR REPLACE INTO questions (
+                id, main_category, sub_category, subject, difficulty, age_group,
+                education_level, exam, question, options_json, correct_index,
+                explanation, source, generated_by, created_at, updated_at
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            )
+              .bind(
+                String(q.id),
+                String(q.mainCategory || 'General Knowledge'),
+                String(q.subCategory || q.subject || 'Static GK'),
+                String(q.subject || q.subCategory || 'Static GK'),
+                String(q.difficulty || 'Medium'),
+                String(q.ageGroup || 'All Ages'),
+                String(q.educationLevel || 'Competitive Exams'),
+                String(q.exam || 'All Exams'),
+                String(q.question),
+                JSON.stringify(Array.isArray(q.options) ? q.options : []),
+                Number(q.correctIndex || 0),
+                String(q.explanation || ''),
+                String(q.source || 'admin'),
+                q.generatedBy ? String(q.generatedBy) : null,
+                String(q.createdAt || now),
+                now
+              )
+              .run();
+            if (q.hideOriginalId) {
+              await env.DB.prepare(`INSERT OR IGNORE INTO hidden_questions (id, hidden_at) VALUES (?, ?)`)
+                .bind(String(q.hideOriginalId), now)
+                .run();
+            }
+          }
+          return new Response(JSON.stringify({ ok: true, storedIn: 'd1' }), {
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+
+        if (request.method === 'DELETE') {
+          const id = url.searchParams.get('id');
+          if (id) {
+            await env.DB.prepare(`DELETE FROM questions WHERE id = ?`).bind(id).run();
+            await env.DB.prepare(`INSERT OR IGNORE INTO hidden_questions (id, hidden_at) VALUES (?, ?)`)
+              .bind(id, new Date().toISOString())
+              .run();
+          }
+          return new Response(JSON.stringify({ ok: true, storedIn: 'd1' }), {
+            headers: { 'Content-Type': 'application/json' },
+          });
+        }
+      } catch (err) {
+        return new Response(JSON.stringify({ error: err.message }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+    }
+
+    // 5. Resend Email API endpoint
     if (url.pathname === '/api/send-email' && request.method === 'POST') {
       try {
         const body = await request.json();

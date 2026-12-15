@@ -11,6 +11,7 @@ import {
   Flame,
   Layers,
   RotateCcw,
+  Search,
   Sparkles,
   Timer,
   Trophy,
@@ -59,8 +60,10 @@ export default function HomePage() {
       const params = new URLSearchParams(window.location.search);
       const cat = params.get('category');
       const topic = params.get('topic');
+      const qSearch = params.get('search');
       if (cat && CATEGORY_TREE[cat]) setMainCategory(cat);
       if (topic) setSubCategory(topic);
+      if (qSearch) setSearch(qSearch);
     } catch (_) {}
   }, []);
 
@@ -199,6 +202,8 @@ export default function HomePage() {
 
   const keys = ['A', 'B', 'C', 'D'];
   const catIcons = {
+    'Current Affairs': '📰',
+    Literature: '📖',
     Mathematics: '📐',
     Science: '🔬',
     History: '🏛️',
@@ -367,15 +372,26 @@ export default function HomePage() {
 
           {mode !== 'sprint' && (
             <>
-              <div className="filters-bar-extended">
-                <input
-                  type="text"
-                  className="filter-input"
-                  placeholder="Search questions, topics..."
-                  value={search}
-                  onChange={(e) => setSearch(e.target.value)}
-                  aria-label="Search MCQs"
-                />
+              <form
+                className="filters-bar-extended"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setSearch((s) => s.trim());
+                }}
+              >
+                <div style={{ display: 'flex', gap: 6, gridColumn: 'span 1' }}>
+                  <input
+                    type="text"
+                    className="filter-input"
+                    placeholder="Search subjects, topics, MCQs..."
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    aria-label="Search MCQs"
+                  />
+                  <button type="submit" className="btn btn-primary" style={{ padding: '10px 14px', flexShrink: 0 }} aria-label="Search">
+                    <Search size={15} />
+                  </button>
+                </div>
                 <select
                   className="filter-select"
                   value={mainCategory}
@@ -432,7 +448,7 @@ export default function HomePage() {
                     <option key={ed} value={ed}>{ed}</option>
                   ))}
                 </select>
-              </div>
+              </form>
 
               {currentQ ? (
                 <div className="quiz-card">

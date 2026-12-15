@@ -10,6 +10,7 @@ export default function Footer() {
         </div>
         <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
           <Link href="/">Practice MCQs</Link>
+          <Link href="/subjects/">Subjects</Link>
           <Link href="/levels/">Levels</Link>
           <Link href="/about/">About Us</Link>
           <Link href="/contact/">Contact Us</Link>

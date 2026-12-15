@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
-import { Bell, CheckCircle2, Flame, GraduationCap, Menu, Moon, Sun, Trophy, X, Zap } from 'lucide-react';
+import { usePathname, useRouter } from 'next/navigation';
+import { Bell, BookOpen, CheckCircle2, Flame, GraduationCap, Menu, Moon, Search, Sun, Trophy, X, Zap } from 'lucide-react';
 import { useQuiz } from '@/context/QuizContext';
+import { CATEGORY_TREE, MAIN_CATEGORIES } from '@/data/questions';
 import { sendResendEmail } from '@/lib/resendEmail';
 import { subscribeWelcomeTemplate } from '@/lib/emailTemplates';
 
@@ -12,13 +13,16 @@ const THEME_KEY = 'gk_india_academy_theme_v1';
 
 export default function Navbar() {
   const pathname = usePathname();
-  const { points, streak, levelInfo, levelUpModal, dismissLevelUp } = useQuiz();
+  const router = useRouter();
+  const { allQuestions, points, streak, levelInfo, levelUpModal, dismissLevelUp } = useQuiz();
   const [menuOpen, setMenuOpen] = useState(false);
   const [theme, setTheme] = useState('light'); // 'light' | 'dark'
   const [subOpen, setSubOpen] = useState(false);
   const [subEmail, setSubEmail] = useState('');
   const [subLoading, setSubLoading] = useState(false);
   const [subMsg, setSubMsg] = useState(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [globalQuery, setGlobalQuery] = useState('');
 
   useEffect(() => {
     try {
@@ -40,11 +44,49 @@ export default function Navbar() {
 
   const navItems = [
     { href: '/', label: 'Practice MCQs' },
-    { href: '/levels/', label: 'Levels & Badges' },
+    { href: '/subjects/', label: 'Subjects' },
+    { href: '/levels/', label: 'Levels' },
     { href: '/about/', label: 'About' },
     { href: '/contact/', label: 'Contact' },
     { href: '/account/', label: 'Account' },
   ];
+
+  const searchResults = useMemo(() => {
+    const q = globalQuery.trim().toLowerCase();
+    const matchedSubjects = [];
+    const matchedTopics = [];
+    MAIN_CATEGORIES.forEach((cat) => {
+      if (!q || cat.toLowerCase().includes(q)) {
+        matchedSubjects.push(cat);
+      }
+      (CATEGORY_TREE[cat] || []).forEach((sub) => {
+        if (!q || sub.toLowerCase().includes(q) || cat.toLowerCase().includes(q)) {
+          matchedTopics.push({ cat, sub });
+        }
+      });
+    });
+
+    const matchedMcqs = q
+      ? allQuestions
+          .filter((item) => {
+            const blob = `${item.question} ${item.mainCategory} ${item.subCategory} ${item.subject} ${item.explanation || ''} ${item.exam || ''}`.toLowerCase();
+            return blob.includes(q);
+          })
+          .slice(0, 8)
+      : allQuestions.slice(0, 4);
+
+    return {
+      subjects: matchedSubjects.slice(0, 6),
+      topics: matchedTopics.slice(0, 10),
+      mcqs: matchedMcqs,
+    };
+  }, [globalQuery, allQuestions]);
+
+  function handleSearchNavigate(url) {
+    setSearchOpen(false);
+    setMenuOpen(false);
+    router.push(url);
+  }
 
   async function handleQuickSubscribe(e) {
     e.preventDefault();
@@ -123,6 +165,16 @@ export default function Navbar() {
             </span>
             <button
               type="button"
+              className="theme-toggle-btn search-nav-btn"
+              onClick={() => setSearchOpen(true)}
+              aria-label="Search Subjects, Topics & MCQs"
+              title="Search Subjects, Topics & MCQs"
+            >
+              <Search size={14} />
+              <span>Search</span>
+            </button>
+            <button
+              type="button"
               className="theme-toggle-btn"
               onClick={toggleTheme}
               aria-label={theme === 'dark' ? 'Switch to Day Mode' : 'Switch to Night Mode'}
@@ -180,6 +232,131 @@ export default function Navbar() {
           </div>
         )}
       </header>
+
+      {searchOpen && (
+        <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Search Subjects, Topics and MCQs">
+          <div className="modal-card" style={{ textAlign: 'left', maxWidth: 620, maxHeight: '85vh', overflowY: 'auto' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
+              <h2 style={{ fontSize: '1.25rem', color: 'var(--text-strong)', display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Search size={20} color="#2563eb" /> Search Subjects, Topics &amp; MCQs
+              </h2>
+              <button
+                type="button"
+                onClick={() => setSearchOpen(false)}
+                style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--muted)' }}
+                aria-label="Close Search"
+              >
+                <X size={20} />
+              </button>
+            </div>
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                if (globalQuery.trim()) {
+                  handleSearchNavigate(`/?search=${encodeURIComponent(globalQuery.trim())}#quiz-arena`);
+                }
+              }}
+              style={{ display: 'flex', gap: 8, marginBottom: 16 }}
+            >
+              <input
+                type="text"
+                className="filter-input"
+                placeholder="Search Current Affairs, Literature, Odia, Physics, MCQs..."
+                value={globalQuery}
+                onChange={(e) => setGlobalQuery(e.target.value)}
+                autoFocus
+              />
+              <button type="submit" className="btn btn-primary" style={{ whiteSpace: 'nowrap' }}>
+                <Search size={15} /> Search
+              </button>
+            </form>
+
+            {searchResults.subjects.length > 0 && (
+              <div style={{ marginBottom: 14 }}>
+                <div style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--muted)', textTransform: 'uppercase', marginBottom: 6 }}>
+                  Subjects
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {searchResults.subjects.map((cat) => (
+                    <button
+                      key={cat}
+                      type="button"
+                      className="cat-chip"
+                      onClick={() => handleSearchNavigate(`/?category=${encodeURIComponent(cat)}#quiz-arena`)}
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {searchResults.topics.length > 0 && (
+              <div style={{ marginBottom: 14 }}>
+                <div style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--muted)', textTransform: 'uppercase', marginBottom: 6 }}>
+                  Topics &amp; Subcategories
+                </div>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {searchResults.topics.map((t) => (
+                    <button
+                      key={`${t.cat}-${t.sub}`}
+                      type="button"
+                      className="q-pill subj"
+                      style={{ border: '1px solid var(--border)', cursor: 'pointer' }}
+                      onClick={() =>
+                        handleSearchNavigate(`/?category=${encodeURIComponent(t.cat)}&topic=${encodeURIComponent(t.sub)}#quiz-arena`)
+                      }
+                    >
+                      {t.cat} › {t.sub}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div>
+              <div style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--muted)', textTransform: 'uppercase', marginBottom: 6 }}>
+                Matching MCQs ({searchResults.mcqs.length})
+              </div>
+              {searchResults.mcqs.length === 0 ? (
+                <div style={{ fontSize: '0.88rem', color: 'var(--muted)', padding: '10px 0' }}>
+                  No matching MCQs found for &quot;{globalQuery}&quot;.
+                </div>
+              ) : (
+                <div style={{ display: 'grid', gap: 8 }}>
+                  {searchResults.mcqs.map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() =>
+                        handleSearchNavigate(
+                          `/?category=${encodeURIComponent(m.mainCategory)}&topic=${encodeURIComponent(m.subCategory)}&search=${encodeURIComponent(m.question.slice(0, 32))}#quiz-arena`
+                        )
+                      }
+                      style={{
+                        textAlign: 'left',
+                        padding: 10,
+                        borderRadius: 10,
+                        border: '1px solid var(--border)',
+                        background: 'var(--input-bg)',
+                        cursor: 'pointer',
+                      }}
+                    >
+                      <div style={{ fontSize: '0.74rem', fontWeight: 700, color: 'var(--blue-accent)', marginBottom: 2 }}>
+                        <BookOpen size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
+                        {m.mainCategory} › {m.subCategory}
+                      </div>
+                      <div style={{ fontSize: '0.86rem', fontWeight: 600, color: 'var(--text-strong)' }}>
+                        {m.question}
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {subOpen && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Subscribe to GK India Academy">

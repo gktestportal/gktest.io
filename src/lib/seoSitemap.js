@@ -14,6 +14,7 @@ export function collectSiteUrls(allQuestions = [], baseUrl = SITE_URL) {
   const cleanBase = baseUrl.replace(/\/+$/, '');
   const staticPaths = [
     { path: '/', priority: '1.0', changefreq: 'daily' },
+    { path: '/subjects/', priority: '0.9', changefreq: 'weekly' },
     { path: '/levels/', priority: '0.9', changefreq: 'weekly' },
     { path: '/about/', priority: '0.8', changefreq: 'monthly' },
     { path: '/contact/', priority: '0.8', changefreq: 'monthly' },

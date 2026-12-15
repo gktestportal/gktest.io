@@ -21,22 +21,27 @@ const defaultProgress = {
   bookmarkedIds: [],
   sprintBest: 0,
   customQuestions: [],
+  deletedQuestionIds: [],
 };
 
 const QuizContext = createContext(null);
 
 function inferMainCategory(subject = '') {
   const s = subject.toLowerCase();
+  if (s.includes('current affairs') || s === 'national' || s === 'international') return 'Current Affairs';
+  if (s.includes('literature') || s === 'hindi' || s === 'odia' || s === 'sanskrit' || s === 'english') return 'Literature';
   if (s.includes('math') || s.includes('aptitude') || s.includes('algebra') || s.includes('geometry')) return 'Mathematics';
   if (s.includes('polity') || s.includes('constitution') || s.includes('law')) return 'Politics & Law';
   if (s.includes('history')) return 'History';
   if (s.includes('geography')) return 'Geography';
   if (s.includes('science') || s.includes('physics') || s.includes('chemistry') || s.includes('biology')) return 'Science';
-  if (s.includes('economy') || s.includes('current affairs')) return 'India';
+  if (s.includes('economy')) return 'India';
   if (s.includes('computer') || s.includes('engineering')) return 'Engineering';
   if (s.includes('ai') || s.includes('artificial intelligence')) return 'AI & Technology';
   return 'General Knowledge';
 }
+
+const ADMIN_AUTH_HEADER = 'gktest-admin-urmilasamal100@gmail.com';
 
 export function QuizProvider({ children }) {
   const [state, setState] = useState(defaultProgress);
@@ -52,6 +57,26 @@ export function QuizProvider({ children }) {
       }
     } catch (_) {}
     setHydrated(true);
+
+    // Sync any Cloudflare D1 database questions cleanly without overwriting local progress
+    fetch('/api/questions')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!data || !data.d1Connected) return;
+        setState((prev) => {
+          const existingMap = new Map(prev.customQuestions.map((q) => [q.id, q]));
+          for (const dq of data.questions || []) {
+            if (!existingMap.has(dq.id)) existingMap.set(dq.id, dq);
+          }
+          const hiddenSet = new Set([...(prev.deletedQuestionIds || []), ...(data.hiddenIds || [])]);
+          return {
+            ...prev,
+            customQuestions: Array.from(existingMap.values()),
+            deletedQuestionIds: Array.from(hiddenSet),
+          };
+        });
+      })
+      .catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -61,13 +86,16 @@ export function QuizProvider({ children }) {
     } catch (_) {}
   }, [state, hydrated]);
 
-  const allQuestions = [...state.customQuestions, ...INITIAL_QUESTIONS].map((q) => ({
-    ...q,
-    mainCategory: q.mainCategory || inferMainCategory(q.subject),
-    subCategory: q.subCategory || q.subject,
-    ageGroup: q.ageGroup || 'All Ages',
-    educationLevel: q.educationLevel || 'Competitive Exams',
-  }));
+  const hiddenIds = new Set(state.deletedQuestionIds || []);
+  const allQuestions = [...state.customQuestions, ...INITIAL_QUESTIONS]
+    .filter((q) => !hiddenIds.has(q.id))
+    .map((q) => ({
+      ...q,
+      mainCategory: q.mainCategory || inferMainCategory(q.subject),
+      subCategory: q.subCategory || q.subject,
+      ageGroup: q.ageGroup || 'All Ages',
+      educationLevel: q.educationLevel || 'Competitive Exams',
+    }));
   const levelInfo = getLevelInfo(state.points);
 
   function answerQuestion(question, selectedIndex) {
@@ -195,6 +223,11 @@ export function QuizProvider({ children }) {
       ...prev,
       customQuestions: [newQ, ...prev.customQuestions],
     }));
+    fetch('/api/questions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Auth': ADMIN_AUTH_HEADER },
+      body: JSON.stringify(newQ),
+    }).catch(() => {});
     return newQ;
   }
 
@@ -213,14 +246,67 @@ export function QuizProvider({ children }) {
       ...prev,
       customQuestions: [...stamped, ...prev.customQuestions],
     }));
+    fetch('/api/questions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Auth': ADMIN_AUTH_HEADER },
+      body: JSON.stringify({ questions: stamped }),
+    }).catch(() => {});
     return stamped;
+  }
+
+  function updateCustomQuestion(id, updates) {
+    let savedCopy = null;
+    let hideOriginalId = null;
+    setState((prev) => {
+      const existsInCustom = prev.customQuestions.some((q) => q.id === id);
+      if (existsInCustom) {
+        const nextCustom = prev.customQuestions.map((q) => {
+          if (q.id !== id) return q;
+          savedCopy = { ...q, ...updates, updatedAt: new Date().toISOString() };
+          return savedCopy;
+        });
+        return { ...prev, customQuestions: nextCustom };
+      }
+      // Editing a built-in starter question: clone into customQuestions & hide original ID
+      const orig = INITIAL_QUESTIONS.find((q) => q.id === id);
+      if (!orig) return prev;
+      hideOriginalId = id;
+      savedCopy = {
+        ...orig,
+        ...updates,
+        id: `edited-${id}-${Date.now().toString(36)}`,
+        source: 'admin',
+        updatedAt: new Date().toISOString(),
+      };
+      return {
+        ...prev,
+        customQuestions: [savedCopy, ...prev.customQuestions],
+        deletedQuestionIds: prev.deletedQuestionIds?.includes(id)
+          ? prev.deletedQuestionIds
+          : [...(prev.deletedQuestionIds || []), id],
+      };
+    });
+    if (savedCopy) {
+      fetch('/api/questions', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'X-Admin-Auth': ADMIN_AUTH_HEADER },
+        body: JSON.stringify({ ...savedCopy, hideOriginalId }),
+      }).catch(() => {});
+    }
   }
 
   function deleteCustomQuestion(id) {
     setState((prev) => ({
       ...prev,
       customQuestions: prev.customQuestions.filter((q) => q.id !== id),
+      deletedQuestionIds: INITIAL_QUESTIONS.some((q) => q.id === id)
+        ? [...(prev.deletedQuestionIds || []), id]
+        : prev.deletedQuestionIds || [],
     }));
+    fetch(`/api/questions?id=${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: { 'X-Admin-Auth': ADMIN_AUTH_HEADER },
+    }).catch(() => {});
   }
 
   function resetProgress() {
@@ -244,6 +330,7 @@ export function QuizProvider({ children }) {
         toggleBookmark,
         addCustomQuestion,
         addCustomQuestionsBatch,
+        updateCustomQuestion,
         deleteCustomQuestion,
         resetProgress,
       }}

@@ -808,7 +808,8 @@ html[data-theme='dark'] .cat-chip.active {
 
 @media (max-width: 520px) {
   .subscribe-nav-btn span,
-  .theme-toggle-btn span {
+  .theme-toggle-btn span,
+  .search-nav-btn span {
     display: none;
   }
 }
