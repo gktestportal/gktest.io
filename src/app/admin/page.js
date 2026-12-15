@@ -58,7 +58,7 @@ import AdminAnalyticsPanel from '@/components/AdminAnalyticsPanel';
 import {
   clearAdminSession,
   getCurrentUserRole,
-  getVisibleAdminTabs,
+  getLeftSidebarItems,
   isPrivilegedRole,
   saveAdminSession,
 } from '@/config/navigation';
@@ -74,6 +74,7 @@ const SIDEBAR_ICONS = {
   key: KeyRound,
   globe: Globe,
   mail: Mail,
+  logout: LogOut,
 };
 
 function buildDefaultAiConfig() {
@@ -638,18 +639,20 @@ export default function AdminPage() {
     manual: stats.customTotal,
     providers: `${stats.configuredProviders}/4`,
   };
-  const sidebarItems = getVisibleAdminTabs(userRole).map((tab) => ({
-    ...tab,
-    icon: SIDEBAR_ICONS[tab.iconKey] || LayoutDashboard,
-    badge: badgeByTab[tab.id],
+  const allLeftItems = getLeftSidebarItems(userRole).map((item) => ({
+    ...item,
+    icon: SIDEBAR_ICONS[item.iconKey] || LayoutDashboard,
+    badge: badgeByTab[item.id],
   }));
+  const sidebarTabs = allLeftItems.filter((item) => item.kind === 'tab');
+  const sidebarActions = allLeftItems.filter((item) => item.kind === 'action');
 
   return (
     <section style={{ padding: '28px 0 64px' }}>
       <div className="container">
         <div className="admin-shell">
           {/* LEFT-SIDEBAR ADMIN / CEO NAVIGATION (Rendered ONLY for 'admin' or 'ceo' role) */}
-          {sidebarItems.length > 0 && (
+          {allLeftItems.length > 0 && (
             <aside className="admin-sidebar" aria-label="Admin Dashboard Sidebar">
               <div className="admin-sidebar-head">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 6 }}>
@@ -667,7 +670,7 @@ export default function AdminPage() {
               </div>
 
               <nav className="admin-nav-list">
-                {sidebarItems.map((item) => {
+                {sidebarTabs.map((item) => {
                   const Icon = item.icon;
                   return (
                     <button
@@ -699,19 +702,29 @@ export default function AdminPage() {
                 })}
               </nav>
 
-              <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid rgba(255,255,255,0.12)' }}>
-                <button
-                  type="button"
-                  className="admin-nav-btn"
-                  onClick={handleLogout}
-                  style={{ color: '#fca5a5' }}
-                >
-                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
-                    <LogOut size={16} />
-                    <span>Logout</span>
-                  </span>
-                </button>
-              </div>
+              {sidebarActions.length > 0 && (
+                <div style={{ marginTop: 18, paddingTop: 14, borderTop: '1px solid rgba(255,255,255,0.12)' }}>
+                  {sidebarActions.map((act) => {
+                    const Icon = act.icon;
+                    return (
+                      <button
+                        key={act.id}
+                        type="button"
+                        className="admin-nav-btn"
+                        onClick={() => {
+                          if (act.action === 'logout') handleLogout();
+                        }}
+                        style={{ color: '#fca5a5' }}
+                      >
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
+                          <Icon size={16} />
+                          <span>{act.label}</span>
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
             </aside>
           )}
 

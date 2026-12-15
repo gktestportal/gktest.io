@@ -2,31 +2,33 @@ export const ADMIN_SESSION_KEY = 'gk_india_academy_admin_session_v1';
 export const ROLE_CHANGED_EVENT = 'gktest:role-changed';
 
 /**
- * Valid roles: 'public' | 'admin' | 'ceo'
- * Centralized button & feature visibility config list.
- * Move links between header/footer or restrict by role in one place.
+ * Single centralized navigation configuration.
+ * Placements are strictly 'top' or 'left' (never 'footer').
+ * Roles: 'public' | 'admin' | 'ceo'
  */
-export const NAV_CONFIG = [
-  { id: 'practice', href: '/', label: 'Practice MCQs', placements: ['header', 'footer'], role: 'public', roles: ['public'] },
-  { id: 'subjects', href: '/subjects/', label: 'Subjects', placements: ['header', 'footer'], role: 'public', roles: ['public'] },
-  { id: 'levels', href: '/levels/', label: 'Levels', footerLabel: 'Levels', placements: ['header', 'footer'], role: 'public', roles: ['public'] },
-  { id: 'about', href: '/about/', label: 'About', footerLabel: 'About Us', placements: ['header', 'footer'], role: 'public', roles: ['public'] },
-  { id: 'contact', href: '/contact/', label: 'Contact', footerLabel: 'Contact Us', placements: ['header', 'footer'], role: 'public', roles: ['public'] },
-  { id: 'account', href: '/account/', label: 'Account', placements: ['header', 'footer'], role: 'public', roles: ['public'] },
-  { id: 'privacy', href: '/privacy-policy/', label: 'Privacy Policy', placements: ['footer'], role: 'public', roles: ['public'] },
-  { id: 'terms', href: '/terms/', label: 'Terms', placements: ['footer'], role: 'public', roles: ['public'] },
-  { id: 'disclaimer', href: '/disclaimer/', label: 'Disclaimer', placements: ['footer'], role: 'public', roles: ['public'] },
-  { id: 'admin-portal', href: '/admin/', label: 'Admin Studio', placements: ['footer'], role: 'admin', roles: ['admin', 'ceo'] },
-];
+export const NAVIGATION_CONFIG = [
+  // Top header public links
+  { id: 'practice', href: '/', label: 'Practice MCQs', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
+  { id: 'subjects', href: '/subjects/', label: 'Subjects', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
+  { id: 'levels', href: '/levels/', label: 'Levels', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
+  { id: 'about', href: '/about/', label: 'About', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
+  { id: 'contact', href: '/contact/', label: 'Contact', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
+  { id: 'account', href: '/account/', label: 'Account', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
 
-export const ADMIN_SIDEBAR_CONFIG = [
-  { id: 'overview', label: 'Dashboard Overview', iconKey: 'layout', role: 'admin', roles: ['admin', 'ceo'] },
-  { id: 'analytics', label: 'Analytics System', iconKey: 'chart', role: 'admin', roles: ['admin', 'ceo'] },
-  { id: 'ai-gen', label: 'AI Question Studio', iconKey: 'bot', role: 'admin', roles: ['admin', 'ceo'] },
-  { id: 'manual', label: 'Manual & Custom MCQ', iconKey: 'filePlus', role: 'admin', roles: ['admin', 'ceo'] },
-  { id: 'providers', label: 'AI API Providers', iconKey: 'key', role: 'admin', roles: ['admin', 'ceo'] },
-  { id: 'seo', label: 'SEO Sitemap & Ping', iconKey: 'globe', role: 'admin', roles: ['admin', 'ceo'] },
-  { id: 'email', label: 'Resend Email Studio', iconKey: 'mail', role: 'admin', roles: ['admin', 'ceo'] },
+  // Top header utility buttons
+  { id: 'search', label: 'Search', action: 'search', placement: 'top', kind: 'utility', role: 'public', roles: ['public'] },
+  { id: 'theme', label: 'Day', action: 'theme', placement: 'top', kind: 'utility', role: 'public', roles: ['public'] },
+  { id: 'subscribe', label: 'Subscribe', action: 'subscribe', placement: 'top', kind: 'utility', role: 'public', roles: ['public'] },
+
+  // Left sidebar management items (strictly 'admin' or 'ceo')
+  { id: 'overview', label: 'Dashboard Overview', iconKey: 'layout', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  { id: 'analytics', label: 'Analytics System', iconKey: 'chart', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  { id: 'ai-gen', label: 'AI Question Studio', iconKey: 'bot', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  { id: 'manual', label: 'Manual & Custom MCQ', iconKey: 'filePlus', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  { id: 'providers', label: 'AI API Providers', iconKey: 'key', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  { id: 'seo', label: 'SEO Sitemap & Ping', iconKey: 'globe', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  { id: 'email', label: 'Resend Email Studio', iconKey: 'mail', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  { id: 'logout', label: 'Logout', iconKey: 'logout', action: 'logout', placement: 'left', kind: 'action', role: 'admin', roles: ['admin', 'ceo'] },
 ];
 
 export function isPrivilegedRole(role) {
@@ -39,15 +41,23 @@ export function canAccessItem(item, userRole = 'public') {
   return allowed.includes(userRole);
 }
 
-export function getVisibleNavItems(placement, userRole = 'public') {
-  return NAV_CONFIG.filter(
-    (item) => item.placements.includes(placement) && canAccessItem(item, userRole)
+export function getTopNavLinks(userRole = 'public') {
+  return NAVIGATION_CONFIG.filter(
+    (item) => item.placement === 'top' && item.kind === 'link' && canAccessItem(item, userRole)
   );
 }
 
-export function getVisibleAdminTabs(userRole = 'public') {
+export function getTopUtilityButtons(userRole = 'public') {
+  return NAVIGATION_CONFIG.filter(
+    (item) => item.placement === 'top' && item.kind === 'utility' && canAccessItem(item, userRole)
+  );
+}
+
+export function getLeftSidebarItems(userRole = 'public') {
   if (!isPrivilegedRole(userRole)) return [];
-  return ADMIN_SIDEBAR_CONFIG.filter((tab) => canAccessItem(tab, userRole));
+  return NAVIGATION_CONFIG.filter(
+    (item) => item.placement === 'left' && canAccessItem(item, userRole)
+  );
 }
 
 export function getCurrentUserRole() {

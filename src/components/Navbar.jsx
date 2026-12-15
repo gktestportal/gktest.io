@@ -6,7 +6,12 @@ import { usePathname, useRouter } from 'next/navigation';
 import { Bell, BookOpen, CheckCircle2, Flame, GraduationCap, Menu, Moon, Search, Sun, Trophy, X, Zap } from 'lucide-react';
 import { useQuiz } from '@/context/QuizContext';
 import { CATEGORY_TREE, MAIN_CATEGORIES } from '@/data/questions';
-import { getCurrentUserRole, getVisibleNavItems, ROLE_CHANGED_EVENT } from '@/config/navigation';
+import {
+  getCurrentUserRole,
+  getTopNavLinks,
+  getTopUtilityButtons,
+  ROLE_CHANGED_EVENT,
+} from '@/config/navigation';
 import { sendResendEmail } from '@/lib/resendEmail';
 import { subscribeWelcomeTemplate } from '@/lib/emailTemplates';
 
@@ -53,7 +58,8 @@ export default function Navbar() {
     } catch (_) {}
   }
 
-  const navItems = useMemo(() => getVisibleNavItems('header', userRole), [userRole]);
+  const navItems = useMemo(() => getTopNavLinks(userRole), [userRole]);
+  const utilityButtons = useMemo(() => getTopUtilityButtons(userRole), [userRole]);
 
   const searchResults = useMemo(() => {
     const q = globalQuery.trim().toLowerCase();
@@ -167,38 +173,56 @@ export default function Navbar() {
               <Flame size={14} />
               <span>{streak}</span>
             </span>
-            <button
-              type="button"
-              className="theme-toggle-btn search-nav-btn"
-              onClick={() => setSearchOpen(true)}
-              aria-label="Search Subjects, Topics & MCQs"
-              title="Search Subjects, Topics & MCQs"
-            >
-              <Search size={14} />
-              <span>Search</span>
-            </button>
-            <button
-              type="button"
-              className="theme-toggle-btn"
-              onClick={toggleTheme}
-              aria-label={theme === 'dark' ? 'Switch to Day Mode' : 'Switch to Night Mode'}
-              title={theme === 'dark' ? 'Switch to Day Mode' : 'Switch to Night Mode'}
-            >
-              {theme === 'dark' ? <Sun size={14} color="#fbbf24" /> : <Moon size={14} />}
-              <span>{theme === 'dark' ? 'Day' : 'Night'}</span>
-            </button>
-            <button
-              type="button"
-              className="subscribe-nav-btn"
-              onClick={() => {
-                setSubMsg(null);
-                setSubOpen(true);
-              }}
-              aria-label="Subscribe to GK Alerts"
-            >
-              <Bell size={14} />
-              <span>Subscribe</span>
-            </button>
+            {utilityButtons.map((btn) => {
+              if (btn.action === 'search') {
+                return (
+                  <button
+                    key={btn.id}
+                    type="button"
+                    className="theme-toggle-btn search-nav-btn"
+                    onClick={() => setSearchOpen(true)}
+                    aria-label="Search Subjects, Topics & MCQs"
+                    title="Search Subjects, Topics & MCQs"
+                  >
+                    <Search size={14} />
+                    <span>{btn.label}</span>
+                  </button>
+                );
+              }
+              if (btn.action === 'theme') {
+                return (
+                  <button
+                    key={btn.id}
+                    type="button"
+                    className="theme-toggle-btn"
+                    onClick={toggleTheme}
+                    aria-label={theme === 'dark' ? 'Switch to Day Mode' : 'Switch to Night Mode'}
+                    title={theme === 'dark' ? 'Switch to Day Mode' : 'Switch to Night Mode'}
+                  >
+                    {theme === 'dark' ? <Sun size={14} color="#fbbf24" /> : <Moon size={14} />}
+                    <span>{theme === 'dark' ? 'Day' : 'Night'}</span>
+                  </button>
+                );
+              }
+              if (btn.action === 'subscribe') {
+                return (
+                  <button
+                    key={btn.id}
+                    type="button"
+                    className="subscribe-nav-btn"
+                    onClick={() => {
+                      setSubMsg(null);
+                      setSubOpen(true);
+                    }}
+                    aria-label="Subscribe to GK Alerts"
+                  >
+                    <Bell size={14} />
+                    <span>{btn.label}</span>
+                  </button>
+                );
+              }
+              return null;
+            })}
             <button
               type="button"
               className="mobile-menu-btn"
