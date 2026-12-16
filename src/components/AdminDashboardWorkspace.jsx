@@ -634,10 +634,10 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
       subject: manSubCat,
       accessTier: tiersArrayToAccessTier(manAccessTiers),
       approvalStatus: 'approved',
-      difficulty,
-      ageGroup: manAgeGroup,
-      educationLevel: manEduLevel,
-      exam: exam.trim() || 'All Exams',
+      difficulty: activeTab === 'manual-free' ? 'Simple' : difficulty,
+      ageGroup: activeTab === 'manual-free' ? 'All Ages' : manAgeGroup,
+      educationLevel: activeTab === 'manual-free' ? 'All Levels' : manEduLevel,
+      exam: activeTab === 'manual-free' ? 'General Practice' : exam.trim() || 'All Exams',
       question: question.trim(),
       options: [optA.trim(), optB.trim(), optC.trim(), optD.trim()],
       correctIndex: Number(correctIndex),
@@ -1434,22 +1434,26 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                           {manAccessTiers.length === 2 ? 'Both Portals' : manAccessTiers[0] === 'premium' ? 'Premium Only' : 'Free Only'}
                         </span>
                       </div>
-                      <select className="filter-select" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
-                        {DIFFICULTY_LEVELS.map((d) => (
-                          <option key={d} value={d}>{d} (+{DIFFICULTY_POINTS[d]} pts)</option>
-                        ))}
-                      </select>
-                      <select className="filter-select" value={manAgeGroup} onChange={(e) => setManAgeGroup(e.target.value)}>
-                        {AGE_GROUPS.map((ag) => (
-                          <option key={ag} value={ag}>{ag}</option>
-                        ))}
-                      </select>
-                      <select className="filter-select" value={manEduLevel} onChange={(e) => setManEduLevel(e.target.value)}>
-                        {EDUCATION_LEVELS.map((ed) => (
-                          <option key={ed} value={ed}>{ed}</option>
-                        ))}
-                      </select>
-                      <input className="filter-input" placeholder="Exam Tag (e.g. UPSC / SSC)" value={exam} onChange={(e) => setExam(e.target.value)} />
+                      {activeTab === 'manual-premium' && (
+                        <>
+                          <select className="filter-select" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
+                            {DIFFICULTY_LEVELS.map((d) => (
+                              <option key={d} value={d}>{d} (+{DIFFICULTY_POINTS[d]} pts)</option>
+                            ))}
+                          </select>
+                          <select className="filter-select" value={manAgeGroup} onChange={(e) => setManAgeGroup(e.target.value)}>
+                            {AGE_GROUPS.map((ag) => (
+                              <option key={ag} value={ag}>{ag}</option>
+                            ))}
+                          </select>
+                          <select className="filter-select" value={manEduLevel} onChange={(e) => setManEduLevel(e.target.value)}>
+                            {EDUCATION_LEVELS.map((ed) => (
+                              <option key={ed} value={ed}>{ed}</option>
+                            ))}
+                          </select>
+                          <input className="filter-input" placeholder="Exam Tag (e.g. UPSC / SSC)" value={exam} onChange={(e) => setExam(e.target.value)} />
+                        </>
+                      )}
                     </div>
                     <input className="filter-input" placeholder="Question text *" value={question} onChange={(e) => setQuestion(e.target.value)} required />
                     <div className="options-grid">
@@ -1569,7 +1573,9 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                             <strong style={{ color: '#0f2744' }}>{q.question}</strong>
                           </div>
                           <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: 2 }}>
-                            {q.mainCategory || q.subject} › {q.subCategory || q.subject} • {q.difficulty} • {q.ageGroup || 'All Ages'} • {q.educationLevel || 'All Levels'}
+                            {activeTab === 'manual-free'
+                              ? `${q.mainCategory || q.subject} › ${q.subCategory || q.subject}`
+                              : `${q.mainCategory || q.subject} › ${q.subCategory || q.subject} • ${q.difficulty} • ${q.ageGroup || 'All Ages'} • ${q.educationLevel || 'All Levels'}`}
                             {q.generatedBy ? ` • AI: ${q.generatedBy.toUpperCase()}` : ''}
                           </div>
                         </div>
