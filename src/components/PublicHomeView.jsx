@@ -215,10 +215,10 @@ export default function PublicHomeView({ previewMode = false }) {
           <div>
             <div className="hero-badge">
               <Sparkles size={14} />
-              <span>GKTest Academy • LEARN • PRACTICE • SUCCEED</span>
+              <span>GK India Academy • LEARN • PRACTICE • SUCCEED</span>
             </div>
             <h1 className="hero-h1">
-              Welcome to <span>GKTest Academy</span>
+              Welcome to <span>GK India Academy</span>
             </h1>
             <p className="hero-sub">
               Your Trusted Learning Platform for General Knowledge, Current Affairs and Competitive Exam
@@ -303,7 +303,7 @@ export default function PublicHomeView({ previewMode = false }) {
       </section>
 
       {/* SECTION 2: THREE ATTRACTIVE HOME CARDS (FREE PAGE, PREMIUM PAGE, LEVEL ROADMAP) */}
-      <section style={{ padding: '38px 0 18px' }} aria-label="GKTest Academy Core Portals and Level Roadmap">
+      <section style={{ padding: '38px 0 18px' }} aria-label="GK India Academy Core Portals and Level Roadmap">
         <div className="container">
           <div style={{ textAlign: 'center', marginBottom: 24 }}>
             <span className="pill" style={{ background: '#eff6ff', color: '#1d4ed8', fontWeight: 800, marginBottom: 8 }}>
