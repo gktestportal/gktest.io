@@ -9,6 +9,7 @@ import {
   Crown,
   Database,
   Download,
+  Eye,
   FilePlus2,
   Globe,
   KeyRound,
@@ -59,6 +60,7 @@ import {
 import { useQuiz } from '@/context/QuizContext';
 import AdminAnalyticsPanel from '@/components/AdminAnalyticsPanel';
 import AdminPortalsManager from '@/components/AdminPortalsManager';
+import PublicHomeView from '@/components/PublicHomeView';
 import { PREMIUM_SUBJECT_CATEGORIES } from '@/data/premiumResources';
 import {
   ADMIN_TAB_EVENT,
@@ -77,6 +79,7 @@ const GEN_SETTINGS_KEY = 'gk_india_academy_gen_settings_v1';
 
 const SIDEBAR_ICONS = {
   layout: LayoutDashboard,
+  eye: Eye,
   chart: BarChart3,
   crown: Crown,
   bot: Bot,
@@ -110,6 +113,7 @@ const defaultGenSettings = {
 export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPublicView }) {
   const {
     allQuestions,
+    freeQuestions,
     customQuestions,
     portalSubjects,
     pendingReviewQuestions,
@@ -132,7 +136,8 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
   const [error, setError] = useState('');
 
   // Left-sidebar active section & mobile collapsible state
-  const [activeTab, setActiveTab] = useState('overview'); // 'overview' | 'analytics' | 'ai-gen' | 'manual' | 'providers' | 'seo' | 'email'
+  const [activeTab, setActiveTab] = useState('overview');
+  const [publicViewport, setPublicViewport] = useState('desktop'); // 'desktop' | 'tablet' | 'mobile'
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   const [bankFilter, setBankFilter] = useState('all'); // 'all' | 'ai' | 'admin' | 'builtin'
   const [bankTierFilter, setBankTierFilter] = useState('all'); // 'all' | 'free' | 'premium'
@@ -913,6 +918,88 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                   </div>
                 </div>
               </>
+            )}
+
+            {/* TAB 1B: PUBLIC VIEW INSPECTOR UNDER ADMIN DASHBOARD */}
+            {activeTab === 'public-view' && (
+              <div style={{ display: 'grid', gap: 18 }}>
+                <div className="quiz-card" style={{ border: '1.5px solid #2563eb' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 12 }}>
+                    <div>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                        <Eye size={20} color="#2563eb" />
+                        <h1 style={{ fontSize: '1.28rem', color: '#0f2744', margin: 0 }}>
+                          Public View Preview &amp; Difficulty Inspector
+                        </h1>
+                      </div>
+                      <p style={{ margin: '4px 0 0', fontSize: '0.85rem', color: '#64748b' }}>
+                        Inspect the exact homepage, 3 boxes (Free / Premium / Level Roadmap), scrolling subjects, and easy-to-difficult question experience a public visitor sees.
+                      </p>
+                    </div>
+                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                      {[
+                        { id: 'desktop', label: 'Desktop (100%)' },
+                        { id: 'tablet', label: 'Tablet (768px)' },
+                        { id: 'mobile', label: 'Mobile (390px)' },
+                      ].map((vp) => (
+                        <button
+                          key={vp.id}
+                          type="button"
+                          className={publicViewport === vp.id ? 'btn btn-primary' : 'btn btn-secondary'}
+                          style={{ padding: '6px 12px', fontSize: '0.8rem' }}
+                          onClick={() => setPublicViewport(vp.id)}
+                        >
+                          {vp.label}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Difficulty & Public Action Audit Strip */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: 10 }}>
+                    {(() => {
+                      const easyCnt = freeQuestions.filter((q) => q.difficulty === 'Easy' || q.difficulty === 'Simple').length;
+                      const medCnt = freeQuestions.filter((q) => q.difficulty === 'Medium' || q.difficulty === 'Moderate').length;
+                      const hardCnt = freeQuestions.filter((q) => q.difficulty === 'Hard' || q.difficulty === 'Difficult').length;
+                      const advCnt = freeQuestions.filter((q) => q.difficulty === 'Very Difficult' || q.difficulty === 'Advanced').length;
+                      return (
+                        <>
+                          <div className="card" style={{ padding: '10px 12px' }}>
+                            <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 700 }}>PUBLIC FREE MCQs</div>
+                            <strong style={{ fontSize: '1.2rem' }}>{freeQuestions.length}</strong>
+                          </div>
+                          <div className="card" style={{ padding: '10px 12px' }}>
+                            <div style={{ fontSize: '0.72rem', color: '#059669', fontWeight: 700 }}>EASY / SIMPLE</div>
+                            <strong style={{ fontSize: '1.2rem', color: '#059669' }}>{easyCnt}</strong>
+                          </div>
+                          <div className="card" style={{ padding: '10px 12px' }}>
+                            <div style={{ fontSize: '0.72rem', color: '#2563eb', fontWeight: 700 }}>MEDIUM / MODERATE</div>
+                            <strong style={{ fontSize: '1.2rem', color: '#2563eb' }}>{medCnt}</strong>
+                          </div>
+                          <div className="card" style={{ padding: '10px 12px' }}>
+                            <div style={{ fontSize: '0.72rem', color: '#d97706', fontWeight: 700 }}>HARD / ADVANCED</div>
+                            <strong style={{ fontSize: '1.2rem', color: '#d97706' }}>{hardCnt + advCnt}</strong>
+                          </div>
+                        </>
+                      );
+                    })()}
+                  </div>
+                </div>
+
+                <div
+                  style={{
+                    margin: '0 auto',
+                    width: '100%',
+                    maxWidth: publicViewport === 'mobile' ? 390 : publicViewport === 'tablet' ? 768 : '100%',
+                    border: '2px dashed #93c5fd',
+                    borderRadius: 18,
+                    overflow: 'hidden',
+                    background: 'var(--bg)',
+                  }}
+                >
+                  <PublicHomeView previewMode />
+                </div>
+              </div>
             )}
 
             {/* TAB 1B: ANALYTICS SYSTEM */}

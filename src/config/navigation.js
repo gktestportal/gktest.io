@@ -41,6 +41,7 @@ export const NAVIGATION_CONFIG = [
 
   // Left sidebar ADMIN button list (strictly 'admin' or 'ceo' only — never visible to public visitors)
   { id: 'overview', label: 'Dashboard Home', iconKey: 'layout', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  { id: 'public-view', label: 'Public View', iconKey: 'eye', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
   { id: 'analytics', label: 'Analytics System', iconKey: 'chart', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
   { id: 'portals', label: 'Portals & Subscriptions', iconKey: 'crown', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
   { id: 'ai-gen', label: 'AI Question Studio', iconKey: 'bot', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
