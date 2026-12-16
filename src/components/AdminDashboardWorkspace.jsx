@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
+  BookOpen,
   Bot,
   CheckCircle2,
   Cpu,
@@ -82,6 +83,7 @@ const SIDEBAR_ICONS = {
   layout: LayoutDashboard,
   eye: Eye,
   chart: BarChart3,
+  book: BookOpen,
   crown: Crown,
   bot: Bot,
   filePlus: FilePlus2,
@@ -229,7 +231,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
         if (parsedGen.genProvider) setActiveProviderTab(parsedGen.genProvider);
       }
       const savedTab = localStorage.getItem(ADMIN_ACTIVE_TAB_KEY);
-      if (savedTab) setActiveTab(savedTab);
+      if (savedTab) applyManualPresetForTab(savedTab === 'manual' ? 'manual-free' : savedTab);
       setResendCfg(getResendConfig());
     } catch (_) {}
     setSessionChecked(true);
@@ -246,7 +248,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
     };
     const onTabSync = (ev) => {
       const next = ev?.detail?.tab || localStorage.getItem(ADMIN_ACTIVE_TAB_KEY);
-      if (next) setActiveTab(next);
+      if (next) applyManualPresetForTab(next === 'manual' ? 'manual-free' : next);
     };
     window.addEventListener(ROLE_CHANGED_EVENT, onRoleSync);
     window.addEventListener(ADMIN_TAB_EVENT, onTabSync);
@@ -261,6 +263,8 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
   const stats = useMemo(() => {
     const aiCount = customQuestions.filter((q) => q.source === 'ai' || q.generatedBy).length;
     const manualCount = customQuestions.filter((q) => !q.generatedBy && q.source !== 'ai').length;
+    const freeTotalCount = allQuestions.filter((q) => q.accessTier === 'free' || q.accessTier === 'both').length;
+    const premTotalCount = allQuestions.filter((q) => q.accessTier === 'premium' || q.accessTier === 'both').length;
     const configuredProviders = AI_PROVIDERS.filter((p) => Boolean(aiConfigs[p.id]?.apiKey?.trim())).length;
     const byCategory = MAIN_CATEGORIES.map((cat) => ({
       name: cat,
@@ -269,12 +273,38 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
     return {
       total: allQuestions.length,
       customTotal: customQuestions.length,
+      freeTotalCount,
+      premTotalCount,
       aiCount,
       manualCount,
       configuredProviders,
       byCategory,
     };
   }, [allQuestions, customQuestions, aiConfigs]);
+
+  function applyManualPresetForTab(tabId) {
+    const cleanTab = tabId === 'manual' ? 'manual-free' : tabId;
+    setActiveTab(cleanTab);
+    if (cleanTab === 'manual-free') {
+      setManAccessTiers(['free']);
+      setBankTierFilter('free');
+      const freeSubj = portalSubjects.find((s) => s.accessLevel !== 'premium');
+      if (freeSubj) {
+        setManMainCat(freeSubj.name);
+        const firstT = freeSubj.topics?.[0];
+        setManSubCat(typeof firstT === 'string' ? firstT : firstT?.name || freeSubj.name);
+      }
+    } else if (cleanTab === 'manual-premium') {
+      setManAccessTiers(['premium']);
+      setBankTierFilter('premium');
+      const premSubj = portalSubjects.find((s) => s.accessLevel === 'premium');
+      if (premSubj) {
+        setManMainCat(premSubj.name);
+        const firstT = premSubj.topics?.[0];
+        setManSubCat(typeof firstT === 'string' ? firstT : firstT?.name || premSubj.name);
+      }
+    }
+  }
 
   const filteredBank = useMemo(() => {
     return allQuestions.filter((q) => {
@@ -283,7 +313,9 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
       if (bankFilter === 'admin' && (!isCustom || q.source === 'ai' || q.generatedBy)) return false;
       if (bankFilter === 'builtin' && isCustom) return false;
       const tier = q.accessTier === 'both' ? 'both' : q.accessTier === 'premium' ? 'premium' : 'free';
-      if (bankTierFilter !== 'all' && tier !== bankTierFilter) return false;
+      if (bankTierFilter === 'free' && tier === 'premium') return false;
+      if (bankTierFilter === 'premium' && tier === 'free') return false;
+      if (bankTierFilter === 'both' && tier !== 'both') return false;
       if (bankMainCat !== 'All Subjects' && q.mainCategory !== bankMainCat) return false;
       if (bankSubCat !== 'All Subcategories' && q.subCategory !== bankSubCat && q.subject !== bankSubCat) return false;
       if (bankSearch.trim()) {
@@ -703,7 +735,8 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
       : [];
 
   const badgeByTab = {
-    manual: stats.customTotal,
+    'manual-free': stats.freeTotalCount,
+    'manual-premium': stats.premTotalCount,
     providers: `${stats.configuredProviders}/4`,
   };
   const allLeftItems = getLeftSidebarItems(userRole).map((item) => ({
@@ -891,8 +924,11 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                     <button type="button" className="btn btn-secondary" onClick={() => setActiveTab('ai-gen')}>
                       <Sparkles size={15} /> Quick Generate AI Questions
                     </button>
-                    <button type="button" className="btn btn-secondary" onClick={() => setActiveTab('manual')}>
-                      <FilePlus2 size={15} /> Manage Custom &amp; Manual MCQs ({stats.customTotal})
+                    <button type="button" className="btn btn-primary" style={{ background: '#059669' }} onClick={() => applyManualPresetForTab('manual-free')}>
+                      <BookOpen size={15} /> Free Course Manual &amp; Custom MCQ ({stats.freeTotalCount})
+                    </button>
+                    <button type="button" className="btn btn-primary" style={{ background: '#d97706' }} onClick={() => applyManualPresetForTab('manual-premium')}>
+                      <Crown size={15} /> Premium Course Manual &amp; Custom MCQ ({stats.premTotalCount})
                     </button>
                     <button type="button" className="btn btn-secondary" onClick={() => setActiveTab('seo')}>
                       <Send size={15} /> Ping Search Engines
@@ -1286,19 +1322,54 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
               </div>
             )}
 
-            {/* TAB 3: MANUAL ADD & COMMUNITY/CUSTOM ENTRIES */}
-            {activeTab === 'manual' && (
+            {/* TAB 3: FREE & PREMIUM MANUAL / CUSTOM MCQ WORKSPACES */}
+            {(activeTab === 'manual-free' || activeTab === 'manual-premium' || activeTab === 'manual') && (
               <>
-                <div className="quiz-card" style={{ marginBottom: 24 }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
-                    <h1 style={{ fontSize: '1.3rem', color: '#0f2744' }}>
-                      {editingId ? 'Edit MCQ' : 'Add New MCQ Under Any Subject & Subcategory'}
-                    </h1>
-                    {editingId && (
-                      <button type="button" className="btn btn-secondary" onClick={handleCancelEdit}>
-                        Cancel Edit
+                <div className="quiz-card" style={{ marginBottom: 24, borderTop: activeTab === 'manual-premium' ? '4px solid #d97706' : '4px solid #059669' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
+                    <div>
+                      <span
+                        className="pill"
+                        style={{
+                          background: activeTab === 'manual-premium' ? '#fef3c7' : '#ecfdf5',
+                          color: activeTab === 'manual-premium' ? '#b45309' : '#047857',
+                          fontWeight: 800,
+                          marginBottom: 6,
+                        }}
+                      >
+                        {activeTab === 'manual-premium' ? '👑 PREMIUM COURSE MCQ WORKSPACE' : '📘 FREE COURSE MCQ WORKSPACE'}
+                      </span>
+                      <h1 style={{ fontSize: '1.3rem', color: '#0f2744', margin: '4px 0 0' }}>
+                        {editingId
+                          ? 'Edit MCQ'
+                          : activeTab === 'manual-premium'
+                          ? 'Add New Premium Course MCQ'
+                          : 'Add New Free Course MCQ'}
+                      </h1>
+                    </div>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className={activeTab !== 'manual-premium' ? 'btn btn-primary' : 'btn btn-secondary'}
+                        style={{ padding: '7px 12px', fontSize: '0.82rem', background: activeTab !== 'manual-premium' ? '#059669' : undefined }}
+                        onClick={() => applyManualPresetForTab('manual-free')}
+                      >
+                        <BookOpen size={14} /> Free Course MCQ
                       </button>
-                    )}
+                      <button
+                        type="button"
+                        className={activeTab === 'manual-premium' ? 'btn btn-primary' : 'btn btn-secondary'}
+                        style={{ padding: '7px 12px', fontSize: '0.82rem', background: activeTab === 'manual-premium' ? '#d97706' : undefined }}
+                        onClick={() => applyManualPresetForTab('manual-premium')}
+                      >
+                        <Crown size={14} /> Premium Course MCQ
+                      </button>
+                      {editingId && (
+                        <button type="button" className="btn btn-secondary" onClick={handleCancelEdit}>
+                          Cancel Edit
+                        </button>
+                      )}
+                    </div>
                   </div>
                   {savedMsg && (
                     <div style={{ background: '#ecfdf5', color: '#065f46', padding: 10, borderRadius: 8, marginBottom: 14, fontWeight: 700 }}>
