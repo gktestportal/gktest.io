@@ -160,6 +160,65 @@ a {
   color: var(--blue-accent);
 }
 
+.nav-dropdown-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+}
+
+.nav-dropdown-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: transparent;
+  border: none;
+  padding: 6px 8px;
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.nav-dropdown-menu {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  min-width: 225px;
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 8px;
+  box-shadow: 0 14px 32px rgba(9, 26, 50, 0.16);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  z-index: 60;
+}
+
+.nav-dropdown-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: 10px;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--text-strong);
+  text-decoration: none;
+  transition: background 0.15s ease;
+}
+
+.nav-dropdown-item:hover {
+  background: var(--surface);
+  color: var(--blue-accent);
+}
+
+.nav-dropdown-badge {
+  font-size: 0.66rem;
+  font-weight: 800;
+  padding: 2px 7px;
+  border-radius: 999px;
+}
+
 .nav-hud {
   display: flex;
   align-items: center;
@@ -1061,7 +1120,36 @@ html[data-theme='dark'] .mobile-drawer {
   }
 }
 
+/* Global Persistent Left-Sidebar Workspace (Course + Role-Gated Admin) */
+.site-workspace-shell {
+  max-width: 1420px;
+  margin: 0 auto;
+  padding: 18px 20px 40px;
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.site-workspace-main {
+  min-width: 0;
+}
+
+.sidebar-section-label {
+  font-size: 0.68rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #93c5fd;
+  padding: 8px 10px 4px;
+}
+
 @media (max-width: 900px) {
+  .site-workspace-shell {
+    grid-template-columns: 1fr;
+    padding: 12px 14px 32px;
+    gap: 12px;
+  }
   .admin-shell {
     grid-template-columns: 1fr;
   }

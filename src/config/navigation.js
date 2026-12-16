@@ -1,18 +1,29 @@
 export const ADMIN_SESSION_KEY = 'gk_india_academy_admin_session_v1';
 export const ROLE_CHANGED_EVENT = 'gktest:role-changed';
+export const ADMIN_TAB_EVENT = 'gktest:admin-tab';
 
 /**
  * Single centralized navigation configuration.
  * Placements are strictly 'top' or 'left' (never 'footer').
- * Roles: 'public' | 'admin' | 'ceo'
+ * Top header stays concise: Free Portal & Premium Portal live inside the 'MCQ' dropdown.
+ * Course & Admin button lists live in the left-hand sidebar; Admin items only visible to 'admin' / 'ceo'.
  */
 export const NAVIGATION_CONFIG = [
-  // Top header public links
-  { id: 'practice', href: '/', label: 'Practice MCQs', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
-  { id: 'free-portal', href: '/portal/free/', label: 'Free Portal', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
-  { id: 'premium-portal', href: '/portal/premium/', label: 'Premium Portal', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
-  { id: 'subjects', href: '/subjects/', label: 'Subjects', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
-  { id: 'levels', href: '/levels/', label: 'Levels', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
+  // Top header concise links
+  {
+    id: 'mcq',
+    href: '/',
+    label: 'MCQ',
+    placement: 'top',
+    kind: 'link',
+    role: 'public',
+    roles: ['public'],
+    children: [
+      { id: 'mcq-all', href: '/', label: 'Practice All MCQs', badge: 'QUIZ' },
+      { id: 'free-portal', href: '/portal/free/', label: 'Free Portal', badge: 'FREE' },
+      { id: 'premium-portal', href: '/portal/premium/', label: 'Premium Portal', badge: 'PRO' },
+    ],
+  },
   { id: 'about', href: '/about/', label: 'About', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
   { id: 'contact', href: '/contact/', label: 'Contact', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
   { id: 'account', href: '/account/', label: 'Account', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
@@ -22,19 +33,22 @@ export const NAVIGATION_CONFIG = [
   { id: 'theme', label: 'Day', action: 'theme', placement: 'top', kind: 'utility', role: 'public', roles: ['public'] },
   { id: 'subscribe', label: 'Subscribe', action: 'subscribe', placement: 'top', kind: 'utility', role: 'public', roles: ['public'] },
 
-  // Top header privileged CTA (only visible when authenticated as 'admin' or 'ceo')
-  { id: 'admin-dashboard', href: '/admin/', label: 'Admin Dashboard', placement: 'top', kind: 'admin-cta', role: 'admin', roles: ['admin', 'ceo'] },
+  // Left sidebar COURSE button list (moved from top header)
+  { id: 'course-subjects', href: '/subjects/', label: 'Subjects', iconKey: 'book', group: 'course', placement: 'left', kind: 'route', role: 'public', roles: ['public', 'admin', 'ceo'] },
+  { id: 'course-levels', href: '/levels/', label: 'Levels Roadmap', iconKey: 'trophy', group: 'course', placement: 'left', kind: 'route', role: 'public', roles: ['public', 'admin', 'ceo'] },
+  { id: 'course-free', href: '/portal/free/', label: 'Free Course Bank', iconKey: 'layers', group: 'course', placement: 'left', kind: 'route', role: 'public', roles: ['public', 'admin', 'ceo'] },
+  { id: 'course-premium', href: '/portal/premium/', label: 'Premium Courses', iconKey: 'crown', group: 'course', placement: 'left', kind: 'route', role: 'public', roles: ['public', 'admin', 'ceo'] },
 
-  // Left sidebar management items (strictly 'admin' or 'ceo')
-  { id: 'overview', label: 'Dashboard Home', iconKey: 'layout', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
-  { id: 'analytics', label: 'Analytics System', iconKey: 'chart', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
-  { id: 'portals', label: 'Portals & Subscriptions', iconKey: 'crown', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
-  { id: 'ai-gen', label: 'AI Question Studio', iconKey: 'bot', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
-  { id: 'manual', label: 'Manual & Custom MCQ', iconKey: 'filePlus', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
-  { id: 'providers', label: 'AI API Providers', iconKey: 'key', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
-  { id: 'seo', label: 'SEO Sitemap & Ping', iconKey: 'globe', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
-  { id: 'email', label: 'Resend Email Studio', iconKey: 'mail', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
-  { id: 'logout', label: 'Logout', iconKey: 'logout', action: 'logout', placement: 'left', kind: 'action', role: 'admin', roles: ['admin', 'ceo'] },
+  // Left sidebar ADMIN button list (strictly 'admin' or 'ceo' only — never visible to public visitors)
+  { id: 'overview', label: 'Dashboard Home', iconKey: 'layout', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  { id: 'analytics', label: 'Analytics System', iconKey: 'chart', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  { id: 'portals', label: 'Portals & Subscriptions', iconKey: 'crown', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  { id: 'ai-gen', label: 'AI Question Studio', iconKey: 'bot', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  { id: 'manual', label: 'Manual & Custom MCQ', iconKey: 'filePlus', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  { id: 'providers', label: 'AI API Providers', iconKey: 'key', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  { id: 'seo', label: 'SEO Sitemap & Ping', iconKey: 'globe', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  { id: 'email', label: 'Resend Email Studio', iconKey: 'mail', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  { id: 'logout', label: 'Logout', iconKey: 'logout', group: 'admin', action: 'logout', placement: 'left', kind: 'action', role: 'admin', roles: ['admin', 'ceo'] },
 ];
 
 export function isPrivilegedRole(role) {
@@ -59,17 +73,21 @@ export function getTopUtilityButtons(userRole = 'public') {
   );
 }
 
-export function getTopAdminButtons(userRole = 'public') {
-  if (!isPrivilegedRole(userRole)) return [];
+export function getTopAdminButtons() {
+  // Admin controls live in the left-hand sidebar only (never in the public/top header)
+  return [];
+}
+
+export function getLeftCourseItems(userRole = 'public') {
   return NAVIGATION_CONFIG.filter(
-    (item) => item.placement === 'top' && item.kind === 'admin-cta' && canAccessItem(item, userRole)
+    (item) => item.placement === 'left' && item.group === 'course' && canAccessItem(item, userRole)
   );
 }
 
 export function getLeftSidebarItems(userRole = 'public') {
   if (!isPrivilegedRole(userRole)) return [];
   return NAVIGATION_CONFIG.filter(
-    (item) => item.placement === 'left' && canAccessItem(item, userRole)
+    (item) => item.placement === 'left' && item.group === 'admin' && canAccessItem(item, userRole)
   );
 }
 
@@ -88,13 +106,20 @@ export function getCurrentUserRole() {
 
 export function saveAdminSession(email, role = 'ceo') {
   if (typeof window === 'undefined') return;
-  const cleanRole = isPrivilegedRole(role) ? role : 'ceo';
-  localStorage.setItem(ADMIN_SESSION_KEY, JSON.stringify({ authed: true, email, role: cleanRole }));
-  window.dispatchEvent(new Event(ROLE_CHANGED_EVENT));
+  try {
+    const cleanRole = isPrivilegedRole(role) ? role : 'ceo';
+    localStorage.setItem(
+      ADMIN_SESSION_KEY,
+      JSON.stringify({ authed: true, email, role: cleanRole, ts: Date.now() })
+    );
+    window.dispatchEvent(new Event(ROLE_CHANGED_EVENT));
+  } catch (_) {}
 }
 
 export function clearAdminSession() {
   if (typeof window === 'undefined') return;
-  localStorage.removeItem(ADMIN_SESSION_KEY);
-  window.dispatchEvent(new Event(ROLE_CHANGED_EVENT));
+  try {
+    localStorage.removeItem(ADMIN_SESSION_KEY);
+    window.dispatchEvent(new Event(ROLE_CHANGED_EVENT));
+  } catch (_) {}
 }

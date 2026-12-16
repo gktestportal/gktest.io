@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Bell, BookOpen, CheckCircle2, Flame, GraduationCap, Menu, Moon, Search, ShieldCheck, Sun, Trophy, X, Zap } from 'lucide-react';
+import { Bell, BookOpen, CheckCircle2, ChevronDown, Flame, GraduationCap, Menu, Moon, Search, ShieldCheck, Sun, Trophy, X, Zap } from 'lucide-react';
 import { useQuiz } from '@/context/QuizContext';
 import { CATEGORY_TREE, MAIN_CATEGORIES } from '@/data/questions';
 import {
@@ -31,6 +31,7 @@ export default function Navbar() {
   const [subMsg, setSubMsg] = useState(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const [globalQuery, setGlobalQuery] = useState('');
+  const [openDropdown, setOpenDropdown] = useState('');
 
   useEffect(() => {
     try {
@@ -149,7 +150,61 @@ export default function Navbar() {
 
           <nav className="nav-links" aria-label="Main Navigation">
             {navItems.map((item) => {
-              const active = pathname === item.href || (item.href !== '/' && pathname?.startsWith(item.href.replace(/\/$/, '')));
+              const hasChildren = Array.isArray(item.children) && item.children.length > 0;
+              const active =
+                pathname === item.href ||
+                (item.href !== '/' && pathname?.startsWith(item.href.replace(/\/$/, ''))) ||
+                (hasChildren && item.children.some((c) => pathname?.startsWith(c.href.replace(/\/$/, '')) && c.href !== '/'));
+
+              if (hasChildren) {
+                const isOpen = openDropdown === item.id;
+                return (
+                  <div
+                    key={item.id}
+                    className="nav-dropdown-wrap"
+                    onMouseEnter={() => setOpenDropdown(item.id)}
+                    onMouseLeave={() => setOpenDropdown('')}
+                  >
+                    <button
+                      type="button"
+                      className={`nav-link nav-dropdown-trigger ${active ? 'active' : ''}`}
+                      onClick={() => setOpenDropdown(isOpen ? '' : item.id)}
+                      aria-expanded={isOpen}
+                      aria-haspopup="menu"
+                    >
+                      <span>{item.label}</span>
+                      <ChevronDown size={14} />
+                    </button>
+                    {isOpen && (
+                      <div className="nav-dropdown-menu" role="menu">
+                        {item.children.map((sub) => (
+                          <Link
+                            key={sub.id}
+                            href={sub.href}
+                            role="menuitem"
+                            className="nav-dropdown-item"
+                            onClick={() => setOpenDropdown('')}
+                          >
+                            <span>{sub.label}</span>
+                            {sub.badge && (
+                              <span
+                                className="nav-dropdown-badge"
+                                style={{
+                                  background: sub.badge === 'PRO' ? '#fef3c7' : sub.badge === 'FREE' ? '#ecfdf5' : '#eff6ff',
+                                  color: sub.badge === 'PRO' ? '#b45309' : sub.badge === 'FREE' ? '#047857' : '#1d4ed8',
+                                }}
+                              >
+                                {sub.badge}
+                              </span>
+                            )}
+                          </Link>
+                        ))}
+                      </div>
+                    )}
+                  </div>
+                );
+              }
+
               return (
                 <Link
                   key={item.href}
@@ -260,28 +315,44 @@ export default function Navbar() {
               gap: 10,
             }}
           >
-            {navItems.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="nav-link"
-                onClick={() => setMenuOpen(false)}
-                style={{ padding: '6px 0' }}
-              >
-                {item.label}
-              </Link>
-            ))}
-            {adminHeaderButtons.map((adm) => (
-              <Link
-                key={adm.id}
-                href={adm.href}
-                className="nav-link"
-                onClick={() => setMenuOpen(false)}
-                style={{ padding: '6px 0', color: '#2563eb', fontWeight: 800, display: 'inline-flex', alignItems: 'center', gap: 6 }}
-              >
-                <ShieldCheck size={15} /> {adm.label}
-              </Link>
-            ))}
+            {navItems.map((item) => {
+              if (Array.isArray(item.children) && item.children.length > 0) {
+                return (
+                  <div key={item.id} style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    <div className="nav-link" style={{ fontWeight: 800, padding: '6px 0 2px' }}>{item.label}</div>
+                    <div style={{ paddingLeft: 14, display: 'flex', flexDirection: 'column', gap: 6, borderLeft: '2px solid #cbd5e1' }}>
+                      {item.children.map((sub) => (
+                        <Link
+                          key={sub.id}
+                          href={sub.href}
+                          className="nav-link"
+                          onClick={() => setMenuOpen(false)}
+                          style={{ padding: '4px 0', display: 'inline-flex', alignItems: 'center', gap: 8 }}
+                        >
+                          <span>{sub.label}</span>
+                          {sub.badge && (
+                            <span style={{ fontSize: '0.68rem', fontWeight: 800, padding: '1px 6px', borderRadius: 999, background: sub.badge === 'PRO' ? '#fef3c7' : '#ecfdf5', color: sub.badge === 'PRO' ? '#b45309' : '#047857' }}>
+                              {sub.badge}
+                            </span>
+                          )}
+                        </Link>
+                      ))}
+                    </div>
+                  </div>
+                );
+              }
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="nav-link"
+                  onClick={() => setMenuOpen(false)}
+                  style={{ padding: '6px 0' }}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
           </div>
         )}
       </header>

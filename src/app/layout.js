@@ -4,6 +4,7 @@ import { QuizProvider } from '@/context/QuizContext';
 import Navbar from '@/components/Navbar';
 import Footer from '@/components/Footer';
 import AnalyticsTracker from '@/components/AnalyticsTracker';
+import SiteWorkspaceShell from '@/components/SiteWorkspaceShell';
 
 const plusJakarta = Plus_Jakarta_Sans({
   subsets: ['latin'],
@@ -36,7 +37,9 @@ export default function RootLayout({ children }) {
         <QuizProvider>
           <AnalyticsTracker />
           <Navbar />
-          <main className="site-main">{children}</main>
+          <main className="site-main">
+            <SiteWorkspaceShell>{children}</SiteWorkspaceShell>
+          </main>
           <Footer />
         </QuizProvider>
       </body>
