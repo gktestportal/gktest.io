@@ -28,12 +28,46 @@ import {
   saveGa4Config,
 } from '@/lib/analyticsStore';
 
-function SvgLineChart({ data, height = 220 }) {
+function buildSmoothWavePaths(pts, baselineY, minY) {
+  if (!pts || pts.length === 0) return { linePath: '', areaPath: '' };
+  const clampY = (y) => Math.max(minY, Math.min(baselineY, y));
+
+  if (pts.length === 1) {
+    const p = pts[0];
+    const spread = 90;
+    const xL = p.x - spread;
+    const xR = p.x + spread;
+    const linePath = `M ${xL},${baselineY} C ${xL + spread * 0.55},${baselineY} ${p.x - spread * 0.45},${p.y} ${p.x},${p.y} C ${p.x + spread * 0.45},${p.y} ${xR - spread * 0.55},${baselineY} ${xR},${baselineY}`;
+    const areaPath = `${linePath} Z`;
+    return { linePath, areaPath };
+  }
+
+  let linePath = `M ${pts[0].x},${pts[0].y}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i === 0 ? i : i - 1];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[i + 2 < pts.length ? i + 2 : i + 1];
+
+    const cp1x = p1.x + (p2.x - p0.x) / 6;
+    const cp1y = clampY(p1.y + (p2.y - p0.y) / 6);
+    const cp2x = p2.x - (p3.x - p1.x) / 6;
+    const cp2y = clampY(p2.y - (p3.y - p1.y) / 6);
+    linePath += ` C ${cp1x.toFixed(2)},${cp1y.toFixed(2)} ${cp2x.toFixed(2)},${cp2y.toFixed(2)} ${p2.x.toFixed(2)},${p2.y.toFixed(2)}`;
+  }
+
+  const areaPath = `${linePath} L ${pts[pts.length - 1].x},${baselineY} L ${pts[0].x},${baselineY} Z`;
+  return { linePath, areaPath };
+}
+
+function SvgWaveChart({ data, series, emptyMsg, height = 230, ariaLabel = 'Analytics Wave Graph' }) {
   const [hoverIdx, setHoverIdx] = useState(null);
+  const uid = React.useId().replace(/:/g, '');
+
   if (!data || data.length === 0) {
     return (
-      <div style={{ padding: '32px 16px', textAlign: 'center', color: '#64748b', fontSize: '0.88rem', background: '#f8fafc', borderRadius: 12 }}>
-        No traffic events recorded in this date range yet. Browse pages or solve quizzes to collect real telemetry.
+      <div style={{ padding: '32px 16px', textAlign: 'center', color: '#64748b', fontSize: '0.88rem', background: 'var(--surface)', borderRadius: 12 }}>
+        {emptyMsg || 'No events recorded in this date range yet. Browse pages or solve quizzes to collect real telemetry.'}
       </div>
     );
   }
@@ -41,136 +75,111 @@ function SvgLineChart({ data, height = 220 }) {
   const w = 620;
   const h = height;
   const padL = 36;
-  const padR = 16;
-  const padT = 18;
+  const padR = 18;
+  const padT = 20;
   const padB = 34;
   const plotW = w - padL - padR;
   const plotH = h - padT - padB;
-  const maxVal = Math.max(1, ...data.map((d) => Math.max(d.pageViews, d.visitors)));
+  const baselineY = padT + plotH;
+  const maxVal = Math.max(
+    1,
+    ...data.map((d) => series.reduce((acc, s) => Math.max(acc, Number(d[s.key] || 0)), 0))
+  );
 
-  const ptsPV = data.map((d, i) => {
-    const x = padL + (data.length === 1 ? plotW / 2 : (i / (data.length - 1)) * plotW);
-    const y = padT + plotH - (d.pageViews / maxVal) * plotH;
-    return { x, y, val: d.pageViews, label: d.label };
+  const computedSeries = series.map((s) => {
+    const pts = data.map((d, i) => {
+      const val = Number(d[s.key] || 0);
+      const x = padL + (data.length === 1 ? plotW / 2 : (i / (data.length - 1)) * plotW);
+      const y = baselineY - (val / maxVal) * plotH;
+      return { x, y, val, label: d.label };
+    });
+    const { linePath, areaPath } = buildSmoothWavePaths(pts, baselineY, padT);
+    return { ...s, pts, linePath, areaPath };
   });
 
-  const ptsVis = data.map((d, i) => {
-    const x = padL + (data.length === 1 ? plotW / 2 : (i / (data.length - 1)) * plotW);
-    const y = padT + plotH - (d.visitors / maxVal) * plotH;
-    return { x, y, val: d.visitors, label: d.label };
-  });
-
-  const linePV = ptsPV.map((p) => `${p.x},${p.y}`).join(' ');
-  const lineVis = ptsVis.map((p) => `${p.x},${p.y}`).join(' ');
+  const activeDatum = hoverIdx !== null && data[hoverIdx] ? data[hoverIdx] : null;
+  const activeX = hoverIdx !== null && computedSeries[0]?.pts[hoverIdx] ? computedSeries[0].pts[hoverIdx].x : null;
 
   return (
     <div style={{ position: 'relative' }}>
-      <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 'auto', overflow: 'visible' }} role="img" aria-label="Website Traffic Line Chart">
-        {[0, 0.5, 1].map((frac) => {
-          const y = padT + plotH - frac * plotH;
+      <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 'auto', overflow: 'visible' }} role="img" aria-label={ariaLabel}>
+        <defs>
+          {computedSeries.map((s) => (
+            <linearGradient key={s.key} id={`wave-${uid}-${s.key}`} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={s.color} stopOpacity="0.34" />
+              <stop offset="85%" stopColor={s.color} stopOpacity="0.06" />
+              <stop offset="100%" stopColor={s.color} stopOpacity="0.0" />
+            </linearGradient>
+          ))}
+        </defs>
+
+        {[0, 0.25, 0.5, 0.75, 1].map((frac) => {
+          const y = baselineY - frac * plotH;
           const lbl = Math.round(frac * maxVal);
           return (
             <g key={frac}>
-              <line x1={padL} y1={y} x2={w - padR} y2={y} stroke="#e2e8f0" strokeDasharray="3 3" />
-              <text x={padL - 8} y={y + 4} textAnchor="end" fontSize="11" fill="#64748b">
-                {lbl}
-              </text>
+              <line x1={padL} y1={y} x2={w - padR} y2={y} stroke="#e2e8f0" strokeDasharray={frac === 0 ? undefined : '4 4'} />
+              {(frac === 0 || frac === 0.5 || frac === 1) && (
+                <text x={padL - 8} y={y + 4} textAnchor="end" fontSize="11" fill="#64748b">
+                  {lbl}
+                </text>
+              )}
             </g>
           );
         })}
 
-        {data.length > 1 && (
-          <>
-            <polyline fill="none" stroke="#2563eb" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" points={linePV} />
-            <polyline fill="none" stroke="#f59e0b" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" points={lineVis} />
-          </>
-        )}
-
-        {ptsPV.map((p, idx) => (
-          <g key={idx} onMouseEnter={() => setHoverIdx(idx)} onMouseLeave={() => setHoverIdx(null)} style={{ cursor: 'pointer' }}>
-            <circle cx={p.x} cy={p.y} r="5" fill="#2563eb" stroke="#ffffff" strokeWidth="1.5" />
-            <circle cx={ptsVis[idx].x} cy={ptsVis[idx].y} r="4.5" fill="#f59e0b" stroke="#ffffff" strokeWidth="1.5" />
-            {(data.length <= 10 || idx === 0 || idx === data.length - 1 || idx % Math.ceil(data.length / 6) === 0) && (
-              <text x={p.x} y={h - 10} textAnchor="middle" fontSize="10.5" fill="#475569">
-                {p.label}
-              </text>
-            )}
+        {/* Wave Area Fills & Smooth Bezier Curves */}
+        {computedSeries.map((s) => (
+          <g key={s.key}>
+            <path d={s.areaPath} fill={`url(#wave-${uid}-${s.key})`} />
+            <path
+              d={s.linePath}
+              fill="none"
+              stroke={s.color}
+              strokeWidth="3"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            />
           </g>
         ))}
-      </svg>
 
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 6, fontSize: '0.8rem' }}>
-        <div style={{ display: 'flex', gap: 16 }}>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#1e3a8a', fontWeight: 700 }}>
-            <span style={{ width: 10, height: 10, borderRadius: 99, background: '#2563eb', display: 'inline-block' }} /> Page Views
-          </span>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#92400e', fontWeight: 700 }}>
-            <span style={{ width: 10, height: 10, borderRadius: 99, background: '#f59e0b', display: 'inline-block' }} /> Unique Visitors
-          </span>
-        </div>
-        {hoverIdx !== null && data[hoverIdx] && (
-          <span style={{ color: '#0f2744', fontWeight: 700 }}>
-            {data[hoverIdx].label}: {data[hoverIdx].pageViews} views • {data[hoverIdx].visitors} visitors
-          </span>
+        {/* Vertical Hover Crosshair */}
+        {activeX !== null && (
+          <line x1={activeX} y1={padT} x2={activeX} y2={baselineY} stroke="#94a3b8" strokeWidth="1.2" strokeDasharray="3 3" />
         )}
-      </div>
-    </div>
-  );
-}
 
-function SvgBarChart({ data, bars, emptyMsg, height = 200 }) {
-  if (!data || data.length === 0) {
-    return (
-      <div style={{ padding: '28px 14px', textAlign: 'center', color: '#64748b', fontSize: '0.86rem', background: '#f8fafc', borderRadius: 12 }}>
-        {emptyMsg || 'No data recorded for this date range yet.'}
-      </div>
-    );
-  }
-
-  const w = 540;
-  const h = height;
-  const padL = 32;
-  const padR = 12;
-  const padT = 16;
-  const padB = 34;
-  const plotW = w - padL - padR;
-  const plotH = h - padT - padB;
-  const maxVal = Math.max(1, ...data.map((d) => bars.reduce((acc, b) => Math.max(acc, Number(d[b.key] || 0)), 0)));
-  const groupW = plotW / data.length;
-  const singleBarW = Math.min(24, Math.max(6, (groupW - 8) / bars.length));
-
-  return (
-    <div>
-      <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 'auto' }}>
-        {[0, 0.5, 1].map((f) => {
-          const y = padT + plotH - f * plotH;
+        {/* Interactive Node Markers & X Labels */}
+        {data.map((d, idx) => {
+          const px = computedSeries[0].pts[idx].x;
+          const isHovered = hoverIdx === idx;
           return (
-            <g key={f}>
-              <line x1={padL} y1={y} x2={w - padR} y2={y} stroke="#e2e8f0" strokeDasharray="3 3" />
-              <text x={padL - 6} y={y + 4} textAnchor="end" fontSize="10.5" fill="#64748b">
-                {Math.round(f * maxVal)}
-              </text>
-            </g>
-          );
-        })}
-
-        {data.map((d, i) => {
-          const gx = padL + i * groupW + (groupW - bars.length * singleBarW) / 2;
-          return (
-            <g key={i}>
-              {bars.map((b, bi) => {
-                const v = Number(d[b.key] || 0);
-                const bh = (v / maxVal) * plotH;
-                const bx = gx + bi * singleBarW;
-                const by = padT + plotH - bh;
-                return (
-                  <rect key={b.key} x={bx} y={by} width={Math.max(4, singleBarW - 2)} height={Math.max(0, bh)} rx="3" fill={b.color}>
-                    <title>{`${d.label} — ${b.label}: ${v}`}</title>
-                  </rect>
-                );
-              })}
-              {(data.length <= 8 || i === 0 || i === data.length - 1 || i % Math.ceil(data.length / 5) === 0) && (
-                <text x={padL + i * groupW + groupW / 2} y={h - 10} textAnchor="middle" fontSize="10" fill="#475569">
+            <g
+              key={idx}
+              onMouseEnter={() => setHoverIdx(idx)}
+              onMouseLeave={() => setHoverIdx(null)}
+              style={{ cursor: 'pointer' }}
+            >
+              {/* Invisible wide hit column for smooth hover */}
+              <rect
+                x={px - (plotW / Math.max(2, data.length)) / 2}
+                y={padT}
+                width={Math.max(20, plotW / Math.max(1, data.length))}
+                height={plotH + 20}
+                fill="transparent"
+              />
+              {computedSeries.map((s) => (
+                <circle
+                  key={s.key}
+                  cx={s.pts[idx].x}
+                  cy={s.pts[idx].y}
+                  r={isHovered ? 6 : 4}
+                  fill={s.color}
+                  stroke="#ffffff"
+                  strokeWidth="1.8"
+                />
+              ))}
+              {(data.length <= 10 || idx === 0 || idx === data.length - 1 || idx % Math.ceil(data.length / 6) === 0) && (
+                <text x={px} y={h - 10} textAnchor="middle" fontSize="10.5" fill="#475569">
                   {d.label}
                 </text>
               )}
@@ -178,46 +187,126 @@ function SvgBarChart({ data, bars, emptyMsg, height = 200 }) {
           );
         })}
       </svg>
-      <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', marginTop: 6, fontSize: '0.78rem' }}>
-        {bars.map((b) => (
-          <span key={b.key} style={{ display: 'inline-flex', alignItems: 'center', gap: 5, fontWeight: 700, color: '#334155' }}>
-            <span style={{ width: 10, height: 10, borderRadius: 3, background: b.color, display: 'inline-block' }} />
-            {b.label}
+
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 8, fontSize: '0.8rem' }}>
+        <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap' }}>
+          {series.map((s) => (
+            <span key={s.key} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: 'var(--text-strong)', fontWeight: 700 }}>
+              <span style={{ width: 10, height: 10, borderRadius: 99, background: s.color, display: 'inline-block' }} /> {s.label}
+            </span>
+          ))}
+        </div>
+        {activeDatum && (
+          <span style={{ color: 'var(--text-strong)', fontWeight: 700, background: 'var(--surface)', padding: '3px 10px', borderRadius: 999 }}>
+            {activeDatum.label}:{' '}
+            {series.map((s) => `${activeDatum[s.key] ?? 0} ${s.label.toLowerCase()}`).join(' • ')}
           </span>
-        ))}
+        )}
       </div>
     </div>
   );
 }
 
-function HorizontalBreakdown({ items, total, color = '#1d4ed8', emptyMsg }) {
+function CategoryWaveChart({ items, total, color = '#1d4ed8', emptyMsg, height = 135 }) {
+  const [hoverIdx, setHoverIdx] = useState(null);
+  const uid = React.useId().replace(/:/g, '');
+
   if (!items || items.length === 0 || total === 0) {
     return (
-      <div style={{ padding: '20px 12px', textAlign: 'center', color: '#64748b', fontSize: '0.85rem', background: '#f8fafc', borderRadius: 10 }}>
+      <div style={{ padding: '24px 12px', textAlign: 'center', color: '#64748b', fontSize: '0.85rem', background: 'var(--surface)', borderRadius: 12 }}>
         {emptyMsg || 'No records yet in selected range.'}
       </div>
     );
   }
+
+  const chartItems = items.slice(0, 8);
+  const w = 440;
+  const h = height;
+  const padL = 24;
+  const padR = 16;
+  const padT = 16;
+  const padB = 26;
+  const plotW = w - padL - padR;
+  const plotH = h - padT - padB;
+  const baselineY = padT + plotH;
+  const maxVal = Math.max(1, ...chartItems.map((it) => it.count ?? it.attempts ?? 0));
+
+  const pts = chartItems.map((it, i) => {
+    const val = it.count ?? it.attempts ?? 0;
+    const x = padL + (chartItems.length === 1 ? plotW / 2 : (i / (chartItems.length - 1)) * plotW);
+    const y = baselineY - (val / maxVal) * plotH;
+    const shortLbl = it.name.length > 10 ? `${it.name.slice(0, 9)}…` : it.name;
+    return { x, y, val, name: it.name, shortLbl, avgScore: it.avgScore };
+  });
+
+  const { linePath, areaPath } = buildSmoothWavePaths(pts, baselineY, padT);
+
   return (
-    <div style={{ display: 'grid', gap: 10 }}>
-      {items.map((item) => {
-        const val = item.count ?? item.attempts ?? 0;
-        const pct = total > 0 ? Math.round((val / total) * 100) : 0;
-        return (
-          <div key={item.name}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.84rem', fontWeight: 600, color: '#334155', marginBottom: 4 }}>
+    <div>
+      <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 'auto', overflow: 'visible', marginBottom: 8 }}>
+        <defs>
+          <linearGradient id={`catwave-${uid}`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor={color} stopOpacity="0.34" />
+            <stop offset="100%" stopColor={color} stopOpacity="0.02" />
+          </linearGradient>
+        </defs>
+        <line x1={padL} y1={baselineY} x2={w - padR} y2={baselineY} stroke="#e2e8f0" />
+        <line x1={padL} y1={padT + plotH / 2} x2={w - padR} y2={padT + plotH / 2} stroke="#e2e8f0" strokeDasharray="3 3" />
+        <path d={areaPath} fill={`url(#catwave-${uid})`} />
+        <path d={linePath} fill="none" stroke={color} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+        {pts.map((p, idx) => (
+          <g
+            key={p.name}
+            onMouseEnter={() => setHoverIdx(idx)}
+            onMouseLeave={() => setHoverIdx(null)}
+            style={{ cursor: 'pointer' }}
+          >
+            <circle cx={p.x} cy={p.y} r={hoverIdx === idx ? 5.5 : 3.8} fill={color} stroke="#ffffff" strokeWidth="1.5">
+              <title>{`${p.name}: ${p.val} (${total > 0 ? Math.round((p.val / total) * 100) : 0}%)`}</title>
+            </circle>
+            {(chartItems.length <= 5 || idx % 2 === 0 || idx === chartItems.length - 1) && (
+              <text x={p.x} y={h - 6} textAnchor="middle" fontSize="9.5" fill="#64748b">
+                {p.shortLbl}
+              </text>
+            )}
+          </g>
+        ))}
+      </svg>
+
+      {hoverIdx !== null && pts[hoverIdx] && (
+        <div style={{ fontSize: '0.78rem', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 6 }}>
+          {pts[hoverIdx].name}: {pts[hoverIdx].val} ({Math.round((pts[hoverIdx].val / total) * 100)}%)
+          {pts[hoverIdx].avgScore !== undefined ? ` • Avg: ${pts[hoverIdx].avgScore}%` : ''}
+        </div>
+      )}
+
+      <div style={{ display: 'grid', gap: 6 }}>
+        {items.map((item) => {
+          const val = item.count ?? item.attempts ?? 0;
+          const pct = total > 0 ? Math.round((val / total) * 100) : 0;
+          return (
+            <div
+              key={item.name}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                fontSize: '0.82rem',
+                fontWeight: 600,
+                color: 'var(--text-body)',
+                padding: '4px 8px',
+                borderRadius: 8,
+                background: 'var(--surface)',
+              }}
+            >
               <span>{item.name}</span>
-              <span>
+              <span style={{ color, fontWeight: 700 }}>
                 {val} ({pct}%)
                 {item.avgScore !== undefined ? ` • Avg: ${item.avgScore}%` : ''}
               </span>
             </div>
-            <div style={{ height: 8, background: '#e2e8f0', borderRadius: 9999, overflow: 'hidden' }}>
-              <div style={{ width: `${Math.max(val > 0 ? 4 : 0, pct)}%`, height: '100%', background: color }} />
-            </div>
-          </div>
-        );
-      })}
+          );
+        })}
+      </div>
     </div>
   );
 }
@@ -402,25 +491,34 @@ export default function AdminAnalyticsPanel({ adminEmail, allQuestions = [] }) {
             </div>
           </div>
 
-          {/* 2. VISUAL REPORTS: TRAFFIC & REGISTRATIONS */}
+          {/* 2. VISUAL WAVE REPORTS: TRAFFIC & REGISTRATIONS */}
           <div className="options-grid" style={{ gap: 20 }}>
             <div className="quiz-card">
               <h2 style={{ fontSize: '1.1rem', color: '#0f2744', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
                 <TrendingUp size={18} color="#2563eb" /> Website Traffic ({granularity})
               </h2>
-              <SvgLineChart data={summary.timeSeries} />
+              <SvgWaveChart
+                data={summary.timeSeries}
+                series={[
+                  { key: 'pageViews', label: 'Page Views', color: '#2563eb' },
+                  { key: 'visitors', label: 'Unique Visitors', color: '#f59e0b' },
+                ]}
+                ariaLabel="Website Traffic Wave Chart"
+                emptyMsg="No traffic events recorded in this date range yet. Browse pages or solve quizzes to collect real telemetry."
+              />
             </div>
 
             <div className="quiz-card">
               <h2 style={{ fontSize: '1.1rem', color: '#0f2744', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
                 <UserPlus size={18} color="#059669" /> Student Registrations &amp; Active Learners
               </h2>
-              <SvgBarChart
+              <SvgWaveChart
                 data={summary.timeSeries}
-                bars={[
+                series={[
                   { key: 'registrations', label: 'New Registrations', color: '#10b981' },
                   { key: 'activeLearners', label: 'Active Learners', color: '#2563eb' },
                 ]}
+                ariaLabel="Student Registrations and Active Learners Wave Chart"
                 emptyMsg="No student registrations or learner sessions recorded in this date range."
               />
             </div>
@@ -432,12 +530,13 @@ export default function AdminAnalyticsPanel({ adminEmail, allQuestions = [] }) {
               <h2 style={{ fontSize: '1.1rem', color: '#0f2744', marginBottom: 12 }}>
                 Daily Quiz Activity (Correct vs Incorrect)
               </h2>
-              <SvgBarChart
+              <SvgWaveChart
                 data={summary.timeSeries}
-                bars={[
+                series={[
                   { key: 'correct', label: 'Correct', color: '#10b981' },
                   { key: 'incorrect', label: 'Incorrect', color: '#ef4444' },
                 ]}
+                ariaLabel="Daily Quiz Activity Wave Chart"
                 emptyMsg="No quiz attempts recorded in this date range."
               />
             </div>
@@ -446,7 +545,7 @@ export default function AdminAnalyticsPanel({ adminEmail, allQuestions = [] }) {
               <h2 style={{ fontSize: '1.1rem', color: '#0f2744', marginBottom: 12 }}>
                 Subject Popularity &amp; Average Scores
               </h2>
-              <HorizontalBreakdown
+              <CategoryWaveChart
                 items={summary.subjectStats}
                 total={ov.totalQuizAttempts}
                 color="#2563eb"
@@ -461,7 +560,7 @@ export default function AdminAnalyticsPanel({ adminEmail, allQuestions = [] }) {
               <h2 style={{ fontSize: '1.05rem', color: '#0f2744', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Globe size={17} color="#0284c7" /> Traffic Sources
               </h2>
-              <HorizontalBreakdown
+              <CategoryWaveChart
                 items={summary.trafficSources}
                 total={ov.uniqueVisitors}
                 color="#0284c7"
@@ -473,7 +572,7 @@ export default function AdminAnalyticsPanel({ adminEmail, allQuestions = [] }) {
               <h2 style={{ fontSize: '1.05rem', color: '#0f2744', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Laptop size={17} color="#7c3aed" /> Device Distribution
               </h2>
-              <HorizontalBreakdown
+              <CategoryWaveChart
                 items={summary.devices}
                 total={ov.uniqueVisitors}
                 color="#7c3aed"
@@ -485,7 +584,7 @@ export default function AdminAnalyticsPanel({ adminEmail, allQuestions = [] }) {
               <h2 style={{ fontSize: '1.05rem', color: '#0f2744', marginBottom: 12 }}>
                 Country Statistics
               </h2>
-              <HorizontalBreakdown
+              <CategoryWaveChart
                 items={summary.countries}
                 total={ov.uniqueVisitors}
                 color="#d97706"
@@ -511,7 +610,7 @@ export default function AdminAnalyticsPanel({ adminEmail, allQuestions = [] }) {
                   Unanswered Starts: {ov.unansweredStarts}
                 </span>
               </div>
-              <HorizontalBreakdown
+              <CategoryWaveChart
                 items={summary.difficultyStats.map((d) => ({ name: `${d.name} (${d.accuracy}% acc)`, count: d.attempts }))}
                 total={ov.totalQuizAttempts}
                 color="#059669"
@@ -523,7 +622,7 @@ export default function AdminAnalyticsPanel({ adminEmail, allQuestions = [] }) {
               <h2 style={{ fontSize: '1.05rem', color: '#0f2744', marginBottom: 12 }}>
                 Most Visited Pages
               </h2>
-              <HorizontalBreakdown
+              <CategoryWaveChart
                 items={summary.topPages}
                 total={ov.totalPageViews}
                 color="#0f2744"
