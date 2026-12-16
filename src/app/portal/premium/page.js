@@ -511,19 +511,21 @@ export default function PremiumPortalPage() {
                 <div style={{ display: 'flex', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     {(() => {
+                      const isBoth = activeQ.accessTier === 'both';
                       const isPremItem =
-                        activeQ.accessTier === 'premium' ||
-                        isTopicOrSubjectLocked(publishedSubjects, activeQ.mainCategory, activeQ.subCategory);
+                        !isBoth &&
+                        (activeQ.accessTier === 'premium' ||
+                          isTopicOrSubjectLocked(publishedSubjects, activeQ.mainCategory, activeQ.subCategory));
                       return (
                         <span
                           className="pill"
                           style={{
-                            background: isPremItem ? '#fef3c7' : '#ecfdf5',
-                            color: isPremItem ? '#b45309' : '#047857',
+                            background: isBoth ? '#e0e7ff' : isPremItem ? '#fef3c7' : '#ecfdf5',
+                            color: isBoth ? '#3730a3' : isPremItem ? '#b45309' : '#047857',
                             fontWeight: 800,
                           }}
                         >
-                          {isPremItem ? 'PREMIUM UNLOCKED' : 'FREE TOPIC ACCESS'}
+                          {isBoth ? 'FREE + PREMIUM' : isPremItem ? 'PREMIUM UNLOCKED' : 'FREE TOPIC ACCESS'}
                         </span>
                       );
                     })()}

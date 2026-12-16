@@ -18,6 +18,7 @@ import {
   getLocalPortalSubjects,
   getStudentToken,
   isQuestionAccessibleToFree,
+  normalizeAccessTier,
   savePortalSubject,
   SUBJECTS_CHANGED_EVENT,
   SUBSCRIPTION_CHANGED_EVENT,
@@ -170,7 +171,7 @@ export function QuizProvider({ children }) {
       subCategory: q.subCategory || q.subject,
       ageGroup: q.ageGroup || 'All Ages',
       educationLevel: q.educationLevel || 'Competitive Exams',
-      accessTier: q.accessTier === 'premium' ? 'premium' : 'free',
+      accessTier: normalizeAccessTier(q.accessTier),
       approvalStatus: q.approvalStatus || 'approved',
     };
   });
@@ -198,7 +199,11 @@ export function QuizProvider({ children }) {
     (q) => q.approvalStatus === 'approved' && isQuestionAccessibleToFree(q, portalSubjects)
   );
   const premiumQuestions = canSeePremium
-    ? mergedQuestions.filter((q) => q.approvalStatus === 'approved' && !isQuestionAccessibleToFree(q, portalSubjects))
+    ? mergedQuestions.filter(
+        (q) =>
+          q.approvalStatus === 'approved' &&
+          (q.accessTier === 'both' || !isQuestionAccessibleToFree(q, portalSubjects))
+      )
     : [];
   const pendingReviewQuestions = canSeePending
     ? mergedQuestions.filter((q) => q.approvalStatus === 'pending')
@@ -328,7 +333,7 @@ export function QuizProvider({ children }) {
     if (!isPrivilegedRole(getCurrentUserRole())) return null;
     const newQ = {
       ...q,
-      accessTier: q.accessTier === 'premium' ? 'premium' : 'free',
+      accessTier: normalizeAccessTier(q.accessTier),
       approvalStatus: q.approvalStatus || 'approved',
       source: q.source || 'admin',
       createdAt: new Date().toISOString(),
@@ -354,7 +359,7 @@ export function QuizProvider({ children }) {
       const { tempId, ...rest } = q;
       return {
         ...rest,
-        accessTier: rest.accessTier === 'premium' ? 'premium' : 'free',
+        accessTier: normalizeAccessTier(rest.accessTier),
         approvalStatus: rest.approvalStatus || (isAdmin ? 'approved' : 'pending'),
         source: rest.source || 'ai',
         createdAt: new Date().toISOString(),

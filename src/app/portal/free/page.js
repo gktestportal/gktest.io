@@ -97,17 +97,7 @@ export default function FreePortalPage() {
     return selectedSubjectObj.topics || [];
   }, [selectedSubjectObj]);
 
-  const isSelectionLocked = useMemo(() => {
-    if (subjectFilter === 'All Subjects') return false;
-    return isTopicOrSubjectLocked(
-      publishedSubjects,
-      subjectFilter,
-      topicFilter === 'All Topics' ? '' : topicFilter
-    );
-  }, [publishedSubjects, subjectFilter, topicFilter]);
-
-  const filteredQuestions = useMemo(() => {
-    if (isSelectionLocked) return [];
+  const rawMatchedQuestions = useMemo(() => {
     return freeQuestions.filter((q) => {
       if (subjectFilter !== 'All Subjects' && q.mainCategory !== subjectFilter && q.subject !== subjectFilter) return false;
       if (topicFilter !== 'All Topics' && q.subCategory !== topicFilter && q.subject !== topicFilter) return false;
@@ -129,7 +119,21 @@ export default function FreePortalPage() {
       }
       return true;
     });
-  }, [freeQuestions, isSelectionLocked, subjectFilter, topicFilter, stateFilter, difficultyFilter, searchQuery]);
+  }, [freeQuestions, subjectFilter, topicFilter, stateFilter, difficultyFilter, searchQuery]);
+
+  const isSelectionLocked = useMemo(() => {
+    if (subjectFilter === 'All Subjects') return false;
+    const lockedByRule = isTopicOrSubjectLocked(
+      publishedSubjects,
+      subjectFilter,
+      topicFilter === 'All Topics' ? '' : topicFilter
+    );
+    if (!lockedByRule) return false;
+    // Allow if Admin explicitly published 'both' (Free + Premium) questions here
+    return rawMatchedQuestions.length === 0;
+  }, [publishedSubjects, subjectFilter, topicFilter, rawMatchedQuestions.length]);
+
+  const filteredQuestions = isSelectionLocked ? [] : rawMatchedQuestions;
 
   useEffect(() => {
     setCurrentIdx(0);
@@ -421,8 +425,15 @@ export default function FreePortalPage() {
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      <span className="pill" style={{ background: '#ecfdf5', color: '#047857', fontWeight: 700 }}>
-                        FREE ACCESS
+                      <span
+                        className="pill"
+                        style={{
+                          background: activeQ.accessTier === 'both' ? '#e0e7ff' : '#ecfdf5',
+                          color: activeQ.accessTier === 'both' ? '#3730a3' : '#047857',
+                          fontWeight: 700,
+                        }}
+                      >
+                        {activeQ.accessTier === 'both' ? 'FREE & PREMIUM' : 'FREE ACCESS'}
                       </span>
                       <span className="pill">{activeQ.mainCategory}</span>
                       <span className="pill">{activeQ.subCategory}</span>

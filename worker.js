@@ -601,11 +601,11 @@ export default {
             conditions.push(`(approval_status IS NULL OR approval_status = 'approved')`);
           }
           if (!ctx.isPremium && !ctx.isAdmin) {
-            conditions.push(`(access_tier IS NULL OR access_tier = 'free')`);
+            conditions.push(`(access_tier IS NULL OR access_tier IN ('free', 'both'))`);
           } else if (scope === 'free') {
-            conditions.push(`(access_tier IS NULL OR access_tier = 'free')`);
+            conditions.push(`(access_tier IS NULL OR access_tier IN ('free', 'both'))`);
           } else if (scope === 'premium') {
-            conditions.push(`access_tier = 'premium'`);
+            conditions.push(`access_tier IN ('premium', 'both')`);
           } else if (scope === 'pending' && ctx.isAdmin) {
             conditions.push(`approval_status = 'pending'`);
           }
@@ -621,7 +621,12 @@ export default {
             .map((r) => {
               const normMain = r.main_category === 'Odisha Special GK' ? 'State Special GK' : r.main_category;
               const isSubjectLocked = rules.premiumSubjects.has(normMain) || rules.premiumTopicKeys.has(`${normMain}::${r.sub_category}`);
-              const effectiveTier = r.access_tier === 'premium' || isSubjectLocked ? 'premium' : 'free';
+              const effectiveTier =
+                r.access_tier === 'both'
+                  ? 'both'
+                  : r.access_tier === 'premium' || isSubjectLocked
+                  ? 'premium'
+                  : 'free';
               return {
                 id: r.id,
                 mainCategory: normMain,
@@ -700,7 +705,7 @@ export default {
                 q.generatedBy ? String(q.generatedBy) : null,
                 String(q.createdAt || now),
                 now,
-                q.accessTier === 'premium' ? 'premium' : 'free',
+                q.accessTier === 'both' ? 'both' : q.accessTier === 'premium' ? 'premium' : 'free',
                 q.approvalStatus || 'approved'
               )
               .run();

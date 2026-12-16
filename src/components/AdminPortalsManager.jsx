@@ -479,6 +479,14 @@ export default function AdminPortalsManager({
                   <button
                     type="button"
                     className="btn btn-primary"
+                    style={{ padding: '6px 12px', fontSize: '0.8rem', background: '#4338ca' }}
+                    onClick={() => onApproveDraft(q.id, 'both')}
+                  >
+                    <CheckCircle2 size={13} /> Approve to Both Portals
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
                     style={{ padding: '6px 12px', fontSize: '0.8rem', background: '#d97706' }}
                     onClick={() => onApproveDraft(q.id, 'premium')}
                   >

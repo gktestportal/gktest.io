@@ -62,6 +62,7 @@ import AdminAnalyticsPanel from '@/components/AdminAnalyticsPanel';
 import AdminPortalsManager from '@/components/AdminPortalsManager';
 import PublicHomeView from '@/components/PublicHomeView';
 import { PREMIUM_SUBJECT_CATEGORIES } from '@/data/premiumResources';
+import { accessTierToArray, tiersArrayToAccessTier } from '@/lib/portalStore';
 import {
   ADMIN_TAB_EVENT,
   clearAdminSession,
@@ -159,7 +160,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
   const [genError, setGenError] = useState('');
   const [drafts, setDrafts] = useState([]);
   const [selectedDraftIds, setSelectedDraftIds] = useState([]);
-  const [aiPublishTier, setAiPublishTier] = useState('premium');
+  const [aiPublishTiers, setAiPublishTiers] = useState(['free', 'premium']);
   const [publishMsg, setPublishMsg] = useState('');
 
   // SEO & Ping state
@@ -180,7 +181,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
   // Manual Add MCQ state
   const [manMainCat, setManMainCat] = useState(MAIN_CATEGORIES[0]);
   const [manSubCat, setManSubCat] = useState(CATEGORY_TREE[MAIN_CATEGORIES[0]][0]);
-  const [manAccessTier, setManAccessTier] = useState('free');
+  const [manAccessTiers, setManAccessTiers] = useState(['free', 'premium']);
   const [difficulty, setDifficulty] = useState('Medium');
   const [manAgeGroup, setManAgeGroup] = useState('All Ages');
   const [manEduLevel, setManEduLevel] = useState('Competitive Exams');
@@ -281,7 +282,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
       if (bankFilter === 'ai' && q.source !== 'ai' && !q.generatedBy) return false;
       if (bankFilter === 'admin' && (!isCustom || q.source === 'ai' || q.generatedBy)) return false;
       if (bankFilter === 'builtin' && isCustom) return false;
-      const tier = q.accessTier === 'premium' ? 'premium' : 'free';
+      const tier = q.accessTier === 'both' ? 'both' : q.accessTier === 'premium' ? 'premium' : 'free';
       if (bankTierFilter !== 'all' && tier !== bankTierFilter) return false;
       if (bankMainCat !== 'All Subjects' && q.mainCategory !== bankMainCat) return false;
       if (bankSubCat !== 'All Subcategories' && q.subCategory !== bankSubCat && q.subject !== bankSubCat) return false;
@@ -445,15 +446,23 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
     );
   }
 
+  function togglePortalSelection(prevList, tier) {
+    const exists = prevList.includes(tier);
+    if (exists && prevList.length === 1) return prevList;
+    return exists ? prevList.filter((t) => t !== tier) : [...prevList, tier];
+  }
+
   async function handlePublishSelected() {
+    const resolvedTier = tiersArrayToAccessTier(aiPublishTiers);
     const toPublish = drafts
       .filter((d) => selectedDraftIds.includes(d.tempId))
-      .map((d) => ({ ...d, accessTier: aiPublishTier, approvalStatus: 'approved' }));
+      .map((d) => ({ ...d, accessTier: resolvedTier, approvalStatus: 'approved' }));
     if (toPublish.length === 0) return;
     addCustomQuestionsBatch(toPublish);
     setDrafts((prev) => prev.filter((d) => !selectedDraftIds.includes(d.tempId)));
     setSelectedDraftIds([]);
-    setPublishMsg(`Published ${toPublish.length} unique ${aiPublishTier.toUpperCase()} MCQ(s) & updated Sitemap XML (${sitemapUrlsCount + toPublish.length} URLs)!`);
+    const tierLabel = resolvedTier === 'both' ? 'FREE + PREMIUM (BOTH)' : resolvedTier.toUpperCase();
+    setPublishMsg(`Published ${toPublish.length} unique ${tierLabel} MCQ(s) & updated Sitemap XML (${sitemapUrlsCount + toPublish.length} URLs)!`);
     handlePingSearchEngines();
     setTimeout(() => setPublishMsg(''), 5000);
   }
@@ -556,7 +565,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
     const subjObj = portalSubjects.find((s) => s.name === mc);
     const validSubs = (subjObj?.topics || []).map((t) => (typeof t === 'string' ? t : t.name));
     setManSubCat(validSubs.includes(q.subCategory) ? q.subCategory : (validSubs[0] || q.subCategory || mc));
-    setManAccessTier(q.accessTier === 'premium' ? 'premium' : 'free');
+    setManAccessTiers(accessTierToArray(q.accessTier));
     setDifficulty(DIFFICULTY_LEVELS.includes(q.difficulty) ? q.difficulty : 'Medium');
     setManAgeGroup(AGE_GROUPS.includes(q.ageGroup) ? q.ageGroup : 'All Ages');
     setManEduLevel(EDUCATION_LEVELS.includes(q.educationLevel) ? q.educationLevel : 'Competitive Exams');
@@ -591,7 +600,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
       mainCategory: manMainCat,
       subCategory: manSubCat,
       subject: manSubCat,
-      accessTier: manAccessTier,
+      accessTier: tiersArrayToAccessTier(manAccessTiers),
       approvalStatus: 'approved',
       difficulty,
       ageGroup: manAgeGroup,
@@ -1188,16 +1197,26 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                       <h3 style={{ fontSize: '1.05rem', color: '#0f2744' }}>
                         Preview Generated MCQs ({selectedDraftIds.length}/{drafts.length} selected)
                       </h3>
-                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                        <select
-                          className="filter-select"
-                          value={aiPublishTier}
-                          onChange={(e) => setAiPublishTier(e.target.value)}
-                          aria-label="Target Portal Tier"
-                        >
-                          <option value="premium">Assign: Premium Portal Only</option>
-                          <option value="free">Assign: Free + Public Portal</option>
-                        </select>
+                      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 10px', borderRadius: 10, border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: '0.82rem', fontWeight: 700 }} aria-label="Target Portal Multiple Selector">
+                          <span style={{ color: '#475569' }}>Portals:</span>
+                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', color: '#047857' }}>
+                            <input
+                              type="checkbox"
+                              checked={aiPublishTiers.includes('free')}
+                              onChange={() => setAiPublishTiers((prev) => togglePortalSelection(prev, 'free'))}
+                            />
+                            Free Portal
+                          </label>
+                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', color: '#b45309' }}>
+                            <input
+                              type="checkbox"
+                              checked={aiPublishTiers.includes('premium')}
+                              onChange={() => setAiPublishTiers((prev) => togglePortalSelection(prev, 'premium'))}
+                            />
+                            Premium Portal
+                          </label>
+                        </div>
                         <button
                           type="button"
                           className="btn btn-primary"
@@ -1307,10 +1326,43 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                           <option key={sc} value={sc}>{sc}</option>
                         ))}
                       </select>
-                      <select className="filter-select" value={manAccessTier} onChange={(e) => setManAccessTier(e.target.value)}>
-                        <option value="free">Access: Free Portal (Public)</option>
-                        <option value="premium">Access: Premium Portal Only</option>
-                      </select>
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 10,
+                          flexWrap: 'wrap',
+                          padding: '8px 12px',
+                          borderRadius: 10,
+                          border: '1px solid #cbd5e1',
+                          background: '#f8fafc',
+                          fontSize: '0.84rem',
+                          fontWeight: 700,
+                        }}
+                        role="group"
+                        aria-label="Select Target Portals (Multiple)"
+                      >
+                        <span style={{ color: '#475569' }}>Publish To:</span>
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', color: '#047857' }}>
+                          <input
+                            type="checkbox"
+                            checked={manAccessTiers.includes('free')}
+                            onChange={() => setManAccessTiers((prev) => togglePortalSelection(prev, 'free'))}
+                          />
+                          Free Portal
+                        </label>
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', color: '#b45309' }}>
+                          <input
+                            type="checkbox"
+                            checked={manAccessTiers.includes('premium')}
+                            onChange={() => setManAccessTiers((prev) => togglePortalSelection(prev, 'premium'))}
+                          />
+                          Premium Portal
+                        </label>
+                        <span style={{ fontSize: '0.72rem', padding: '2px 7px', borderRadius: 999, background: manAccessTiers.length === 2 ? '#e0e7ff' : manAccessTiers[0] === 'premium' ? '#fef3c7' : '#ecfdf5', color: manAccessTiers.length === 2 ? '#3730a3' : manAccessTiers[0] === 'premium' ? '#b45309' : '#047857' }}>
+                          {manAccessTiers.length === 2 ? 'Both Portals' : manAccessTiers[0] === 'premium' ? 'Premium Only' : 'Free Only'}
+                        </span>
+                      </div>
                       <select className="filter-select" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
                         {DIFFICULTY_LEVELS.map((d) => (
                           <option key={d} value={d}>{d} (+{DIFFICULTY_POINTS[d]} pts)</option>
@@ -1373,6 +1425,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                     </select>
                     <select className="filter-select" value={bankTierFilter} onChange={(e) => setBankTierFilter(e.target.value)}>
                       <option value="all">All Access Tiers</option>
+                      <option value="both">Both (Free + Premium)</option>
                       <option value="free">Free Only</option>
                       <option value="premium">Premium Only</option>
                     </select>
@@ -1436,11 +1489,11 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                                 fontWeight: 800,
                                 padding: '2px 8px',
                                 borderRadius: 999,
-                                background: q.accessTier === 'premium' ? '#fef3c7' : '#ecfdf5',
-                                color: q.accessTier === 'premium' ? '#b45309' : '#047857',
+                                background: q.accessTier === 'both' ? '#e0e7ff' : q.accessTier === 'premium' ? '#fef3c7' : '#ecfdf5',
+                                color: q.accessTier === 'both' ? '#3730a3' : q.accessTier === 'premium' ? '#b45309' : '#047857',
                               }}
                             >
-                              {q.accessTier === 'premium' ? 'PREMIUM' : 'FREE'}
+                              {q.accessTier === 'both' ? 'FREE + PREMIUM' : q.accessTier === 'premium' ? 'PREMIUM' : 'FREE'}
                             </span>
                             <strong style={{ color: '#0f2744' }}>{q.question}</strong>
                           </div>

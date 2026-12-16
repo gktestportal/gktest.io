@@ -462,8 +462,29 @@ export function isTopicOrSubjectLocked(subjectsList = [], subjectName = '', topi
   return false;
 }
 
+export function normalizeAccessTier(tier = 'free') {
+  if (tier === 'both') return 'both';
+  if (tier === 'premium') return 'premium';
+  return 'free';
+}
+
+export function accessTierToArray(tier = 'free') {
+  if (tier === 'both') return ['free', 'premium'];
+  if (tier === 'premium') return ['premium'];
+  return ['free'];
+}
+
+export function tiersArrayToAccessTier(arr = []) {
+  const hasFree = arr.includes('free');
+  const hasPrem = arr.includes('premium');
+  if (hasFree && hasPrem) return 'both';
+  if (hasPrem) return 'premium';
+  return 'free';
+}
+
 export function isQuestionAccessibleToFree(q, subjectsList = []) {
   if (!q) return false;
+  if (q.accessTier === 'both') return true;
   if (q.accessTier === 'premium') return false;
   return !isTopicOrSubjectLocked(subjectsList, q.mainCategory || q.subject, q.subCategory || q.subject);
 }
