@@ -1172,3 +1172,101 @@ html[data-theme='dark'] .mobile-drawer {
     grid-template-columns: 1fr;
   }
 }
+
+/* Mock Tests & CBT Exam Arena Styles */
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 11px;
+  border-radius: 9999px;
+  font-size: 0.76rem;
+  font-weight: 700;
+  background: var(--surface-soft);
+  color: var(--text-body);
+  border: 1px solid var(--border);
+}
+
+.mock-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 18px;
+}
+
+.mock-card {
+  background: var(--card);
+  border: 1.5px solid var(--border);
+  border-radius: 18px;
+  padding: 22px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  box-shadow: 0 8px 24px rgba(15, 39, 68, 0.05);
+  transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.mock-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--blue-accent);
+  box-shadow: 0 14px 30px rgba(37, 99, 235, 0.12);
+}
+
+.exam-shell {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  gap: 20px;
+  align-items: start;
+}
+
+.palette-grid {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+
+.palette-btn {
+  height: 38px;
+  border-radius: 10px;
+  border: 1.5px solid var(--input-border);
+  background: var(--surface-soft);
+  color: var(--text-strong);
+  font-weight: 800;
+  font-size: 0.84rem;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.palette-btn.answered {
+  background: #10b981;
+  border-color: #059669;
+  color: #ffffff;
+}
+
+.palette-btn.marked {
+  background: #f59e0b;
+  border-color: #d97706;
+  color: #ffffff;
+}
+
+.palette-btn.current {
+  box-shadow: 0 0 0 2.5px #2563eb;
+  border-color: #2563eb;
+}
+
+.opt-btn.selected {
+  background: var(--blue-soft);
+  border-color: var(--blue-accent);
+  color: var(--text-strong);
+}
+
+.opt-btn.selected .opt-key {
+  background: var(--blue-accent);
+  color: #ffffff;
+}
+
+@media (max-width: 900px) {
+  .exam-shell {
+    grid-template-columns: 1fr;
+  }
+}

@@ -3,12 +3,22 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import {
+  ArrowLeft,
+  ArrowRight,
+  Award,
   BookOpen,
   Bookmark,
+  CheckCircle2,
   Clock,
+  Flag,
   Newspaper,
+  RotateCcw,
   Search,
+  Sparkles,
   Target,
+  Timer,
+  Trophy,
+  XCircle,
   Zap,
 } from 'lucide-react';
 import { DIFFICULTY_POINTS } from '@/data/questions';
@@ -28,10 +38,11 @@ export default function PracticeHubPage() {
     bookmarkedIds,
     levelInfo,
     answerQuestion,
+    completeSprint,
     toggleBookmark,
   } = useQuiz();
 
-  const [activeTab, setActiveTab] = useState('practice'); // 'practice' | 'subjects' | 'mocks' | 'materials' | 'progress'
+  const [activeTab, setActiveTab] = useState('mocks'); // 'mocks' | 'practice' | 'subjects' | 'materials' | 'progress'
   const [subjectFilter, setSubjectFilter] = useState('All Subjects');
   const [topicFilter, setTopicFilter] = useState('All Topics');
   const [stateFilter, setStateFilter] = useState('All States & UTs');
@@ -42,17 +53,28 @@ export default function PracticeHubPage() {
   const [feedback, setFeedback] = useState(null);
   const [resources, setResources] = useState({ materials: [], mockTests: [] });
 
-  // Timed Mock Test state
+  // Custom Mock Builder state
+  const [customSubject, setCustomSubject] = useState('All Subjects');
+  const [customCount, setCustomCount] = useState(10);
+  const [customMinutes, setCustomMinutes] = useState(10);
+
+  // CBT Timed Mock Test Runner state
   const [runningMock, setRunningMock] = useState(null);
   const [mockIdx, setMockIdx] = useState(0);
   const [mockAnswers, setMockAnswers] = useState({});
+  const [markedReview, setMarkedReview] = useState({});
+  const [secondsLeft, setSecondsLeft] = useState(0);
+  const [mockDurationSec, setMockDurationSec] = useState(0);
   const [mockFinished, setMockFinished] = useState(false);
 
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
       const sub = params.get('subject');
-      if (sub) setSubjectFilter(sub);
+      if (sub) {
+        setSubjectFilter(sub);
+        setActiveTab('practice');
+      }
     } catch (_) {}
 
     let mounted = true;
@@ -64,6 +86,18 @@ export default function PracticeHubPage() {
       mounted = false;
     };
   }, []);
+
+  // Countdown timer for active mock
+  useEffect(() => {
+    if (!runningMock || mockFinished) return;
+    if (secondsLeft <= 0) {
+      finishMockExam();
+      return;
+    }
+    const timer = setTimeout(() => setSecondsLeft((s) => s - 1), 1000);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [runningMock, mockFinished, secondsLeft]);
 
   const selectedSubjectObj = useMemo(
     () => publishedSubjects.find((s) => s.name === subjectFilter) || null,
@@ -108,6 +142,12 @@ export default function PracticeHubPage() {
   const activeQ = filteredQuestions[currentIdx] || null;
   const accuracy = solvedIds.length > 0 ? Math.round((correctIds.length / solvedIds.length) * 100) : 0;
 
+  function formatTimer(totalSecs) {
+    const mins = Math.floor(Math.max(0, totalSecs) / 60);
+    const secs = Math.max(0, totalSecs) % 60;
+    return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+
   function handleSelectAnswer(optIndex) {
     if (!activeQ || selectedOpt !== null) return;
     setSelectedOpt(optIndex);
@@ -116,12 +156,51 @@ export default function PracticeHubPage() {
   }
 
   function startMock(mockObj) {
-    const mockQs = allQuestions.filter((q) => mockObj.questionIds.includes(q.id));
+    const mockQs = allQuestions.filter((q) => mockObj.questionIds?.includes(q.id));
     const list = mockQs.length > 0 ? mockQs : allQuestions.slice(0, 10);
+    const totalSecs = (Number(mockObj.durationMinutes) || 10) * 60;
     setRunningMock({ ...mockObj, questions: list });
     setMockIdx(0);
     setMockAnswers({});
+    setMarkedReview({});
+    setSecondsLeft(totalSecs);
+    setMockDurationSec(totalSecs);
     setMockFinished(false);
+    setActiveTab('mocks');
+  }
+
+  function startCustomMock(e) {
+    e.preventDefault();
+    const pool =
+      customSubject === 'All Subjects'
+        ? allQuestions
+        : allQuestions.filter((q) => q.mainCategory === customSubject || q.subject === customSubject);
+    const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, Math.min(customCount, pool.length || 5));
+    const finalQs = shuffled.length > 0 ? shuffled : allQuestions.slice(0, 5);
+    const totalSecs = Number(customMinutes) * 60;
+    setRunningMock({
+      id: `custom-mock-${Date.now()}`,
+      title: `${customSubject === 'All Subjects' ? 'All-Subjects' : customSubject} Timed Mock`,
+      subject: customSubject,
+      durationMinutes: customMinutes,
+      yearLabel: 'Custom Set',
+      questions: finalQs,
+    });
+    setMockIdx(0);
+    setMockAnswers({});
+    setMarkedReview({});
+    setSecondsLeft(totalSecs);
+    setMockDurationSec(totalSecs);
+    setMockFinished(false);
+  }
+
+  function finishMockExam() {
+    if (!runningMock || mockFinished) return;
+    const total = runningMock.questions.length;
+    const correctCount = runningMock.questions.filter((q, idx) => mockAnswers[idx] === q.correctIndex).length;
+    const answeredCount = Object.keys(mockAnswers).length;
+    completeSprint(correctCount, answeredCount || total);
+    setMockFinished(true);
   }
 
   function selectSubjectAndPractice(subjName, topicName = 'All Topics') {
@@ -130,44 +209,98 @@ export default function PracticeHubPage() {
     setActiveTab('practice');
   }
 
+  const mockAccentColors = ['#2563eb', '#059669', '#d97706', '#7c3aed'];
+
   return (
-    <div style={{ paddingBottom: 60 }}>
-      <section className="hero-band" style={{ padding: '36px 0 30px' }}>
-        <div className="container">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 18 }}>
-            <div>
-              <h1 style={{ fontSize: 'clamp(1.6rem, 3vw, 2.3rem)', margin: '0 0 8px', color: '#ffffff' }}>
-                Practice, Mock Tests &amp; Study Hub
-              </h1>
-              <p style={{ margin: 0, color: '#cbd5e1', maxWidth: 640 }}>
-                Full open access to all {publishedSubjects.length} subjects, MCQs, timed mock exams, and revision notes.
-              </p>
+    <div style={{ paddingBottom: 64 }}>
+      {/* Hero Banner + Live Progress Card */}
+      <section className="hero-band" style={{ padding: '34px 0 28px' }}>
+        <div className="container hero-grid">
+          <div>
+            <div className="hero-badge">
+              <Timer size={14} />
+              <span>TIMED CBT EXAM SIMULATOR</span>
             </div>
-            <Link href="/account/" className="btn btn-gold">
-              {accessContext.authenticated ? accessContext.student?.name || 'My Account' : 'Sign In'}
-            </Link>
+            <h1 className="hero-h1" style={{ fontSize: 'clamp(1.7rem, 3vw, 2.35rem)' }}>
+              Mock Tests &amp; <span>Study Arena</span>
+            </h1>
+            <p className="hero-sub" style={{ marginBottom: 18 }}>
+              Challenge yourself with timed exam mocks, custom subject tests, instant solutions, and XP rank progression across all {publishedSubjects.length} subjects.
+            </p>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <button type="button" className="btn btn-primary" onClick={() => setActiveTab('mocks')}>
+                <Clock size={15} /> Mock Tests
+              </button>
+              <button type="button" className="btn btn-secondary" onClick={() => setActiveTab('practice')}>
+                <Zap size={15} /> Quick Practice
+              </button>
+              <Link href="/account/" className="btn btn-gold">
+                {accessContext.authenticated ? accessContext.student?.name || 'Account' : 'Sign In'}
+              </Link>
+            </div>
+          </div>
+
+          <div className="xp-card">
+            <div className="xp-top">
+              <div>
+                <div style={{ fontSize: '0.74rem', color: '#93c5fd', fontWeight: 700, textTransform: 'uppercase' }}>
+                  Exam Readiness
+                </div>
+                <div className="xp-level-title">
+                  {levelInfo.current.badge} Lv.{levelInfo.current.level}: {levelInfo.current.title}
+                </div>
+              </div>
+              <div
+                style={{
+                  background: 'rgba(245, 158, 11, 0.2)',
+                  border: '1px solid rgba(245, 158, 11, 0.45)',
+                  color: '#fbbf24',
+                  padding: '5px 12px',
+                  borderRadius: 999,
+                  fontWeight: 800,
+                }}
+              >
+                {points} XP
+              </div>
+            </div>
+            <div className="xp-bar-track">
+              <div className="xp-bar-fill" style={{ width: `${levelInfo.progressPercent}%` }} />
+            </div>
+            <div className="xp-stats-row">
+              <div>
+                <div className="xp-stat-val">{allQuestions.length}</div>
+                <div className="xp-stat-lbl">Open MCQs</div>
+              </div>
+              <div>
+                <div className="xp-stat-val">{accuracy}%</div>
+                <div className="xp-stat-lbl">Accuracy</div>
+              </div>
+              <div>
+                <div className="xp-stat-val">🔥 {streak}</div>
+                <div className="xp-stat-lbl">Streak</div>
+              </div>
+            </div>
           </div>
         </div>
       </section>
 
       <div className="container" style={{ marginTop: 26 }}>
-        <div className="card" style={{ padding: 12, marginBottom: 20, display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        {/* Tab Switcher */}
+        <div className="mode-tabs" role="tablist">
           {[
+            { id: 'mocks', label: `Mock Tests (${resources.mockTests.length})`, icon: Clock },
             { id: 'practice', label: `Practice (${allQuestions.length})`, icon: Zap },
             { id: 'subjects', label: `Subjects (${publishedSubjects.length})`, icon: BookOpen },
-            { id: 'mocks', label: `Mock Tests (${resources.mockTests.length})`, icon: Clock },
             { id: 'materials', label: `Study Notes (${resources.materials.length})`, icon: Newspaper },
             { id: 'progress', label: `Saved (${bookmarkedIds.length})`, icon: Target },
           ].map((tab) => {
             const Icon = tab.icon;
-            const active = activeTab === tab.id;
             return (
               <button
                 key={tab.id}
                 type="button"
                 onClick={() => setActiveTab(tab.id)}
-                className={active ? 'btn btn-primary' : 'btn btn-secondary'}
-                style={{ padding: '8px 14px', fontSize: '0.86rem' }}
+                className={`mode-btn ${activeTab === tab.id ? 'active' : ''}`}
               >
                 <Icon size={15} /> {tab.label}
               </button>
@@ -175,46 +308,449 @@ export default function PracticeHubPage() {
           })}
         </div>
 
-        {/* Complete Subject Ribbon */}
-        <div style={{ display: 'flex', gap: 8, overflowX: 'auto', paddingBottom: 10, marginBottom: 18 }}>
-          <button
-            type="button"
-            className={subjectFilter === 'All Subjects' ? 'btn btn-primary' : 'btn btn-secondary'}
-            style={{ whiteSpace: 'nowrap', fontSize: '0.82rem' }}
-            onClick={() => selectSubjectAndPractice('All Subjects')}
-          >
-            All Subjects
-          </button>
-          {publishedSubjects.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              className={subjectFilter === s.name ? 'btn btn-primary' : 'btn btn-secondary'}
-              style={{ whiteSpace: 'nowrap', fontSize: '0.82rem', display: 'inline-flex', alignItems: 'center', gap: 6 }}
-              onClick={() => selectSubjectAndPractice(s.name)}
-            >
-              <span>{s.icon} {s.name}</span>
-            </button>
-          ))}
-        </div>
+        {/* TAB 1: BEAUTIFUL MOCK TESTS HUB & CBT EXAM RUNNER */}
+        {activeTab === 'mocks' && (
+          <>
+            {!runningMock ? (
+              <div style={{ display: 'grid', gap: 24 }}>
+                {/* Custom Mock Test Builder */}
+                <div
+                  className="quiz-card"
+                  style={{
+                    background: 'linear-gradient(135deg, rgba(37, 99, 235, 0.06), rgba(245, 158, 11, 0.05))',
+                    borderColor: 'rgba(37, 99, 235, 0.3)',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+                    <div>
+                      <span className="q-pill subj" style={{ marginBottom: 6, display: 'inline-block' }}>
+                        <Sparkles size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} /> CUSTOM EXAM BUILDER
+                      </span>
+                      <h2 style={{ fontSize: '1.25rem', color: 'var(--text-strong)', margin: '4px 0 0' }}>
+                        Build Your Own Timed Mock Test
+                      </h2>
+                    </div>
+                  </div>
+                  <form
+                    onSubmit={startCustomMock}
+                    style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 12, alignItems: 'end' }}
+                  >
+                    <label style={{ display: 'grid', gap: 5, fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-body)' }}>
+                      <span>Subject</span>
+                      <select className="filter-select" value={customSubject} onChange={(e) => setCustomSubject(e.target.value)}>
+                        <option value="All Subjects">All {publishedSubjects.length} Subjects (Mixed)</option>
+                        {publishedSubjects.map((s) => (
+                          <option key={s.id} value={s.name}>{s.icon} {s.name}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label style={{ display: 'grid', gap: 5, fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-body)' }}>
+                      <span>Questions</span>
+                      <select className="filter-select" value={customCount} onChange={(e) => setCustomCount(Number(e.target.value))}>
+                        <option value={5}>5 Questions</option>
+                        <option value={10}>10 Questions</option>
+                        <option value={15}>15 Questions</option>
+                        <option value={20}>20 Questions</option>
+                      </select>
+                    </label>
+                    <label style={{ display: 'grid', gap: 5, fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-body)' }}>
+                      <span>Duration</span>
+                      <select className="filter-select" value={customMinutes} onChange={(e) => setCustomMinutes(Number(e.target.value))}>
+                        <option value={5}>5 Minutes</option>
+                        <option value={10}>10 Minutes</option>
+                        <option value={15}>15 Minutes</option>
+                        <option value={20}>20 Minutes</option>
+                      </select>
+                    </label>
+                    <button type="submit" className="btn btn-primary" style={{ height: 42 }}>
+                      <Zap size={16} /> Build Mock
+                    </button>
+                  </form>
+                </div>
 
-        {/* TAB 1: PRACTICE */}
+                {/* Curated Mock Test Series Grid */}
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
+                    <h2 style={{ fontSize: '1.3rem', color: 'var(--text-strong)' }}>
+                      Full-Length &amp; Sectional Mock Series ({resources.mockTests.length})
+                    </h2>
+                    <span className="pill">Instant Score &amp; Review</span>
+                  </div>
+
+                  <div className="mock-grid">
+                    {resources.mockTests.map((m, idx) => {
+                      const accent = mockAccentColors[idx % mockAccentColors.length];
+                      const qCount = Math.max(m.questionIds?.length || 0, 8);
+                      return (
+                        <div
+                          key={m.id}
+                          className="mock-card"
+                          style={{ borderTop: `4px solid ${accent}` }}
+                        >
+                          <div>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 10 }}>
+                              <span className="q-pill subj">{m.yearLabel || '2026 Series'}</span>
+                              <span className="pill">
+                                <Clock size={12} /> {m.durationMinutes} min
+                              </span>
+                            </div>
+                            <h3 style={{ fontSize: '1.14rem', color: 'var(--text-strong)', marginBottom: 8 }}>
+                              {m.title}
+                            </h3>
+                            <p style={{ fontSize: '0.86rem', color: 'var(--muted)', marginBottom: 12 }}>
+                              Subject: <strong style={{ color: 'var(--text-body)' }}>{m.subject}</strong>
+                            </p>
+                            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                              <span className="q-pill exam">{qCount} MCQs</span>
+                              <span className="q-pill diff">+10 pts / correct</span>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            style={{ width: '100%', background: accent }}
+                            onClick={() => startMock(m)}
+                          >
+                            <Zap size={15} /> Start Mock
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            ) : mockFinished ? (
+              /* RICH SCORE CARD & QUESTION-BY-QUESTION REVIEW */
+              (() => {
+                const qs = runningMock.questions;
+                const total = qs.length;
+                const correctCount = qs.filter((q, idx) => mockAnswers[idx] === q.correctIndex).length;
+                const answeredCount = Object.keys(mockAnswers).length;
+                const wrongCount = Math.max(0, answeredCount - correctCount);
+                const skippedCount = Math.max(0, total - answeredCount);
+                const pct = total > 0 ? Math.round((correctCount / total) * 100) : 0;
+                const timeSpentSec = Math.max(0, mockDurationSec - secondsLeft);
+                const earnedXp = correctCount * 10 + (correctCount >= 3 ? 20 : 0);
+
+                return (
+                  <div style={{ display: 'grid', gap: 20 }}>
+                    <div
+                      className="quiz-card"
+                      style={{
+                        background: 'linear-gradient(135deg, #071526 0%, #0f2744 65%, #1e3a8a 100%)',
+                        color: '#ffffff',
+                        border: '1.5px solid rgba(245, 158, 11, 0.45)',
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 16 }}>
+                        <div>
+                          <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#fbbf24', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                            MOCK TEST REPORT
+                          </div>
+                          <h2 style={{ fontSize: '1.6rem', color: '#ffffff', margin: '4px 0 6px' }}>
+                            {runningMock.title}
+                          </h2>
+                          <p style={{ color: '#cbd5e1', fontSize: '0.92rem', margin: 0 }}>
+                            {pct >= 70 ? 'Outstanding performance! Keep climbing ranks.' : 'Good effort! Review detailed explanations below.'}
+                          </p>
+                        </div>
+                        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                          <button type="button" className="btn btn-gold" onClick={() => startMock(runningMock)}>
+                            <RotateCcw size={15} /> Retake
+                          </button>
+                          <button type="button" className="btn btn-secondary" onClick={() => setRunningMock(null)}>
+                            All Mocks
+                          </button>
+                        </div>
+                      </div>
+
+                      <div
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
+                          gap: 12,
+                          marginTop: 20,
+                          paddingTop: 18,
+                          borderTop: '1px solid rgba(255,255,255,0.14)',
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontSize: '0.76rem', color: '#93c5fd', fontWeight: 700 }}>SCORE</div>
+                          <div style={{ fontSize: '1.55rem', fontWeight: 800, color: '#ffffff' }}>{correctCount} / {total}</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: '0.76rem', color: '#93c5fd', fontWeight: 700 }}>ACCURACY</div>
+                          <div style={{ fontSize: '1.55rem', fontWeight: 800, color: '#fbbf24' }}>{pct}%</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: '0.76rem', color: '#93c5fd', fontWeight: 700 }}>CORRECT / WRONG</div>
+                          <div style={{ fontSize: '1.55rem', fontWeight: 800, color: '#6ee7b7' }}>
+                            {correctCount} <span style={{ color: '#fca5a5', fontSize: '1.1rem' }}>/ {wrongCount}</span>
+                          </div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: '0.76rem', color: '#93c5fd', fontWeight: 700 }}>SKIPPED</div>
+                          <div style={{ fontSize: '1.55rem', fontWeight: 800, color: '#cbd5e1' }}>{skippedCount}</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: '0.76rem', color: '#93c5fd', fontWeight: 700 }}>TIME TAKEN</div>
+                          <div style={{ fontSize: '1.55rem', fontWeight: 800, color: '#ffffff' }}>{formatTimer(timeSpentSec)}</div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: '0.76rem', color: '#93c5fd', fontWeight: 700 }}>XP EARNED</div>
+                          <div style={{ fontSize: '1.55rem', fontWeight: 800, color: '#fbbf24' }}>+{earnedXp}</div>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* Detailed Question-by-Question Answer Review */}
+                    <div className="quiz-card">
+                      <h3 style={{ fontSize: '1.2rem', color: 'var(--text-strong)', marginBottom: 16 }}>
+                        Solution &amp; Answer Key Review
+                      </h3>
+                      <div style={{ display: 'grid', gap: 14 }}>
+                        {qs.map((q, idx) => {
+                          const picked = mockAnswers[idx];
+                          const isRight = picked === q.correctIndex;
+                          const isSkipped = picked === undefined;
+                          return (
+                            <div
+                              key={q.id || idx}
+                              style={{
+                                padding: 16,
+                                borderRadius: 14,
+                                border: `1.5px solid ${isSkipped ? 'var(--border)' : isRight ? '#10b981' : '#ef4444'}`,
+                                background: isSkipped ? 'var(--surface-soft)' : isRight ? 'var(--green-soft)' : 'var(--red-soft)',
+                              }}
+                            >
+                              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 6, flexWrap: 'wrap' }}>
+                                <span style={{ fontWeight: 800, fontSize: '0.82rem', color: isSkipped ? 'var(--muted)' : isRight ? '#059669' : '#dc2626', display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                                  {isSkipped ? 'Skipped' : isRight ? <><CheckCircle2 size={14} /> Correct</> : <><XCircle size={14} /> Incorrect</>}
+                                </span>
+                                <span className="q-pill subj">{q.mainCategory || q.subject}</span>
+                              </div>
+                              <div style={{ fontWeight: 700, color: 'var(--text-strong)', marginBottom: 8 }}>
+                                Q{idx + 1}. {q.question}
+                              </div>
+                              <div style={{ fontSize: '0.88rem', color: 'var(--text-body)', marginBottom: 4 }}>
+                                {!isSkipped && (
+                                  <span style={{ marginRight: 14 }}>
+                                    Your Answer: <strong>{['A', 'B', 'C', 'D'][picked]}. {q.options?.[picked]}</strong>
+                                  </span>
+                                )}
+                                <span style={{ color: '#059669', fontWeight: 700 }}>
+                                  Correct: {['A', 'B', 'C', 'D'][q.correctIndex]}. {q.options?.[q.correctIndex]}
+                                </span>
+                              </div>
+                              <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>{q.explanation}</div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()
+            ) : (
+              /* LIVE CBT MOCK EXAM RUNNER WITH QUESTION PALETTE & COUNTDOWN */
+              <div style={{ display: 'grid', gap: 18 }}>
+                {/* Top Exam Header Bar */}
+                <div
+                  className="quiz-card"
+                  style={{
+                    padding: '14px 20px',
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    flexWrap: 'wrap',
+                    gap: 12,
+                  }}
+                >
+                  <div>
+                    <div style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--blue-accent)', textTransform: 'uppercase' }}>
+                      LIVE MOCK EXAM
+                    </div>
+                    <strong style={{ fontSize: '1.08rem', color: 'var(--text-strong)' }}>{runningMock.title}</strong>
+                  </div>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <span
+                      className="hud-pill"
+                      style={{
+                        background: secondsLeft <= 60 ? '#fef2f2' : '#eff6ff',
+                        color: secondsLeft <= 60 ? '#dc2626' : '#1d4ed8',
+                        border: `1.5px solid ${secondsLeft <= 60 ? '#fca5a5' : '#93c5fd'}`,
+                        fontSize: '0.94rem',
+                      }}
+                    >
+                      <Timer size={15} /> {formatTimer(secondsLeft)}
+                    </span>
+                    <button type="button" className="btn btn-gold" style={{ padding: '8px 16px' }} onClick={finishMockExam}>
+                      Submit Mock
+                    </button>
+                  </div>
+                </div>
+
+                <div className="exam-shell">
+                  {/* Question Card */}
+                  <div className="quiz-card">
+                    <div className="q-progress-track">
+                      <div
+                        className="q-progress-fill"
+                        style={{ width: `${Math.round(((mockIdx + 1) / runningMock.questions.length) * 100)}%` }}
+                      />
+                    </div>
+                    <div className="quiz-meta">
+                      <div className="quiz-badges">
+                        <span className="q-pill subj">
+                          {runningMock.questions[mockIdx]?.mainCategory || runningMock.subject}
+                        </span>
+                        <span className="q-pill exam">
+                          Q {mockIdx + 1} / {runningMock.questions.length}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{
+                          padding: '6px 12px',
+                          fontSize: '0.8rem',
+                          borderColor: markedReview[mockIdx] ? '#f59e0b' : undefined,
+                          color: markedReview[mockIdx] ? '#d97706' : undefined,
+                        }}
+                        onClick={() => setMarkedReview((prev) => ({ ...prev, [mockIdx]: !prev[mockIdx] }))}
+                      >
+                        <Flag size={13} /> {markedReview[mockIdx] ? 'Marked' : 'Mark Review'}
+                      </button>
+                    </div>
+
+                    <div className="q-text">{runningMock.questions[mockIdx]?.question}</div>
+
+                    <div className="options-grid">
+                      {(runningMock.questions[mockIdx]?.options || []).map((opt, idx) => {
+                        const isPicked = mockAnswers[mockIdx] === idx;
+                        return (
+                          <button
+                            key={idx}
+                            type="button"
+                            className={`opt-btn ${isPicked ? 'selected' : ''}`}
+                            onClick={() => setMockAnswers((prev) => ({ ...prev, [mockIdx]: idx }))}
+                          >
+                            <span className="opt-key">{['A', 'B', 'C', 'D'][idx]}</span>
+                            <span>{opt}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+
+                    <div className="quiz-footer">
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          disabled={mockIdx <= 0}
+                          onClick={() => setMockIdx((i) => Math.max(0, i - 1))}
+                        >
+                          <ArrowLeft size={15} /> Previous
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          onClick={() =>
+                            setMockAnswers((prev) => {
+                              const copy = { ...prev };
+                              delete copy[mockIdx];
+                              return copy;
+                            })
+                          }
+                        >
+                          Clear
+                        </button>
+                      </div>
+
+                      <div style={{ display: 'flex', gap: 8 }}>
+                        <button type="button" className="btn btn-secondary" onClick={() => setRunningMock(null)}>
+                          Exit
+                        </button>
+                        {mockIdx + 1 < runningMock.questions.length ? (
+                          <button type="button" className="btn btn-primary" onClick={() => setMockIdx((i) => i + 1)}>
+                            Next <ArrowRight size={15} />
+                          </button>
+                        ) : (
+                          <button type="button" className="btn btn-gold" onClick={finishMockExam}>
+                            Submit Mock
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Right Question Palette */}
+                  <div className="quiz-card" style={{ padding: 20 }}>
+                    <h3 style={{ fontSize: '1rem', color: 'var(--text-strong)', marginBottom: 10 }}>
+                      Question Palette
+                    </h3>
+                    <div className="palette-grid" style={{ marginBottom: 14 }}>
+                      {runningMock.questions.map((_, i) => {
+                        const isAns = mockAnswers[i] !== undefined;
+                        const isMarked = Boolean(markedReview[i]);
+                        const cls = `palette-btn ${isMarked ? 'marked' : isAns ? 'answered' : ''} ${mockIdx === i ? 'current' : ''}`;
+                        return (
+                          <button key={i} type="button" className={cls} onClick={() => setMockIdx(i)}>
+                            {i + 1}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <div style={{ display: 'grid', gap: 6, fontSize: '0.78rem', color: 'var(--muted)', paddingTop: 10, borderTop: '1px solid var(--border)' }}>
+                      <div>🟢 Answered: <strong>{Object.keys(mockAnswers).length}</strong></div>
+                      <div>🟠 Marked: <strong>{Object.values(markedReview).filter(Boolean).length}</strong></div>
+                      <div>⚪ Remaining: <strong>{runningMock.questions.length - Object.keys(mockAnswers).length}</strong></div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+          </>
+        )}
+
+        {/* TAB 2: PRACTICE MODE */}
         {activeTab === 'practice' && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 22 }}>
-            <div className="card" style={{ gridColumn: 'span 2', padding: 24 }}>
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10, marginBottom: 16 }}>
+          <div style={{ display: 'grid', gap: 18 }}>
+            <div className="category-ribbon" role="region" aria-label="Subjects Filter">
+              <button
+                type="button"
+                className={`cat-chip ${subjectFilter === 'All Subjects' ? 'active' : ''}`}
+                onClick={() => selectSubjectAndPractice('All Subjects')}
+              >
+                All Subjects ({allQuestions.length})
+              </button>
+              {publishedSubjects.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  className={`cat-chip ${subjectFilter === s.name ? 'active' : ''}`}
+                  onClick={() => selectSubjectAndPractice(s.name)}
+                >
+                  {s.icon} {s.name}
+                </button>
+              ))}
+            </div>
+
+            <div className="quiz-card">
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10, marginBottom: 16 }}>
                 <div style={{ position: 'relative' }}>
-                  <Search size={15} style={{ position: 'absolute', left: 10, top: 12, color: '#64748b' }} />
+                  <Search size={15} style={{ position: 'absolute', left: 12, top: 13, color: '#64748b' }} />
                   <input
-                    className="input"
-                    style={{ paddingLeft: 32 }}
+                    className="filter-input"
+                    style={{ paddingLeft: 34 }}
                     placeholder="Search MCQs..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                   />
                 </div>
                 <select
-                  className="select"
+                  className="filter-select"
                   value={subjectFilter}
                   onChange={(e) => {
                     setSubjectFilter(e.target.value);
@@ -226,23 +762,21 @@ export default function PracticeHubPage() {
                     <option key={s.id} value={s.name}>{s.name}</option>
                   ))}
                 </select>
-                <select className="select" value={topicFilter} onChange={(e) => setTopicFilter(e.target.value)}>
+                <select className="filter-select" value={topicFilter} onChange={(e) => setTopicFilter(e.target.value)}>
                   <option value="All Topics">All Topics</option>
                   {topicsForSelected.map((t) => {
                     const name = typeof t === 'string' ? t : t.name;
-                    return (
-                      <option key={name} value={name}>{name}</option>
-                    );
+                    return <option key={name} value={name}>{name}</option>;
                   })}
                 </select>
                 {subjectFilter === 'State Special GK' && (
-                  <select className="select" value={stateFilter} onChange={(e) => setStateFilter(e.target.value)}>
+                  <select className="filter-select" value={stateFilter} onChange={(e) => setStateFilter(e.target.value)}>
                     {INDIAN_STATES_AND_UTS.map((st) => (
                       <option key={st} value={st}>{st}</option>
                     ))}
                   </select>
                 )}
-                <select className="select" value={difficultyFilter} onChange={(e) => setDifficultyFilter(e.target.value)}>
+                <select className="filter-select" value={difficultyFilter} onChange={(e) => setDifficultyFilter(e.target.value)}>
                   <option value="All">All Difficulties</option>
                   {PORTAL_DIFFICULTIES.map((d) => (
                     <option key={d} value={d}>{d}</option>
@@ -251,7 +785,7 @@ export default function PracticeHubPage() {
               </div>
 
               {topicsForSelected.length > 0 && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 18 }}>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 16 }}>
                   {topicsForSelected.map((t) => {
                     const tName = typeof t === 'string' ? t : t.name;
                     const isActive = topicFilter === tName;
@@ -260,14 +794,7 @@ export default function PracticeHubPage() {
                         key={tName}
                         type="button"
                         onClick={() => setTopicFilter(isActive ? 'All Topics' : tName)}
-                        className="pill"
-                        style={{
-                          cursor: 'pointer',
-                          border: isActive ? '1.5px solid #2563eb' : '1px solid var(--border)',
-                          background: isActive ? '#eff6ff' : 'var(--surface)',
-                          color: 'var(--text-primary)',
-                          fontWeight: 600,
-                        }}
+                        className={`cat-chip ${isActive ? 'active' : ''}`}
                       >
                         {tName}
                       </button>
@@ -278,11 +805,11 @@ export default function PracticeHubPage() {
 
               {activeQ ? (
                 <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      <span className="pill">{activeQ.mainCategory}</span>
-                      <span className="pill">{activeQ.subCategory}</span>
-                      <span className="pill">{activeQ.difficulty}</span>
+                  <div className="quiz-meta">
+                    <div className="quiz-badges">
+                      <span className="q-pill subj">{activeQ.mainCategory} › {activeQ.subCategory}</span>
+                      <span className="q-pill diff">{activeQ.difficulty}</span>
+                      <span className="q-pill exam">Q {currentIdx + 1} / {filteredQuestions.length}</span>
                     </div>
                     <button
                       type="button"
@@ -290,49 +817,30 @@ export default function PracticeHubPage() {
                       className="btn btn-secondary"
                       style={{ padding: '6px 12px', fontSize: '0.82rem' }}
                     >
-                      <Bookmark size={14} fill={bookmarkedIds.includes(activeQ.id) ? 'currentColor' : 'none'} />
+                      <Bookmark size={14} fill={bookmarkedIds.includes(activeQ.id) ? '#f59e0b' : 'none'} />
                       {bookmarkedIds.includes(activeQ.id) ? 'Saved' : 'Save'}
                     </button>
                   </div>
 
-                  <h3 style={{ fontSize: '1.16rem', margin: '0 0 18px', lineHeight: 1.5 }}>
-                    Q{currentIdx + 1}. {activeQ.question}
-                  </h3>
+                  <div className="q-text">{activeQ.question}</div>
 
-                  <div style={{ display: 'grid', gap: 10 }}>
+                  <div className="options-grid">
                     {(activeQ.options || []).map((opt, idx) => {
-                      const isPicked = selectedOpt === idx;
-                      const isCorrect = idx === activeQ.correctIndex;
-                      let bg = 'var(--surface)';
-                      let border = 'var(--border)';
+                      let cls = 'opt-btn';
                       if (selectedOpt !== null) {
-                        if (isCorrect) {
-                          bg = '#ecfdf5';
-                          border = '#10b981';
-                        } else if (isPicked) {
-                          bg = '#fef2f2';
-                          border = '#ef4444';
-                        }
+                        if (idx === activeQ.correctIndex) cls += ' correct';
+                        else if (idx === selectedOpt) cls += ' wrong';
                       }
                       return (
                         <button
                           key={idx}
                           type="button"
-                          onClick={() => handleSelectAnswer(idx)}
+                          className={cls}
                           disabled={selectedOpt !== null}
-                          style={{
-                            textAlign: 'left',
-                            padding: '13px 16px',
-                            borderRadius: 12,
-                            border: `1.5px solid ${border}`,
-                            background: bg,
-                            cursor: selectedOpt !== null ? 'default' : 'pointer',
-                            fontWeight: 600,
-                            color: 'var(--text-primary)',
-                          }}
+                          onClick={() => handleSelectAnswer(idx)}
                         >
-                          <strong style={{ marginRight: 10 }}>{['A', 'B', 'C', 'D'][idx]}.</strong>
-                          {opt}
+                          <span className="opt-key">{['A', 'B', 'C', 'D'][idx]}</span>
+                          <span>{opt}</span>
                         </button>
                       );
                     })}
@@ -340,25 +848,22 @@ export default function PracticeHubPage() {
 
                   {feedback && (
                     <div
+                      className="explanation-box"
                       style={{
-                        marginTop: 18,
-                        padding: 16,
-                        borderRadius: 12,
-                        background: feedback.isCorrect ? '#ecfdf5' : '#fef2f2',
-                        border: `1px solid ${feedback.isCorrect ? '#6ee7b7' : '#fca5a5'}`,
-                        color: '#0f172a',
+                        background: feedback.isCorrect ? 'var(--green-soft)' : 'var(--red-soft)',
+                        borderLeftColor: feedback.isCorrect ? '#10b981' : '#ef4444',
                       }}
                     >
-                      <div style={{ fontWeight: 800, marginBottom: 6 }}>
+                      <div style={{ fontWeight: 800, marginBottom: 4 }}>
                         {feedback.isCorrect
                           ? `Correct! +${feedback.earnedPoints || DIFFICULTY_POINTS[activeQ.difficulty] || 10} XP`
-                          : 'Incorrect — Review Explanation:'}
+                          : `Incorrect — Answer: ${['A', 'B', 'C', 'D'][activeQ.correctIndex]}.`}
                       </div>
-                      <p style={{ margin: 0, fontSize: '0.92rem' }}>{activeQ.explanation}</p>
+                      <div>{activeQ.explanation}</div>
                     </div>
                   )}
 
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 20 }}>
+                  <div className="quiz-footer">
                     <button
                       type="button"
                       className="btn btn-secondary"
@@ -369,11 +874,8 @@ export default function PracticeHubPage() {
                         setFeedback(null);
                       }}
                     >
-                      Previous
+                      <ArrowLeft size={15} /> Previous
                     </button>
-                    <span style={{ alignSelf: 'center', color: 'var(--text-secondary)', fontSize: '0.88rem' }}>
-                      {currentIdx + 1} of {filteredQuestions.length}
-                    </span>
                     <button
                       type="button"
                       className="btn btn-primary"
@@ -384,58 +886,34 @@ export default function PracticeHubPage() {
                         setFeedback(null);
                       }}
                     >
-                      Next
+                      Next <ArrowRight size={15} />
                     </button>
                   </div>
                 </div>
               ) : (
-                <p style={{ color: 'var(--text-secondary)' }}>No MCQs match this filter. Try another subject or clear your search.</p>
+                <p style={{ color: 'var(--muted)' }}>No MCQs match this filter. Try another subject or clear your search.</p>
               )}
-            </div>
-
-            <div className="card" style={{ padding: 20, alignSelf: 'start' }}>
-              <h4 style={{ margin: '0 0 10px' }}>Your Progress</h4>
-              <div style={{ display: 'grid', gap: 8, fontSize: '0.9rem' }}>
-                <div>Rank: <strong>{levelInfo.current.badge} {levelInfo.current.title}</strong></div>
-                <div>Points: <strong>{points} XP</strong></div>
-                <div>Solved: <strong>{solvedIds.length}</strong> ({accuracy}% accuracy)</div>
-                <div>Streak: <strong>{streak}</strong></div>
-              </div>
             </div>
           </div>
         )}
 
-        {/* TAB 2: SUBJECTS */}
+        {/* TAB 3: SUBJECTS DIRECTORY */}
         {activeTab === 'subjects' && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(290px, 1fr))', gap: 16 }}>
+          <div className="mock-grid">
             {publishedSubjects.map((subj) => {
               const qCount = allQuestions.filter((q) => q.mainCategory === subj.name).length;
               return (
-                <div
-                  key={subj.id}
-                  className="card"
-                  style={{
-                    padding: 20,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
-                    gap: 12,
-                  }}
-                >
+                <div key={subj.id} className="mock-card">
                   <div>
-                    <div style={{ fontSize: '1.5rem', marginBottom: 8 }}>{subj.icon}</div>
-                    <h3 style={{ margin: '0 0 6px' }}>{subj.name}</h3>
-                    <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)', margin: '0 0 10px' }}>
+                    <div style={{ fontSize: '1.55rem', marginBottom: 8 }}>{subj.icon}</div>
+                    <h3 style={{ margin: '0 0 6px', color: 'var(--text-strong)' }}>{subj.name}</h3>
+                    <p style={{ fontSize: '0.86rem', color: 'var(--muted)', margin: '0 0 12px' }}>
                       {subj.description}
                     </p>
-                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
-                      {(subj.topics || []).slice(0, 5).map((t) => {
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                      {(subj.topics || []).slice(0, 4).map((t) => {
                         const tName = typeof t === 'string' ? t : t.name;
-                        return (
-                          <span key={tName} className="pill" style={{ fontSize: '0.72rem' }}>
-                            {tName}
-                          </span>
-                        );
+                        return <span key={tName} className="pill">{tName}</span>;
                       })}
                     </div>
                   </div>
@@ -448,89 +926,18 @@ export default function PracticeHubPage() {
           </div>
         )}
 
-        {/* TAB 3: MOCK TESTS */}
-        {activeTab === 'mocks' && (
-          <div className="card" style={{ padding: 24 }}>
-            {!runningMock ? (
-              <div>
-                <h2 style={{ margin: '0 0 14px' }}>Timed Mock Tests</h2>
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
-                  {resources.mockTests.map((m) => (
-                    <div key={m.id} className="card" style={{ padding: 18, border: '1px solid var(--border)' }}>
-                      <span className="pill" style={{ marginBottom: 8 }}>{m.yearLabel || 'Mock Test'}</span>
-                      <h3 style={{ margin: '6px 0' }}>{m.title}</h3>
-                      <p style={{ fontSize: '0.86rem', color: 'var(--text-secondary)' }}>
-                        Subject: {m.subject} • Duration: {m.durationMinutes} min
-                      </p>
-                      <button type="button" className="btn btn-primary" onClick={() => startMock(m)}>
-                        Start Mock
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ) : mockFinished ? (
-              <div>
-                <h3>Completed: {runningMock.title}</h3>
-                <p>
-                  Score:{' '}
-                  <strong>
-                    {runningMock.questions.filter((q, idx) => mockAnswers[idx] === q.correctIndex).length} / {runningMock.questions.length}
-                  </strong>
-                </p>
-                <button type="button" className="btn btn-primary" onClick={() => setRunningMock(null)}>
-                  All Mocks
-                </button>
-              </div>
-            ) : (
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 14 }}>
-                  <strong>{runningMock.title}</strong>
-                  <span>Q {mockIdx + 1} / {runningMock.questions.length}</span>
-                </div>
-                <h3 style={{ marginBottom: 16 }}>{runningMock.questions[mockIdx]?.question}</h3>
-                <div style={{ display: 'grid', gap: 10 }}>
-                  {(runningMock.questions[mockIdx]?.options || []).map((opt, idx) => (
-                    <button
-                      key={idx}
-                      type="button"
-                      className={mockAnswers[mockIdx] === idx ? 'btn btn-primary' : 'btn btn-secondary'}
-                      style={{ justifyContent: 'flex-start', textAlign: 'left' }}
-                      onClick={() => setMockAnswers((prev) => ({ ...prev, [mockIdx]: idx }))}
-                    >
-                      {['A', 'B', 'C', 'D'][idx]}. {opt}
-                    </button>
-                  ))}
-                </div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 18 }}>
-                  <button type="button" className="btn btn-secondary" onClick={() => setRunningMock(null)}>
-                    Exit
-                  </button>
-                  {mockIdx + 1 < runningMock.questions.length ? (
-                    <button type="button" className="btn btn-primary" onClick={() => setMockIdx((i) => i + 1)}>
-                      Next
-                    </button>
-                  ) : (
-                    <button type="button" className="btn btn-primary" onClick={() => setMockFinished(true)}>
-                      Finish
-                    </button>
-                  )}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
         {/* TAB 4: STUDY NOTES */}
         {activeTab === 'materials' && (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 18 }}>
+          <div className="mock-grid">
             {resources.materials.map((m) => (
-              <div key={m.id} className="card" style={{ padding: 22 }}>
-                <div style={{ display: 'flex', gap: 8, marginBottom: 10 }}>
-                  <span className="pill">{m.subject}</span>
+              <div key={m.id} className="mock-card">
+                <div>
+                  <div style={{ marginBottom: 10 }}>
+                    <span className="q-pill subj">{m.subject}</span>
+                  </div>
+                  <h3 style={{ margin: '0 0 8px', color: 'var(--text-strong)' }}>{m.title}</h3>
+                  <p style={{ margin: 0, color: 'var(--text-body)', lineHeight: 1.6, fontSize: '0.9rem' }}>{m.content}</p>
                 </div>
-                <h3 style={{ margin: '0 0 8px' }}>{m.title}</h3>
-                <p style={{ margin: 0, color: 'var(--text-secondary)', lineHeight: 1.6 }}>{m.content}</p>
               </div>
             ))}
           </div>
@@ -538,24 +945,36 @@ export default function PracticeHubPage() {
 
         {/* TAB 5: SAVED & PROGRESS */}
         {activeTab === 'progress' && (
-          <div className="card" style={{ padding: 24 }}>
-            <h2 style={{ margin: '0 0 14px' }}>Saved MCQs &amp; Performance</h2>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 12, marginBottom: 22 }}>
-              <div className="card" style={{ padding: 14 }}><div>Total Solved</div><strong style={{ fontSize: '1.4rem' }}>{solvedIds.length}</strong></div>
-              <div className="card" style={{ padding: 14 }}><div>Correct</div><strong style={{ fontSize: '1.4rem', color: '#10b981' }}>{correctIds.length}</strong></div>
-              <div className="card" style={{ padding: 14 }}><div>Accuracy</div><strong style={{ fontSize: '1.4rem' }}>{accuracy}%</strong></div>
-              <div className="card" style={{ padding: 14 }}><div>Saved</div><strong style={{ fontSize: '1.4rem' }}>{bookmarkedIds.length}</strong></div>
+          <div className="quiz-card">
+            <h2 style={{ margin: '0 0 16px', color: 'var(--text-strong)' }}>Saved MCQs &amp; Performance</h2>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12, marginBottom: 22 }}>
+              <div className="quiz-card" style={{ padding: 14 }}>
+                <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>Solved</div>
+                <strong style={{ fontSize: '1.4rem' }}>{solvedIds.length}</strong>
+              </div>
+              <div className="quiz-card" style={{ padding: 14 }}>
+                <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>Correct</div>
+                <strong style={{ fontSize: '1.4rem', color: '#10b981' }}>{correctIds.length}</strong>
+              </div>
+              <div className="quiz-card" style={{ padding: 14 }}>
+                <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>Accuracy</div>
+                <strong style={{ fontSize: '1.4rem' }}>{accuracy}%</strong>
+              </div>
+              <div className="quiz-card" style={{ padding: 14 }}>
+                <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>Saved</div>
+                <strong style={{ fontSize: '1.4rem' }}>{bookmarkedIds.length}</strong>
+              </div>
             </div>
             {allQuestions.filter((q) => bookmarkedIds.includes(q.id)).length === 0 ? (
-              <p style={{ color: 'var(--text-secondary)' }}>No saved questions yet. Click &ldquo;Save&rdquo; while practising.</p>
+              <p style={{ color: 'var(--muted)' }}>No saved questions yet. Click &ldquo;Save&rdquo; while practising.</p>
             ) : (
               <div style={{ display: 'grid', gap: 12 }}>
                 {allQuestions
                   .filter((q) => bookmarkedIds.includes(q.id))
                   .map((q) => (
-                    <div key={q.id} className="card" style={{ padding: 16 }}>
-                      <strong>{q.question}</strong>
-                      <div style={{ fontSize: '0.88rem', color: '#047857', marginTop: 6 }}>
+                    <div key={q.id} className="quiz-card" style={{ padding: 16 }}>
+                      <strong style={{ color: 'var(--text-strong)' }}>{q.question}</strong>
+                      <div style={{ fontSize: '0.88rem', color: '#059669', marginTop: 6 }}>
                         Answer: {q.options?.[q.correctIndex]} — {q.explanation}
                       </div>
                     </div>
