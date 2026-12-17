@@ -24,7 +24,9 @@ import { LEVELS } from '@/data/questions';
 import {
   INDIAN_EXAMS,
   INDIAN_STATES,
+  INDIAN_STATE_METADATA,
   INDIAN_UNION_TERRITORIES,
+  STATE_REGIONS,
   filterQuestionsByTrack,
 } from '@/data/premiumResources';
 import { useQuiz } from '@/context/QuizContext';
@@ -32,16 +34,19 @@ import { trackQuizStart } from '@/lib/analyticsStore';
 
 function PracticeQuerySync({ previewMode, onApplyParams }) {
   const searchParams = useSearchParams();
+  const track = searchParams ? searchParams.get('track') : null;
   const cat = searchParams ? searchParams.get('category') : null;
   const topic = searchParams ? searchParams.get('topic') : null;
+  const state = searchParams ? searchParams.get('state') : null;
+  const exam = searchParams ? searchParams.get('exam') : null;
   const qSearch = searchParams ? searchParams.get('search') : null;
 
   useEffect(() => {
     if (previewMode) return;
-    if (cat || topic || qSearch) {
-      onApplyParams({ cat, topic, qSearch });
+    if (track || cat || topic || state || exam || qSearch) {
+      onApplyParams({ track, cat, topic, state, exam, qSearch });
     }
-  }, [previewMode, cat, topic, qSearch, onApplyParams]);
+  }, [previewMode, track, cat, topic, state, exam, qSearch, onApplyParams]);
 
   return null;
 }
@@ -69,6 +74,9 @@ export default function PublicHomeView({ previewMode = false }) {
   const [stateFilter, setStateFilter] = useState('All States & UTs');
   const [examFilter, setExamFilter] = useState('All Indian Exams');
   const [search, setSearch] = useState('');
+  const [stateRegion, setStateRegion] = useState('All (36)');
+  const [stateDirectoryQuery, setStateDirectoryQuery] = useState('');
+  const [showExplorerGrid, setShowExplorerGrid] = useState(true);
   const [currentIdx, setCurrentIdx] = useState(0);
   const [selectedOpt, setSelectedOpt] = useState(null);
   const [feedback, setFeedback] = useState(null);
@@ -80,10 +88,21 @@ export default function PublicHomeView({ previewMode = false }) {
     };
   }, []);
 
-  const handleApplyQueryParams = React.useCallback(({ cat, topic, qSearch }) => {
-    if (cat) {
+  const handleApplyQueryParams = React.useCallback(({ track, cat, topic, state, exam, qSearch }) => {
+    if (track === 'state' || state) {
+      setTrackMode('state');
+      if (state) setStateFilter(state);
+      setMode('practice');
+    } else if (track === 'exam' || exam) {
+      setTrackMode('exam');
+      if (exam) {
+        const matched = INDIAN_EXAMS.find((e) => e.id === exam || e.label === exam);
+        setExamFilter(matched ? matched.label : exam);
+      }
+      setMode('practice');
+    } else if (cat || track === 'subject') {
       setTrackMode('subject');
-      setMainCategory(cat);
+      if (cat) setMainCategory(cat);
       setMode('practice');
     }
     if (topic) setSubCategory(topic);
@@ -191,6 +210,75 @@ export default function PublicHomeView({ previewMode = false }) {
 
   const sprintPool = filteredQuestions.length > 0 ? filteredQuestions : publicPool;
 
+  const subjectCounts = useMemo(() => {
+    const map = {};
+    for (const s of publishedSubjects) {
+      map[s.name] = publicPool.filter((q) => q.mainCategory === s.name || q.subject === s.name).length;
+    }
+    return map;
+  }, [publishedSubjects, publicPool]);
+
+  const allStateEntries = useMemo(() => {
+    const list = [...INDIAN_STATES, ...INDIAN_UNION_TERRITORIES];
+    return list.map((name) => {
+      const meta = INDIAN_STATE_METADATA[name] || { type: 'State', region: 'India', capital: 'India' };
+      const count = filterQuestionsByTrack({
+        questions: publicPool,
+        trackMode: 'state',
+        stateName: name,
+      }).length;
+      return { name, ...meta, count };
+    });
+  }, [publicPool]);
+
+  const visibleStateCards = useMemo(() => {
+    const q = stateDirectoryQuery.trim().toLowerCase();
+    return allStateEntries.filter((st) => {
+      if (stateRegion !== 'All (36)' && st.region !== stateRegion) return false;
+      if (q && !st.name.toLowerCase().includes(q) && !st.capital.toLowerCase().includes(q)) return false;
+      return true;
+    });
+  }, [allStateEntries, stateRegion, stateDirectoryQuery]);
+
+  const examCards = useMemo(() => {
+    return INDIAN_EXAMS.filter((ex) => ex.id !== 'all').map((ex) => ({
+      ...ex,
+      count: filterQuestionsByTrack({
+        questions: publicPool,
+        trackMode: 'exam',
+        examName: ex.label,
+      }).length,
+    }));
+  }, [publicPool]);
+
+  function scrollToArena() {
+    if (typeof document !== 'undefined') {
+      document.getElementById('quiz-arena')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }
+
+  function handlePickSubjectCard(subjectName) {
+    setTrackMode('subject');
+    setMainCategory(subjectName);
+    setSubCategory('All Sub-Subjects');
+    setMode('practice');
+    scrollToArena();
+  }
+
+  function handlePickStateCard(stateName) {
+    setTrackMode('state');
+    setStateFilter(stateName);
+    setMode('practice');
+    scrollToArena();
+  }
+
+  function handlePickExamCard(examLabel) {
+    setTrackMode('exam');
+    setExamFilter(examLabel);
+    setMode('practice');
+    scrollToArena();
+  }
+
   function handleSprintAnswer(optIndex) {
     const sprintList = sprintPool.slice(0, 8);
     const q = sprintList[sprintIdx];
@@ -227,42 +315,56 @@ export default function PublicHomeView({ previewMode = false }) {
       <Suspense fallback={null}>
         <PracticeQuerySync previewMode={previewMode} onApplyParams={handleApplyQueryParams} />
       </Suspense>
-      {/* SECTION 1: Hero Band & Live XP Rank Card */}
-      <section className="hero-band">
+      {/* SECTION 1: Clean Compact Hero Band & Live XP Rank Card */}
+      <section className="hero-band" style={{ padding: '34px 0 28px' }}>
         <div className="container hero-grid">
           <div>
             <div className="hero-badge">
               <Sparkles size={14} />
-              <span>GK India Academy • LEARN • PRACTICE • SUCCEED</span>
+              <span>SUBJECT • STATE • EXAM PRACTICE</span>
             </div>
-            <h1 className="hero-h1">
-              Welcome to <span>GK India Academy</span>
+            <h1 className="hero-h1" style={{ fontSize: 'clamp(1.75rem, 3vw, 2.4rem)' }}>
+              Practice GK by <span>Subject, State &amp; Exam</span>
             </h1>
-            <p className="hero-sub">
-              Your Trusted Learning Platform for General Knowledge, Current Affairs and Competitive Exam
-              Preparation. Practice smart, earn XP, and climb to the top rank!
+            <p className="hero-sub" style={{ marginBottom: 18 }}>
+              Pick any Subject ({publishedSubjects.length}), Indian State or UT (36), or Competitive Exam (9), answer instantly with solutions, and earn XP to level up.
             </p>
-            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
-              <a href="#quiz-arena" className="btn btn-primary">
-                <Zap size={16} /> Start Quiz
-              </a>
-              <Link href="/portal/free/" className="btn btn-secondary">
-                <BookOpen size={16} /> Mock Tests
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => {
+                  setTrackMode('subject');
+                  scrollToArena();
+                }}
+              >
+                <BookOpen size={15} /> Subject Practice
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => {
+                  setTrackMode('state');
+                  setShowExplorerGrid(true);
+                  document.getElementById('practice-explorer')?.scrollIntoView({ behavior: 'smooth' });
+                }}
+              >
+                <MapPin size={15} /> State GK (36)
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => {
+                  setTrackMode('exam');
+                  setShowExplorerGrid(true);
+                  document.getElementById('practice-explorer')?.scrollIntoView({ behavior: 'smooth' });
+                }}
+              >
+                <GraduationCap size={15} /> Exam Prep (9)
+              </button>
+              <Link href="/portal/free/" className="btn btn-gold">
+                <Timer size={15} /> Mock Tests
               </Link>
-              <Link href="/subjects/" className="btn btn-secondary">
-                <Layers size={16} /> All Subjects
-              </Link>
-            </div>
-            <div className="hero-trust-row">
-              <span className="hero-trust-item">
-                <Layers size={15} color="#2563eb" /> {publishedSubjects.length} Open Subjects
-              </span>
-              <span className="hero-trust-item">
-                <Trophy size={15} color="#d97706" /> 7 XP Levels
-              </span>
-              <span className="hero-trust-item">
-                <CheckCircle2 size={15} color="#10b981" /> Instant Solutions
-              </span>
             </div>
           </div>
 
@@ -273,7 +375,7 @@ export default function PublicHomeView({ previewMode = false }) {
                   Your Current Rank
                 </div>
                 <div className="xp-level-title">
-                  {levelInfo.current.badge} Level {levelInfo.current.level}: {levelInfo.current.title}
+                  {levelInfo.current.badge} Lv.{levelInfo.current.level}: {levelInfo.current.title}
                 </div>
               </div>
               <div
@@ -297,15 +399,15 @@ export default function PublicHomeView({ previewMode = false }) {
               <span>{levelInfo.progressPercent}% to next level</span>
               <span>
                 {levelInfo.next
-                  ? `${levelInfo.pointsToNext} pts to Lv.${levelInfo.next.level} (${levelInfo.next.title})`
-                  : 'Top Level Reached!'}
+                  ? `${levelInfo.pointsToNext} pts to Lv.${levelInfo.next.level}`
+                  : 'Top Level!'}
               </span>
             </div>
 
             <div className="xp-stats-row">
               <div>
-                <div className="xp-stat-val">{correctIds.length}/{solvedIds.length}</div>
-                <div className="xp-stat-lbl">Correct / Solved</div>
+                <div className="xp-stat-val">{publicPool.length}</div>
+                <div className="xp-stat-lbl">Open MCQs</div>
               </div>
               <div>
                 <div className="xp-stat-val">{accuracy}%</div>
@@ -320,76 +422,294 @@ export default function PublicHomeView({ previewMode = false }) {
         </div>
       </section>
 
-      {/* SECTION 2: ALL SUBJECTS EXPLORER (OPEN FOR EVERYONE) */}
-      <section style={{ padding: '32px 0 18px' }} aria-label="Explore Subjects Section">
+      {/* SECTION 2: SIMPLE & CLEAN 3-TRACK EXPLORER (SUBJECT • STATE • EXAM) */}
+      <section style={{ padding: '26px 0 8px' }} id="practice-explorer" aria-label="Practice Categories Explorer">
         <div className="container">
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12, marginBottom: 18 }}>
-            <div>
-              <h2 style={{ fontSize: 'clamp(1.35rem, 2.3vw, 1.85rem)', margin: 0 }}>
-                Explore Subjects ({publishedSubjects.length})
-              </h2>
-            </div>
-            <Link href="/subjects/" className="btn btn-secondary" style={{ fontSize: '0.86rem' }}>
-              All Subjects <ArrowRight size={14} />
-            </Link>
-          </div>
+          <div
+            className="quiz-card"
+            style={{
+              padding: '20px 22px',
+              background: 'linear-gradient(135deg, rgba(37, 99, 235, 0.05), rgba(245, 158, 11, 0.04))',
+              borderColor: 'rgba(37, 99, 235, 0.24)',
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: showExplorerGrid ? 16 : 0 }}>
+              <div>
+                <span className="q-pill subj" style={{ marginBottom: 6, display: 'inline-block' }}>
+                  3 PRACTICE MODES
+                </span>
+                <h2 style={{ fontSize: 'clamp(1.2rem, 2vw, 1.5rem)', margin: '2px 0 0', color: 'var(--text-strong)' }}>
+                  {trackMode === 'subject'
+                    ? `Subject-Wise Practice (${publishedSubjects.length} Subjects)`
+                    : trackMode === 'state'
+                    ? 'State-Wise Practice (All 28 States & 8 UTs)'
+                    : 'Exam-Wise Practice (9 Indian Competitive Exams)'}
+                </h2>
+              </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(235px, 1fr))', gap: 14 }}>
-            {publishedSubjects.map((subj) => (
-              <Link
-                key={subj.id}
-                href={`/portal/free/?subject=${encodeURIComponent(subj.name)}`}
-                className="card"
-                style={{
-                  padding: 16,
-                  textDecoration: 'none',
-                  border: '1px solid var(--border)',
-                  display: 'flex',
-                  flexDirection: 'column',
-                  justifyContent: 'space-between',
-                  gap: 8,
-                }}
-              >
-                <div>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                    <span style={{ fontSize: '1.35rem' }}>{subj.icon || catIcons[subj.name] || '📘'}</span>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                <div className="mode-tabs" role="tablist" aria-label="Practice Track Type" style={{ marginBottom: 0 }}>
+                  <button
+                    type="button"
+                    className={`mode-btn ${trackMode === 'subject' ? 'active' : ''}`}
+                    onClick={() => {
+                      setTrackMode('subject');
+                      setMode('practice');
+                      setShowExplorerGrid(true);
+                    }}
+                  >
+                    <BookOpen size={15} /> Subject ({publishedSubjects.length})
+                  </button>
+                  <button
+                    type="button"
+                    className={`mode-btn ${trackMode === 'state' ? 'active' : ''}`}
+                    onClick={() => {
+                      setTrackMode('state');
+                      setMode('practice');
+                      setShowExplorerGrid(true);
+                    }}
+                  >
+                    <MapPin size={15} /> State (36)
+                  </button>
+                  <button
+                    type="button"
+                    className={`mode-btn ${trackMode === 'exam' ? 'active' : ''}`}
+                    onClick={() => {
+                      setTrackMode('exam');
+                      setMode('practice');
+                      setShowExplorerGrid(true);
+                    }}
+                  >
+                    <GraduationCap size={15} /> Exam (9)
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ padding: '7px 12px', fontSize: '0.8rem' }}
+                  onClick={() => setShowExplorerGrid((v) => !v)}
+                >
+                  {showExplorerGrid ? 'Hide Cards' : 'Browse Cards'}
+                </button>
+              </div>
+            </div>
+
+            {showExplorerGrid && trackMode === 'subject' && (
+              <div className="mock-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(235px, 1fr))', gap: 14 }}>
+                {publishedSubjects.map((subj, idx) => {
+                  const accents = ['#2563eb', '#059669', '#d97706', '#7c3aed'];
+                  const accent = accents[idx % accents.length];
+                  const isActive = mainCategory === subj.name;
+                  return (
+                    <div
+                      key={subj.id}
+                      className="mock-card"
+                      style={{
+                        padding: 16,
+                        borderTop: `4px solid ${accent}`,
+                        gap: 10,
+                        boxShadow: isActive ? `0 0 0 2px ${accent}` : undefined,
+                      }}
+                    >
+                      <div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                          <span style={{ fontSize: '1.35rem' }}>{subj.icon || catIcons[subj.name] || '📘'}</span>
+                          <span className="q-pill exam">{subjectCounts[subj.name] || 0} MCQs</span>
+                        </div>
+                        <h3 style={{ margin: '0 0 4px', fontSize: '0.98rem', color: 'var(--text-strong)' }}>{subj.name}</h3>
+                        <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--muted)', lineHeight: 1.45 }}>
+                          {subj.description}
+                        </p>
+                      </div>
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center', justifyContent: 'space-between' }}>
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          style={{ padding: '7px 12px', fontSize: '0.8rem', background: accent, flex: 1 }}
+                          onClick={() => handlePickSubjectCard(subj.name)}
+                        >
+                          <Zap size={13} /> Practice
+                        </button>
+                        <Link
+                          href={`/portal/free/?subject=${encodeURIComponent(subj.name)}`}
+                          className="btn btn-secondary"
+                          style={{ padding: '7px 10px', fontSize: '0.78rem' }}
+                        >
+                          Mock
+                        </Link>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {showExplorerGrid && trackMode === 'state' && (
+              <div style={{ display: 'grid', gap: 14 }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                  <div className="category-ribbon" style={{ marginBottom: 0 }}>
+                    {STATE_REGIONS.map((reg) => (
+                      <button
+                        key={reg}
+                        type="button"
+                        className={`cat-chip ${stateRegion === reg ? 'active' : ''}`}
+                        onClick={() => setStateRegion(reg)}
+                      >
+                        {reg}
+                      </button>
+                    ))}
                   </div>
-                  <h3 style={{ margin: '0 0 4px', fontSize: '1rem', color: 'var(--text-strong)' }}>{subj.name}</h3>
-                  <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                    {subj.description}
-                  </p>
+                  <div style={{ position: 'relative', minWidth: 210 }}>
+                    <Search size={14} style={{ position: 'absolute', left: 11, top: 12, color: '#64748b' }} />
+                    <input
+                      type="text"
+                      className="filter-input"
+                      style={{ paddingLeft: 32, paddingTop: 7, paddingBottom: 7, fontSize: '0.84rem' }}
+                      placeholder="Find state or capital..."
+                      value={stateDirectoryQuery}
+                      onChange={(e) => setStateDirectoryQuery(e.target.value)}
+                      aria-label="Filter states or capitals"
+                    />
+                  </div>
                 </div>
-                <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--blue-accent)' }}>
-                  {(subj.topics || []).length} topics →
+
+                <div className="mock-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 14 }}>
+                  {visibleStateCards.map((st, idx) => {
+                    const accents = ['#0284c7', '#059669', '#2563eb', '#d97706'];
+                    const accent = st.type === 'UT' ? '#7c3aed' : accents[idx % accents.length];
+                    const isSelected = stateFilter === st.name;
+                    return (
+                      <div
+                        key={st.name}
+                        className="mock-card"
+                        style={{
+                          padding: 16,
+                          borderTop: `4px solid ${accent}`,
+                          gap: 10,
+                          boxShadow: isSelected ? `0 0 0 2px ${accent}` : undefined,
+                        }}
+                      >
+                        <div>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6, marginBottom: 8 }}>
+                            <span className="q-pill subj">
+                              {st.type === 'UT' ? 'Union Territory' : st.region}
+                            </span>
+                            <span className="q-pill exam">{st.count} MCQs</span>
+                          </div>
+                          <h3 style={{ margin: '0 0 4px', fontSize: '1rem', color: 'var(--text-strong)' }}>{st.name}</h3>
+                          <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--muted)' }}>
+                            Capital: <strong style={{ color: 'var(--text-body)' }}>{st.capital}</strong>
+                          </p>
+                        </div>
+
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                          <button
+                            type="button"
+                            className="btn btn-primary"
+                            style={{ padding: '7px 12px', fontSize: '0.8rem', background: accent, flex: 1 }}
+                            onClick={() => handlePickStateCard(st.name)}
+                          >
+                            <Zap size={13} /> Practice
+                          </button>
+                          <Link
+                            href={`/portal/free/?track=state&state=${encodeURIComponent(st.name)}`}
+                            className="btn btn-secondary"
+                            style={{ padding: '7px 10px', fontSize: '0.78rem' }}
+                          >
+                            Mock
+                          </Link>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
-              </Link>
-            ))}
+              </div>
+            )}
+
+            {showExplorerGrid && trackMode === 'exam' && (
+              <div className="mock-grid" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(265px, 1fr))', gap: 14 }}>
+                {examCards.map((ex) => {
+                  const isSelected = examFilter === ex.label;
+                  return (
+                    <div
+                      key={ex.id}
+                      className="mock-card"
+                      style={{
+                        padding: 18,
+                        borderTop: `4px solid ${ex.accent}`,
+                        gap: 12,
+                        boxShadow: isSelected ? `0 0 0 2px ${ex.accent}` : undefined,
+                      }}
+                    >
+                      <div>
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+                          <span className="q-pill subj">{ex.badge}</span>
+                          <span className="q-pill exam">{ex.count} MCQs</span>
+                        </div>
+                        <h3 style={{ margin: '0 0 6px', fontSize: '1.04rem', color: 'var(--text-strong)' }}>{ex.label}</h3>
+                        <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--muted)', lineHeight: 1.45 }}>
+                          Focus: <strong style={{ color: 'var(--text-body)' }}>{ex.focus}</strong>
+                        </p>
+                      </div>
+
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          style={{ padding: '8px 12px', fontSize: '0.82rem', background: ex.accent, flex: 1 }}
+                          onClick={() => handlePickExamCard(ex.label)}
+                        >
+                          <Zap size={14} /> Practice Now
+                        </button>
+                        <Link
+                          href={`/portal/free/?track=exam&exam=${encodeURIComponent(ex.label)}`}
+                          className="btn btn-secondary"
+                          style={{ padding: '8px 12px', fontSize: '0.82rem' }}
+                        >
+                          Timed Mock
+                        </Link>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
         </div>
       </section>
 
-      {/* SECTION 3: INTERACTIVE QUIZ ARENA */}
-      <section className="arena-section" id="quiz-arena">
+      {/* SECTION 3: SIMPLE INTERACTIVE MCQ PRACTICE ARENA */}
+      <section className="arena-section" id="quiz-arena" style={{ paddingTop: 20 }}>
         <div className="container">
-          {/* Unified Arena Header + Controls Card */}
-          <div
-            className="quiz-card"
-            style={{
-              marginBottom: 18,
-              padding: '20px 22px',
-              background: 'linear-gradient(135deg, rgba(37, 99, 235, 0.05), rgba(245, 158, 11, 0.04))',
-              borderColor: 'rgba(37, 99, 235, 0.22)',
-            }}
-          >
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14, marginBottom: 16 }}>
+          <div className="quiz-card" style={{ marginBottom: 18, padding: '18px 20px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: mode !== 'sprint' ? 14 : 0 }}>
               <div>
-                <h2 style={{ fontSize: 'clamp(1.3rem, 2.2vw, 1.65rem)', margin: '0 0 4px', color: 'var(--text-strong)' }}>
-                  Interactive MCQ Practice Arena
+                <div style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--blue-accent)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                  {trackMode === 'state'
+                    ? `State-Wise • ${stateFilter}`
+                    : trackMode === 'exam'
+                    ? `Exam-Wise • ${examFilter}`
+                    : `Subject-Wise • ${mainCategory}`}
+                </div>
+                <h2 style={{ fontSize: '1.25rem', margin: '2px 0 0', color: 'var(--text-strong)' }}>
+                  Interactive Practice Arena
                 </h2>
-                <p style={{ margin: 0, fontSize: '0.88rem', color: 'var(--muted)' }}>
-                  Choose Subject, State, or Exam and answer below—the next MCQ loads automatically.
-                </p>
+                {trackMode === 'state' && stateFilter !== 'All States & UTs' && INDIAN_STATE_METADATA[stateFilter] && (
+                  <p style={{ margin: '4px 0 0', fontSize: '0.82rem', color: 'var(--muted)' }}>
+                    {INDIAN_STATE_METADATA[stateFilter].type} • Region: <strong>{INDIAN_STATE_METADATA[stateFilter].region}</strong> • Capital: <strong>{INDIAN_STATE_METADATA[stateFilter].capital}</strong>
+                  </p>
+                )}
+                {trackMode === 'exam' && (() => {
+                  const activeEx = INDIAN_EXAMS.find((e) => e.label === examFilter);
+                  return activeEx ? (
+                    <p style={{ margin: '4px 0 0', fontSize: '0.82rem', color: 'var(--muted)' }}>
+                      {activeEx.badge} • Focus: <strong>{activeEx.focus}</strong>
+                    </p>
+                  ) : null;
+                })()}
               </div>
+
               <div className="mode-tabs" role="tablist" style={{ marginBottom: 0 }}>
                 <button type="button" className={`mode-btn ${mode === 'practice' ? 'active' : ''}`} onClick={() => setMode('practice')}>
                   <CheckCircle2 size={15} /> Practice ({filteredQuestions.length})
@@ -404,124 +724,94 @@ export default function PublicHomeView({ previewMode = false }) {
             </div>
 
             {mode !== 'sprint' && (
-              <div style={{ display: 'grid', gap: 12 }}>
-                {/* 3-Type Practice Switcher */}
-                <div className="mode-tabs" role="tablist" aria-label="Practice Track Type" style={{ marginBottom: 0 }}>
-                  <button
-                    type="button"
-                    className={`mode-btn ${trackMode === 'subject' ? 'active' : ''}`}
-                    onClick={() => {
-                      setTrackMode('subject');
-                      setMode('practice');
-                    }}
-                  >
-                    <BookOpen size={15} /> Subject Wise ({publishedSubjects.length})
-                  </button>
-                  <button
-                    type="button"
-                    className={`mode-btn ${trackMode === 'state' ? 'active' : ''}`}
-                    onClick={() => {
-                      setTrackMode('state');
-                      setMode('practice');
-                    }}
-                  >
-                    <MapPin size={15} /> State Wise (36)
-                  </button>
-                  <button
-                    type="button"
-                    className={`mode-btn ${trackMode === 'exam' ? 'active' : ''}`}
-                    onClick={() => {
-                      setTrackMode('exam');
-                      setMode('practice');
-                    }}
-                  >
-                    <GraduationCap size={15} /> Exam Wise
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  setSearch((s) => s.trim());
+                }}
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
+                  gap: 10,
+                }}
+              >
+                <div style={{ display: 'flex', gap: 6 }}>
+                  <input
+                    type="text"
+                    className="filter-input"
+                    placeholder="Search questions..."
+                    value={search}
+                    onChange={(e) => setSearch(e.target.value)}
+                    aria-label="Search MCQs"
+                  />
+                  <button type="submit" className="btn btn-primary" style={{ padding: '10px 14px', flexShrink: 0 }} aria-label="Search">
+                    <Search size={15} />
                   </button>
                 </div>
 
-                {/* Simple Clean Filter Row (No Difficulty Dropdown) */}
-                <form
-                  onSubmit={(e) => {
-                    e.preventDefault();
-                    setSearch((s) => s.trim());
-                  }}
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
-                    gap: 10,
-                  }}
-                >
-                  <div style={{ display: 'flex', gap: 6 }}>
-                    <input
-                      type="text"
-                      className="filter-input"
-                      placeholder="Search MCQs..."
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                      aria-label="Search MCQs"
-                    />
-                    <button type="submit" className="btn btn-primary" style={{ padding: '10px 14px', flexShrink: 0 }} aria-label="Search">
-                      <Search size={15} />
-                    </button>
-                  </div>
-
-                  {trackMode === 'subject' && (
-                    <>
-                      <select
-                        className="filter-select"
-                        value={mainCategory}
-                        onChange={(e) => {
-                          setMainCategory(e.target.value);
-                          setSubCategory('All Sub-Subjects');
-                        }}
-                        aria-label="Filter by Subject"
-                      >
-                        <option value="All Subjects">All {publishedSubjects.length} Subjects</option>
-                        {publishedSubjects.map((s) => (
-                          <option key={s.id} value={s.name}>{s.icon} {s.name}</option>
-                        ))}
-                      </select>
-                      <select className="filter-select" value={subCategory} onChange={(e) => setSubCategory(e.target.value)} aria-label="Filter by Sub-Subject">
-                        <option value="All Sub-Subjects">All Sub-Subjects</option>
-                        {availableSubCategories.map((sc) => (
-                          <option key={sc} value={sc}>{sc}</option>
-                        ))}
-                      </select>
-                    </>
-                  )}
-
-                  {trackMode === 'state' && (
-                    <select className="filter-select" value={stateFilter} onChange={(e) => setStateFilter(e.target.value)} aria-label="Filter by State or Union Territory">
-                      <option value="All States & UTs">All 28 States &amp; 8 UTs</option>
-                      <optgroup label="28 Indian States">
-                        {INDIAN_STATES.map((st) => (
-                          <option key={st} value={st}>{st}</option>
-                        ))}
-                      </optgroup>
-                      <optgroup label="8 Union Territories">
-                        {INDIAN_UNION_TERRITORIES.map((ut) => (
-                          <option key={ut} value={ut}>{ut}</option>
-                        ))}
-                      </optgroup>
-                    </select>
-                  )}
-
-                  {trackMode === 'exam' && (
-                    <select className="filter-select" value={examFilter} onChange={(e) => setExamFilter(e.target.value)} aria-label="Filter by Indian Exam">
-                      {INDIAN_EXAMS.map((ex) => (
-                        <option key={ex.id} value={ex.label}>{ex.label}</option>
+                {trackMode === 'subject' && (
+                  <>
+                    <select
+                      className="filter-select"
+                      value={mainCategory}
+                      onChange={(e) => {
+                        setMainCategory(e.target.value);
+                        setSubCategory('All Sub-Subjects');
+                      }}
+                      aria-label="Filter by Subject"
+                    >
+                      <option value="All Subjects">All {publishedSubjects.length} Subjects</option>
+                      {publishedSubjects.map((s) => (
+                        <option key={s.id} value={s.name}>{s.icon} {s.name}</option>
                       ))}
                     </select>
-                  )}
-                </form>
-              </div>
+                    <select className="filter-select" value={subCategory} onChange={(e) => setSubCategory(e.target.value)} aria-label="Filter by Sub-Subject">
+                      <option value="All Sub-Subjects">All Sub-Subjects</option>
+                      {availableSubCategories.map((sc) => (
+                        <option key={sc} value={sc}>{sc}</option>
+                      ))}
+                    </select>
+                  </>
+                )}
+
+                {trackMode === 'state' && (
+                  <select className="filter-select" value={stateFilter} onChange={(e) => setStateFilter(e.target.value)} aria-label="Filter by State or Union Territory">
+                    <option value="All States & UTs">All 28 States &amp; 8 UTs</option>
+                    <optgroup label="28 Indian States">
+                      {INDIAN_STATES.map((st) => (
+                        <option key={st} value={st}>{st}</option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="8 Union Territories">
+                      {INDIAN_UNION_TERRITORIES.map((ut) => (
+                        <option key={ut} value={ut}>{ut}</option>
+                      ))}
+                    </optgroup>
+                  </select>
+                )}
+
+                {trackMode === 'exam' && (
+                  <select className="filter-select" value={examFilter} onChange={(e) => setExamFilter(e.target.value)} aria-label="Filter by Indian Exam">
+                    {INDIAN_EXAMS.map((ex) => (
+                      <option key={ex.id} value={ex.label}>{ex.label}</option>
+                    ))}
+                  </select>
+                )}
+              </form>
             )}
           </div>
 
           {mode !== 'sprint' && (
             <>
               {currentQ ? (
-                <div className="quiz-card" style={{ borderTop: '4px solid var(--blue-accent)' }}>
+                <div
+                  className="quiz-card"
+                  style={{
+                    borderTop: `4px solid ${
+                      trackMode === 'state' ? '#0284c7' : trackMode === 'exam' ? '#7c3aed' : 'var(--blue-accent)'
+                    }`,
+                  }}
+                >
                   <div className="q-progress-track" aria-hidden="true">
                     <div className="q-progress-fill" style={{ width: `${Math.round(((currentIdx + 1) / filteredQuestions.length) * 100)}%` }} />
                   </div>
@@ -598,9 +888,26 @@ export default function PublicHomeView({ previewMode = false }) {
                     <button type="button" className="btn btn-secondary" onClick={prevQuestion}>
                       <ArrowLeft size={16} /> Previous
                     </button>
-                    <span className="pill">
-                      {selectedOpt !== null ? 'Loading next MCQ...' : 'Select an option to auto-advance'}
-                    </span>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                      <Link
+                        href={
+                          trackMode === 'state' && stateFilter !== 'All States & UTs'
+                            ? `/portal/free/?track=state&state=${encodeURIComponent(stateFilter)}`
+                            : trackMode === 'exam' && examFilter !== 'All Indian Exams'
+                            ? `/portal/free/?track=exam&exam=${encodeURIComponent(examFilter)}`
+                            : mainCategory !== 'All Subjects'
+                            ? `/portal/free/?subject=${encodeURIComponent(mainCategory)}`
+                            : '/portal/free/'
+                        }
+                        className="btn btn-secondary"
+                        style={{ padding: '7px 12px', fontSize: '0.8rem' }}
+                      >
+                        <Timer size={14} /> Timed Mock →
+                      </Link>
+                      <span className="pill">
+                        {selectedOpt !== null ? 'Loading next MCQ...' : 'Select an option to auto-advance'}
+                      </span>
+                    </div>
                   </div>
                 </div>
               ) : (

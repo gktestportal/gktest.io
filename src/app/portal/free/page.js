@@ -89,10 +89,32 @@ export default function PracticeHubPage() {
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
+      const track = params.get('track');
       const sub = params.get('subject');
-      if (sub) {
+      const st = params.get('state');
+      const ex = params.get('exam');
+      if (track === 'state' || st) {
+        setMockTrackType('state');
+        setPracticeTrack('state');
+        if (st) {
+          setCustomState(st);
+          setStateFilter(st);
+        }
+        setActiveTab('mocks');
+      } else if (track === 'exam' || ex) {
+        setMockTrackType('exam');
+        setPracticeTrack('exam');
+        if (ex) {
+          const matched = INDIAN_EXAMS.find((e) => e.id === ex || e.label === ex);
+          const resolved = matched ? matched.label : ex;
+          setCustomExam(resolved);
+          setExamFilter(resolved);
+        }
+        setActiveTab('mocks');
+      } else if (sub) {
         setPracticeTrack('subject');
         setSubjectFilter(sub);
+        setCustomSubject(sub);
         setActiveTab('practice');
       }
     } catch (_) {}
@@ -652,7 +674,37 @@ export default function PracticeHubPage() {
                       </div>
                     </div>
 
-                    <div className="quiz-card">
+                    {practiceTrack === 'state' && (
+              <div className="category-ribbon" role="region" aria-label="Featured States & UTs Filter">
+                {['All States & UTs', 'Odisha', 'Uttar Pradesh', 'Bihar', 'Rajasthan', 'Maharashtra', 'Tamil Nadu', 'Karnataka', 'Gujarat', 'West Bengal', 'Delhi (NCT)', 'Jammu and Kashmir'].map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    className={`cat-chip ${stateFilter === st ? 'active' : ''}`}
+                    onClick={() => setStateFilter(st)}
+                  >
+                    {st === 'All States & UTs' ? 'All 36 States & UTs' : st}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {practiceTrack === 'exam' && (
+              <div className="category-ribbon" role="region" aria-label="Indian Exams Filter">
+                {INDIAN_EXAMS.map((ex) => (
+                  <button
+                    key={ex.id}
+                    type="button"
+                    className={`cat-chip ${examFilter === ex.label ? 'active' : ''}`}
+                    onClick={() => setExamFilter(ex.label)}
+                  >
+                    {ex.shortName || ex.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="quiz-card">
                       <h3 style={{ fontSize: '1.2rem', color: 'var(--text-strong)', marginBottom: 16 }}>
                         Solution &amp; Answer Key Review
                       </h3>
@@ -738,7 +790,37 @@ export default function PracticeHubPage() {
                 </div>
 
                 <div className="exam-shell">
-                  <div className="quiz-card">
+                  {practiceTrack === 'state' && (
+              <div className="category-ribbon" role="region" aria-label="Featured States & UTs Filter">
+                {['All States & UTs', 'Odisha', 'Uttar Pradesh', 'Bihar', 'Rajasthan', 'Maharashtra', 'Tamil Nadu', 'Karnataka', 'Gujarat', 'West Bengal', 'Delhi (NCT)', 'Jammu and Kashmir'].map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    className={`cat-chip ${stateFilter === st ? 'active' : ''}`}
+                    onClick={() => setStateFilter(st)}
+                  >
+                    {st === 'All States & UTs' ? 'All 36 States & UTs' : st}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {practiceTrack === 'exam' && (
+              <div className="category-ribbon" role="region" aria-label="Indian Exams Filter">
+                {INDIAN_EXAMS.map((ex) => (
+                  <button
+                    key={ex.id}
+                    type="button"
+                    className={`cat-chip ${examFilter === ex.label ? 'active' : ''}`}
+                    onClick={() => setExamFilter(ex.label)}
+                  >
+                    {ex.shortName || ex.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="quiz-card">
                     <div className="q-progress-track">
                       <div
                         className="q-progress-fill"
@@ -909,6 +991,36 @@ export default function PracticeHubPage() {
                     onClick={() => selectSubjectAndPractice(s.name)}
                   >
                     {s.icon} {s.name}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {practiceTrack === 'state' && (
+              <div className="category-ribbon" role="region" aria-label="Featured States & UTs Filter">
+                {['All States & UTs', 'Odisha', 'Uttar Pradesh', 'Bihar', 'Rajasthan', 'Maharashtra', 'Tamil Nadu', 'Karnataka', 'Gujarat', 'West Bengal', 'Delhi (NCT)', 'Jammu and Kashmir'].map((st) => (
+                  <button
+                    key={st}
+                    type="button"
+                    className={`cat-chip ${stateFilter === st ? 'active' : ''}`}
+                    onClick={() => setStateFilter(st)}
+                  >
+                    {st === 'All States & UTs' ? 'All 36 States & UTs' : st}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            {practiceTrack === 'exam' && (
+              <div className="category-ribbon" role="region" aria-label="Indian Exams Filter">
+                {INDIAN_EXAMS.map((ex) => (
+                  <button
+                    key={ex.id}
+                    type="button"
+                    className={`cat-chip ${examFilter === ex.label ? 'active' : ''}`}
+                    onClick={() => setExamFilter(ex.label)}
+                  >
+                    {ex.shortName || ex.label}
                   </button>
                 ))}
               </div>
