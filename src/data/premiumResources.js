@@ -225,6 +225,7 @@ export function matchQuestionState(q, stateName) {
 
 export function matchQuestionExam(q, examLabel) {
   if (!examLabel || examLabel === 'All Indian Exams') return true;
+  if (q.exam && q.exam.toLowerCase() === examLabel.toLowerCase()) return true;
   const cfg = INDIAN_EXAMS.find((e) => e.label === examLabel || e.id === examLabel);
   const kws = cfg ? cfg.keywords : [examLabel.toLowerCase()];
   if (kws.length === 0) return true;

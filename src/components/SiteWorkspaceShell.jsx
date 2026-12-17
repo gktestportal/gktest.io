@@ -11,11 +11,13 @@ import {
   Eye,
   FilePlus2,
   Globe,
+  GraduationCap,
   KeyRound,
   Layers,
   LayoutDashboard,
   LogOut,
   Mail,
+  MapPin,
   Menu,
   ShieldCheck,
   Trophy,
@@ -46,6 +48,8 @@ const ICON_MAP = {
   globe: Globe,
   mail: Mail,
   logout: LogOut,
+  mapPin: MapPin,
+  graduationCap: GraduationCap,
 };
 
 export default function SiteWorkspaceShell({ children }) {
@@ -113,7 +117,7 @@ export default function SiteWorkspaceShell({ children }) {
               {isAdmin ? 'Admin Panel' : 'Study Menu'}
             </div>
             <div style={{ fontSize: '0.7rem', color: '#93c5fd' }}>
-              {isAdmin ? `${userRole.toUpperCase()} Workspace` : 'Subjects & Mocks'}
+              {isAdmin ? `${userRole.toUpperCase()} Workspace` : 'Practice & Mocks'}
             </div>
           </div>
         </div>
@@ -149,7 +153,7 @@ export default function SiteWorkspaceShell({ children }) {
           </div>
         )}
 
-        {/* Study Navigation List (Subjects, Mock Tests, Levels) */}
+        {/* Study Navigation List (Practice, Mock Tests, Levels) */}
         <div className="sidebar-section-label">Study Menu</div>
         <nav className="admin-nav-list" aria-label="Course Sidebar Links">
           {courseItems.map((item) => {
@@ -179,21 +183,41 @@ export default function SiteWorkspaceShell({ children }) {
               Admin
             </div>
             <nav className="admin-nav-list" aria-label="Admin Sidebar Links">
-              {adminTabs.map((item) => {
+              {adminTabs.map((item, idx) => {
                 const Icon = ICON_MAP[item.iconKey] || LayoutDashboard;
                 const isActive = (pathname === '/' || pathname?.startsWith('/admin')) && activeTab === item.id;
+                const prevSubGroup = idx > 0 ? adminTabs[idx - 1].subGroup : undefined;
+                const showSubGroupHeader = item.subGroup && item.subGroup !== prevSubGroup;
                 return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    className={`admin-nav-btn ${isActive ? 'active' : ''}`}
-                    onClick={() => handleSelectAdminTab(item.id)}
-                  >
-                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
-                      <Icon size={16} />
-                      <span>{item.label}</span>
-                    </span>
-                  </button>
+                  <React.Fragment key={item.id}>
+                    {showSubGroupHeader && (
+                      <div
+                        style={{
+                          marginTop: 8,
+                          marginBottom: 2,
+                          padding: '6px 10px 2px',
+                          fontSize: '0.68rem',
+                          fontWeight: 800,
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.08em',
+                          color: '#fbbf24',
+                          borderTop: '1px solid rgba(255,255,255,0.1)',
+                        }}
+                      >
+                        {item.subGroup} (Add MCQ)
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      className={`admin-nav-btn ${isActive ? 'active' : ''}`}
+                      onClick={() => handleSelectAdminTab(item.id)}
+                    >
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
+                        <Icon size={16} />
+                        <span>{item.label}</span>
+                      </span>
+                    </button>
+                  </React.Fragment>
                 );
               })}
             </nav>

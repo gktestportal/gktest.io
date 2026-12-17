@@ -22,7 +22,7 @@ export const NAVIGATION_CONFIG = [
   { id: 'subscribe', label: 'Subscribe', action: 'subscribe', placement: 'top', kind: 'utility', role: 'public', roles: ['public'] },
 
   // Left sidebar STUDY button list (open to all users)
-  { id: 'course-subjects', href: '/subjects/', label: 'Subjects', iconKey: 'book', group: 'course', placement: 'left', kind: 'route', role: 'public', roles: ['public', 'admin', 'ceo'] },
+  { id: 'course-practice', href: '/practice/', label: 'Practice', iconKey: 'book', group: 'course', placement: 'left', kind: 'route', role: 'public', roles: ['public', 'admin', 'ceo'] },
   { id: 'course-mocks', href: '/portal/free/', label: 'Mock Tests', iconKey: 'layers', group: 'course', placement: 'left', kind: 'route', role: 'public', roles: ['public', 'admin', 'ceo'] },
   { id: 'course-levels', href: '/levels/', label: 'Levels', iconKey: 'trophy', group: 'course', placement: 'left', kind: 'route', role: 'public', roles: ['public', 'admin', 'ceo'] },
 
@@ -32,7 +32,9 @@ export const NAVIGATION_CONFIG = [
   { id: 'analytics', label: 'Analytics', iconKey: 'chart', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
   { id: 'portals', label: 'Subjects', iconKey: 'layers', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
   { id: 'ai-gen', label: 'AI Studio', iconKey: 'bot', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
-  { id: 'manual', label: 'Add MCQ', iconKey: 'filePlus', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  { id: 'manual-subject', label: 'Subject-wise', iconKey: 'book', group: 'admin', subGroup: 'Practice', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  { id: 'manual-state', label: 'State-wise', iconKey: 'mapPin', group: 'admin', subGroup: 'Practice', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  { id: 'manual-exam', label: 'Exam-wise', iconKey: 'graduationCap', group: 'admin', subGroup: 'Practice', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
   { id: 'providers', label: 'AI Keys', iconKey: 'key', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
   { id: 'seo', label: 'SEO Ping', iconKey: 'globe', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
   { id: 'email', label: 'Email', iconKey: 'mail', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },

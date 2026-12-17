@@ -75,7 +75,8 @@ async function ensureD1Tables(db) {
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
       access_tier TEXT DEFAULT 'free',
-      approval_status TEXT DEFAULT 'approved'
+      approval_status TEXT DEFAULT 'approved',
+      state_tag TEXT DEFAULT ''
     )`),
     db.prepare(`CREATE TABLE IF NOT EXISTS hidden_questions (
       id TEXT PRIMARY KEY,
@@ -177,6 +178,9 @@ async function ensureD1Tables(db) {
   } catch (_) {}
   try {
     await db.prepare(`ALTER TABLE questions ADD COLUMN approval_status TEXT DEFAULT 'approved'`).run();
+  } catch (_) {}
+  try {
+    await db.prepare(`ALTER TABLE questions ADD COLUMN state_tag TEXT DEFAULT ''`).run();
   } catch (_) {}
   try {
     await db.prepare(`UPDATE questions SET main_category = 'State Special GK' WHERE main_category = 'Odisha Special GK'`).run();
@@ -668,6 +672,7 @@ export default {
                 generatedBy: r.generated_by || undefined,
                 accessTier: effectiveTier,
                 approvalStatus: r.approval_status || 'approved',
+                stateTag: r.state_tag || '',
                 createdAt: r.created_at,
                 _inDraftSubject: rules.draftSubjects.has(normMain),
               };
@@ -708,8 +713,8 @@ export default {
               `INSERT OR REPLACE INTO questions (
                 id, main_category, sub_category, subject, difficulty, age_group,
                 education_level, exam, question, options_json, correct_index,
-                explanation, source, generated_by, created_at, updated_at, access_tier, approval_status
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+                explanation, source, generated_by, created_at, updated_at, access_tier, approval_status, state_tag
+              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
             )
               .bind(
                 String(q.id),
@@ -729,7 +734,8 @@ export default {
                 String(q.createdAt || now),
                 now,
                 q.accessTier === 'both' ? 'both' : q.accessTier === 'premium' ? 'premium' : 'free',
-                q.approvalStatus || 'approved'
+                q.approvalStatus || 'approved',
+                q.stateTag ? String(q.stateTag) : ''
               )
               .run();
             if (q.hideOriginalId) {

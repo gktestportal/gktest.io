@@ -13,12 +13,14 @@ import {
   Eye,
   FilePlus2,
   Globe,
+  GraduationCap,
   KeyRound,
   LayoutDashboard,
   Loader2,
   Lock,
   LogOut,
   Mail,
+  MapPin,
   Menu,
   Pencil,
   Plus,
@@ -62,7 +64,12 @@ import { useQuiz } from '@/context/QuizContext';
 import AdminAnalyticsPanel from '@/components/AdminAnalyticsPanel';
 import AdminPortalsManager from '@/components/AdminPortalsManager';
 import PublicHomeView from '@/components/PublicHomeView';
-import { PREMIUM_SUBJECT_CATEGORIES } from '@/data/premiumResources';
+import {
+  INDIAN_EXAMS,
+  INDIAN_STATES,
+  INDIAN_UNION_TERRITORIES,
+  PREMIUM_SUBJECT_CATEGORIES,
+} from '@/data/premiumResources';
 import { accessTierToArray, tiersArrayToAccessTier } from '@/lib/portalStore';
 import {
   ADMIN_TAB_EVENT,
@@ -91,6 +98,8 @@ const SIDEBAR_ICONS = {
   globe: Globe,
   mail: Mail,
   logout: LogOut,
+  mapPin: MapPin,
+  graduationCap: GraduationCap,
 };
 
 function buildDefaultAiConfig() {
@@ -183,6 +192,8 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
   // Manual Add MCQ state
   const [manMainCat, setManMainCat] = useState(MAIN_CATEGORIES[0]);
   const [manSubCat, setManSubCat] = useState(CATEGORY_TREE[MAIN_CATEGORIES[0]][0]);
+  const [manStateTag, setManStateTag] = useState(INDIAN_STATES[0]);
+  const [manExamTag, setManExamTag] = useState(INDIAN_EXAMS[1]?.label || 'UPSC Civil Services (IAS / IPS)');
   const [manAccessTiers, setManAccessTiers] = useState(['free', 'premium']);
   const [difficulty, setDifficulty] = useState('Medium');
   const [manAgeGroup, setManAgeGroup] = useState('All Ages');
@@ -231,7 +242,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
         if (parsedGen.genProvider) setActiveProviderTab(parsedGen.genProvider);
       }
       const savedTab = localStorage.getItem(ADMIN_ACTIVE_TAB_KEY);
-      if (savedTab) applyManualPresetForTab(savedTab === 'manual-free' || savedTab === 'manual-premium' ? 'manual' : savedTab);
+      if (savedTab) applyManualPresetForTab(savedTab);
       setResendCfg(getResendConfig());
     } catch (_) {}
     setSessionChecked(true);
@@ -248,7 +259,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
     };
     const onTabSync = (ev) => {
       const next = ev?.detail?.tab || localStorage.getItem(ADMIN_ACTIVE_TAB_KEY);
-      if (next) applyManualPresetForTab(next === 'manual-free' || next === 'manual-premium' ? 'manual' : next);
+      if (next) applyManualPresetForTab(next, false);
     };
     window.addEventListener(ROLE_CHANGED_EVENT, onRoleSync);
     window.addEventListener(ADMIN_TAB_EVENT, onTabSync);
@@ -282,9 +293,26 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
     };
   }, [allQuestions, customQuestions, aiConfigs]);
 
-  function applyManualPresetForTab(tabId) {
-    const cleanTab = tabId === 'manual-free' || tabId === 'manual-premium' ? 'manual' : tabId;
+  function applyManualPresetForTab(tabId, broadcast = true) {
+    const cleanTab =
+      tabId === 'manual' || tabId === 'manual-free' || tabId === 'manual-premium'
+        ? 'manual-subject'
+        : tabId;
     setActiveTab(cleanTab);
+    if (cleanTab === 'manual-state') {
+      const stateCat = portalSubjects.find((s) => s.name === 'State Special GK');
+      if (stateCat) {
+        setManMainCat(stateCat.name);
+        const firstSub = stateCat.topics?.[0];
+        if (firstSub) setManSubCat(typeof firstSub === 'string' ? firstSub : firstSub.name);
+      }
+    }
+    if (broadcast && typeof window !== 'undefined') {
+      try {
+        localStorage.setItem(ADMIN_ACTIVE_TAB_KEY, cleanTab);
+        window.dispatchEvent(new CustomEvent(ADMIN_TAB_EVENT, { detail: { tab: cleanTab } }));
+      } catch (_) {}
+    }
   }
 
   const filteredBank = useMemo(() => {
@@ -577,6 +605,18 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
     setManAgeGroup(AGE_GROUPS.includes(q.ageGroup) ? q.ageGroup : 'All Ages');
     setManEduLevel(EDUCATION_LEVELS.includes(q.educationLevel) ? q.educationLevel : 'Competitive Exams');
     setExam(q.exam || 'All Exams');
+    const allStatesAndUts = [...INDIAN_STATES, ...INDIAN_UNION_TERRITORIES];
+    const matchedState = q.stateTag && allStatesAndUts.includes(q.stateTag) ? q.stateTag : '';
+    const matchedExam = INDIAN_EXAMS.find((ex) => ex.id !== 'all' && ex.label === q.exam);
+    if (matchedState) {
+      setManStateTag(matchedState);
+      setActiveTab('manual-state');
+    } else if (matchedExam) {
+      setManExamTag(matchedExam.label);
+      setActiveTab('manual-exam');
+    } else {
+      setActiveTab('manual-subject');
+    }
     setQuestion(q.question || '');
     setOptA(q.options?.[0] || '');
     setOptB(q.options?.[1] || '');
@@ -601,30 +641,49 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
   function handleAddQuestion(e) {
     e.preventDefault();
     if (!question.trim() || !optA.trim() || !optB.trim() || !optC.trim() || !optD.trim()) return;
+    const manualMode =
+      activeTab === 'manual-state' ? 'state' : activeTab === 'manual-exam' ? 'exam' : 'subject';
+    const targetMainCategory = manualMode === 'state' ? 'State Special GK' : manMainCat;
+    const targetSubCategory = manualMode === 'state' ? manStateTag : manSubCat;
+    const targetExam =
+      manualMode === 'exam'
+        ? manExamTag
+        : manualMode === 'state'
+        ? 'State GK / PSC'
+        : 'Subject Practice';
+    const targetStateTag = manualMode === 'state' ? manStateTag : '';
+
     const payload = {
       source: 'admin',
       submittedBy: 'Admin',
-      mainCategory: manMainCat,
-      subCategory: manSubCat,
-      subject: manSubCat,
+      mainCategory: targetMainCategory,
+      subCategory: targetSubCategory,
+      subject: targetSubCategory,
+      stateTag: targetStateTag,
       accessTier: 'both',
       approvalStatus: 'approved',
       difficulty: 'Simple',
       ageGroup: 'All Ages',
       educationLevel: 'All Levels',
-      exam: 'General Practice',
+      exam: targetExam,
       question: question.trim(),
       options: [optA.trim(), optB.trim(), optC.trim(), optD.trim()],
       correctIndex: Number(correctIndex),
       explanation: explanation.trim() || 'Verified GK India Academy answer.',
     };
+    const locationLabel =
+      manualMode === 'state'
+        ? `State-wise › ${manStateTag}`
+        : manualMode === 'exam'
+        ? `Exam-wise › ${manExamTag} (${targetMainCategory})`
+        : `Subject-wise › ${targetMainCategory} › ${targetSubCategory}`;
     if (editingId) {
       updateCustomQuestion(editingId, payload);
       setEditingId(null);
-      setSavedMsg(`Updated MCQ under "${manMainCat} › ${manSubCat}"!`);
+      setSavedMsg(`Updated MCQ under "${locationLabel}" — synced to Practice & Mock Tests!`);
     } else {
       addCustomQuestion(payload);
-      setSavedMsg(`Added MCQ under "${manMainCat} › ${manSubCat}"!`);
+      setSavedMsg(`Added MCQ under "${locationLabel}" — now live in both Practice & Mock Tests!`);
     }
     setQuestion('');
     setOptA('');
@@ -710,7 +769,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
       : [];
 
   const badgeByTab = {
-    manual: stats.total,
+    'manual-subject': stats.total,
     providers: `${stats.configuredProviders}/4`,
   };
   const allLeftItems = getLeftSidebarItems(userRole).map((item) => ({
@@ -787,37 +846,57 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
               </div>
 
               <nav className="admin-nav-list">
-                {sidebarTabs.map((item) => {
+                {sidebarTabs.map((item, idx) => {
                   const Icon = item.icon;
+                  const prevSubGroup = idx > 0 ? sidebarTabs[idx - 1].subGroup : undefined;
+                  const showSubGroupHeader = item.subGroup && item.subGroup !== prevSubGroup;
                   return (
-                    <button
-                      key={item.id}
-                      type="button"
-                      className={`admin-nav-btn ${activeTab === item.id ? 'active' : ''}`}
-                      onClick={() => {
-                        setActiveTab(item.id);
-                        setMobileSidebarOpen(false);
-                      }}
-                    >
-                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
-                        <Icon size={16} />
-                        <span>{item.label}</span>
-                      </span>
-                      {item.badge !== undefined && (
-                        <span
+                    <React.Fragment key={item.id}>
+                      {showSubGroupHeader && (
+                        <div
                           style={{
-                            fontSize: '0.72rem',
+                            marginTop: 8,
+                            marginBottom: 2,
+                            padding: '6px 10px 2px',
+                            fontSize: '0.68rem',
                             fontWeight: 800,
-                            padding: '2px 7px',
-                            borderRadius: 9999,
-                            background: activeTab === item.id ? '#091a32' : 'rgba(255,255,255,0.14)',
-                            color: activeTab === item.id ? '#fbbf24' : '#e2e8f0',
+                            textTransform: 'uppercase',
+                            letterSpacing: '0.08em',
+                            color: '#fbbf24',
+                            borderTop: '1px solid rgba(255,255,255,0.1)',
                           }}
                         >
-                          {item.badge}
-                        </span>
+                          {item.subGroup} (Add MCQ)
+                        </div>
                       )}
-                    </button>
+                      <button
+                        type="button"
+                        className={`admin-nav-btn ${activeTab === item.id ? 'active' : ''}`}
+                        onClick={() => {
+                          applyManualPresetForTab(item.id);
+                          setMobileSidebarOpen(false);
+                        }}
+                      >
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 9 }}>
+                          <Icon size={16} />
+                          <span>{item.label}</span>
+                        </span>
+                        {item.badge !== undefined && (
+                          <span
+                            style={{
+                              fontSize: '0.72rem',
+                              fontWeight: 800,
+                              padding: '2px 7px',
+                              borderRadius: 9999,
+                              background: activeTab === item.id ? '#091a32' : 'rgba(255,255,255,0.14)',
+                              color: activeTab === item.id ? '#fbbf24' : '#e2e8f0',
+                            }}
+                          >
+                            {item.badge}
+                          </span>
+                        )}
+                      </button>
+                    </React.Fragment>
                   );
                 })}
               </nav>
@@ -898,8 +977,14 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                     <button type="button" className="btn btn-secondary" onClick={() => setActiveTab('ai-gen')}>
                       <Sparkles size={15} /> AI Studio
                     </button>
-                    <button type="button" className="btn btn-primary" style={{ background: '#059669' }} onClick={() => applyManualPresetForTab('manual')}>
-                      <FilePlus2 size={15} /> Add MCQ ({stats.total})
+                    <button type="button" className="btn btn-primary" style={{ background: '#059669' }} onClick={() => applyManualPresetForTab('manual-subject')}>
+                      <BookOpen size={15} /> Subject-wise MCQ ({stats.total})
+                    </button>
+                    <button type="button" className="btn btn-primary" style={{ background: '#0284c7' }} onClick={() => applyManualPresetForTab('manual-state')}>
+                      <MapPin size={15} /> State-wise MCQ
+                    </button>
+                    <button type="button" className="btn btn-primary" style={{ background: '#7c3aed' }} onClick={() => applyManualPresetForTab('manual-exam')}>
+                      <GraduationCap size={15} /> Exam-wise MCQ
                     </button>
                     <button type="button" className="btn btn-secondary" onClick={() => setActiveTab('portals')}>
                       <BookOpen size={15} /> Subjects
@@ -1277,40 +1362,129 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
               </div>
             )}
 
-            {/* TAB 3: MANUAL / CUSTOM MCQ WORKSPACE */}
-            {(activeTab === 'manual-free' || activeTab === 'manual-premium' || activeTab === 'manual') && (
+            {/* TAB 3: PRACTICE -> ADD MCQ (SUBJECT-WISE / STATE-WISE / EXAM-WISE) */}
+            {(activeTab === 'manual-subject' ||
+              activeTab === 'manual-state' ||
+              activeTab === 'manual-exam' ||
+              activeTab === 'manual-free' ||
+              activeTab === 'manual-premium' ||
+              activeTab === 'manual') && (
               <>
                 <div className="quiz-card" style={{ marginBottom: 24, borderTop: '4px solid #059669' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
-                    <h1 style={{ fontSize: '1.3rem', color: '#0f2744', margin: 0 }}>
-                      {editingId ? 'Edit MCQ' : 'Add MCQ'}
-                    </h1>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 10 }}>
+                    <div>
+                      <h1 style={{ fontSize: '1.3rem', color: '#0f2744', margin: 0 }}>
+                        {editingId ? 'Edit MCQ' : 'Practice • Add MCQ'}
+                      </h1>
+                      <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: '#475569' }}>
+                        Questions added under Subject-wise, State-wise, or Exam-wise appear automatically in both <strong>Practice</strong> and <strong>Mock Tests</strong>.
+                      </p>
+                    </div>
                     {editingId && (
                       <button type="button" className="btn btn-secondary" onClick={handleCancelEdit}>
                         Cancel
                       </button>
                     )}
                   </div>
+
+                  {/* Three Separate Practice MCQ Entry Buttons */}
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
+                    <button
+                      type="button"
+                      className={`btn ${activeTab === 'manual-subject' || activeTab === 'manual' ? 'btn-primary' : 'btn-secondary'}`}
+                      onClick={() => applyManualPresetForTab('manual-subject')}
+                    >
+                      <BookOpen size={15} /> Subject-wise
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn ${activeTab === 'manual-state' ? 'btn-primary' : 'btn-secondary'}`}
+                      onClick={() => applyManualPresetForTab('manual-state')}
+                    >
+                      <MapPin size={15} /> State-wise
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn ${activeTab === 'manual-exam' ? 'btn-primary' : 'btn-secondary'}`}
+                      onClick={() => applyManualPresetForTab('manual-exam')}
+                    >
+                      <GraduationCap size={15} /> Exam-wise
+                    </button>
+                  </div>
+
                   {savedMsg && (
                     <div style={{ background: '#ecfdf5', color: '#065f46', padding: 10, borderRadius: 8, marginBottom: 14, fontWeight: 700 }}>
                       {savedMsg}
                     </div>
                   )}
                   <form onSubmit={handleAddQuestion} style={{ display: 'grid', gap: 12 }}>
-                    <div className="admin-form-grid">
-                      <select className="filter-select" value={manMainCat} onChange={(e) => handleManMainCatChange(e.target.value)}>
-                        {portalSubjects.map((c) => (
-                          <option key={c.id} value={c.name}>{c.name}</option>
-                        ))}
-                      </select>
-                      <select className="filter-select" value={manSubCat} onChange={(e) => setManSubCat(e.target.value)}>
-                        {((portalSubjects.find((s) => s.name === manMainCat)?.topics || []).map((t) =>
-                          typeof t === 'string' ? t : t.name
-                        )).map((sc) => (
-                          <option key={sc} value={sc}>{sc}</option>
-                        ))}
-                      </select>
-                    </div>
+                    {activeTab === 'manual-state' ? (
+                      <div className="admin-form-grid">
+                        <select
+                          className="filter-select"
+                          value={manStateTag}
+                          onChange={(e) => setManStateTag(e.target.value)}
+                          aria-label="Select State or Union Territory"
+                        >
+                          <optgroup label="Indian States (28)">
+                            {INDIAN_STATES.map((st) => (
+                              <option key={st} value={st}>{st}</option>
+                            ))}
+                          </optgroup>
+                          <optgroup label="Union Territories (8)">
+                            {INDIAN_UNION_TERRITORIES.map((ut) => (
+                              <option key={ut} value={ut}>{ut}</option>
+                            ))}
+                          </optgroup>
+                        </select>
+                        <input
+                          className="filter-input"
+                          value="State Special GK (Practice + Mock Tests)"
+                          readOnly
+                          aria-label="Category Mapping"
+                        />
+                      </div>
+                    ) : activeTab === 'manual-exam' ? (
+                      <div className="admin-form-grid">
+                        <select
+                          className="filter-select"
+                          value={manExamTag}
+                          onChange={(e) => setManExamTag(e.target.value)}
+                          aria-label="Select Indian Competitive Exam"
+                        >
+                          {INDIAN_EXAMS.filter((ex) => ex.id !== 'all').map((ex) => (
+                            <option key={ex.id} value={ex.label}>{ex.label}</option>
+                          ))}
+                        </select>
+                        <select className="filter-select" value={manMainCat} onChange={(e) => handleManMainCatChange(e.target.value)} aria-label="Select Subject">
+                          {portalSubjects.map((c) => (
+                            <option key={c.id} value={c.name}>{c.name}</option>
+                          ))}
+                        </select>
+                        <select className="filter-select" value={manSubCat} onChange={(e) => setManSubCat(e.target.value)} aria-label="Select Sub-Subject">
+                          {((portalSubjects.find((s) => s.name === manMainCat)?.topics || []).map((t) =>
+                            typeof t === 'string' ? t : t.name
+                          )).map((sc) => (
+                            <option key={sc} value={sc}>{sc}</option>
+                          ))}
+                        </select>
+                      </div>
+                    ) : (
+                      <div className="admin-form-grid">
+                        <select className="filter-select" value={manMainCat} onChange={(e) => handleManMainCatChange(e.target.value)} aria-label="Select Subject">
+                          {portalSubjects.map((c) => (
+                            <option key={c.id} value={c.name}>{c.name}</option>
+                          ))}
+                        </select>
+                        <select className="filter-select" value={manSubCat} onChange={(e) => setManSubCat(e.target.value)} aria-label="Select Sub-Subject">
+                          {((portalSubjects.find((s) => s.name === manMainCat)?.topics || []).map((t) =>
+                            typeof t === 'string' ? t : t.name
+                          )).map((sc) => (
+                            <option key={sc} value={sc}>{sc}</option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                     <input className="filter-input" placeholder="Question text *" value={question} onChange={(e) => setQuestion(e.target.value)} required />
                     <div className="options-grid">
                       <input className="filter-input" placeholder="Option A *" value={optA} onChange={(e) => setOptA(e.target.value)} required />
@@ -1412,6 +1586,8 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                           </div>
                           <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: 2 }}>
                             {q.mainCategory || q.subject} › {q.subCategory || q.subject}
+                            {q.stateTag ? ` • State: ${q.stateTag}` : ''}
+                            {q.exam && q.exam !== 'Subject Practice' && q.exam !== 'State GK / PSC' && q.exam !== 'All Exams' && q.exam !== 'General Practice' ? ` • Exam: ${q.exam}` : ''}
                             {q.generatedBy ? ` • AI: ${q.generatedBy.toUpperCase()}` : ''}
                           </div>
                         </div>
