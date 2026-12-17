@@ -3,41 +3,26 @@
 import React, { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { BookOpen, Layers, Search, Sparkles, ArrowRight } from 'lucide-react';
-import { CATEGORY_TREE, MAIN_CATEGORIES } from '@/data/questions';
 import { slugify } from '@/lib/seoSitemap';
 import { useQuiz } from '@/context/QuizContext';
 
-const SUBJECT_ICONS = {
-  'Current Affairs': '📰',
-  'Languages & Literature': '📖',
-  'Mathematics & Reasoning': '📐',
-  'Science & Technology': '🔬',
-  'History & Heritage': '🏛️',
-  'Geography & Environment': '🌍',
-  'Indian Studies & Politics': '🇮🇳',
-  'Economics & Finance': '💰',
-  'Engineering & Applied Science': '⚙️',
-  'Sports & Awards': '🏆',
-  'International Studies': '🌐',
-  'General Knowledge': '📚',
-};
-
 export default function SubjectsPage() {
-  const { allQuestions } = useQuiz();
+  const { allQuestions, publishedSubjects } = useQuiz();
   const [query, setQuery] = useState('');
   const [appliedQuery, setAppliedQuery] = useState('');
 
   const activeSearch = (appliedQuery || query).trim().toLowerCase();
 
   const filteredCategories = useMemo(() => {
-    return MAIN_CATEGORIES.map((cat) => {
-      const subs = CATEGORY_TREE[cat] || [];
+    return publishedSubjects.map((subj) => {
+      const cat = subj.name;
+      const subs = (subj.topics || []).map((t) => (typeof t === 'string' ? t : t.name));
       const matchingSubs = activeSearch
         ? subs.filter((s) => s.toLowerCase().includes(activeSearch) || cat.toLowerCase().includes(activeSearch))
         : subs;
 
       const catQuestions = allQuestions.filter((q) => {
-        if (q.mainCategory !== cat) return false;
+        if (q.mainCategory !== cat && q.subject !== cat) return false;
         if (!activeSearch) return true;
         const blob = `${q.question} ${q.subCategory} ${q.subject} ${q.explanation || ''}`.toLowerCase();
         return blob.includes(activeSearch) || cat.toLowerCase().includes(activeSearch);
@@ -48,17 +33,18 @@ export default function SubjectsPage() {
 
       return {
         name: cat,
+        icon: subj.icon,
         subcategories: matchingSubs.length > 0 ? matchingSubs : subs,
         questionCount: catQuestions.length,
         subCounts: Object.fromEntries(
           subs.map((sc) => [
             sc,
-            allQuestions.filter((q) => q.mainCategory === cat && (q.subCategory === sc || q.subject === sc)).length,
+            allQuestions.filter((q) => (q.mainCategory === cat || q.subject === cat) && (q.subCategory === sc || q.subject === sc)).length,
           ])
         ),
       };
     }).filter(Boolean);
-  }, [allQuestions, activeSearch]);
+  }, [allQuestions, publishedSubjects, activeSearch]);
 
   function handleSearchSubmit(e) {
     e.preventDefault();
@@ -77,7 +63,7 @@ export default function SubjectsPage() {
             Explore All Subjects, Topics &amp; Subcategories
           </h1>
           <p style={{ color: 'var(--text-body)', marginBottom: 18 }}>
-            Browse all 12 subjects and subcategories across <strong>Current Affairs</strong>, <strong>Languages &amp; Literature</strong>, <strong>Mathematics &amp; Reasoning</strong>, <strong>Science &amp; Technology</strong>, <strong>History &amp; Heritage</strong>, <strong>Geography &amp; Environment</strong>, <strong>Indian Studies &amp; Politics</strong>, <strong>Economics &amp; Finance</strong>, <strong>Engineering &amp; Applied Science</strong>, <strong>Sports &amp; Awards</strong>, <strong>International Studies</strong>, and <strong>General Knowledge</strong>.
+            Browse all {publishedSubjects.length} subjects and subcategories across Core GK, Current Affairs, State Special GK, Reasoning, Banking, Teaching, Engineering, and Interview Prep.
           </p>
 
           <form onSubmit={handleSearchSubmit} style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
@@ -123,7 +109,7 @@ export default function SubjectsPage() {
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 12 }}>
                     <h2 style={{ fontSize: '1.22rem', color: 'var(--text-strong)', display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <span>{SUBJECT_ICONS[cat.name] || '📘'}</span>
+                      <span>{cat.icon || '📘'}</span>
                       <span>{cat.name}</span>
                     </h2>
                     <span className="q-pill subj">{cat.questionCount} MCQs</span>

@@ -1,4 +1,5 @@
-import { INITIAL_QUESTIONS, MAIN_CATEGORIES } from '@/data/questions';
+import { INITIAL_QUESTIONS } from '@/data/questions';
+import { DEFAULT_UNIFIED_SUBJECTS } from '@/data/premiumResources';
 
 export const SITE_URL = 'https://gktest.io';
 
@@ -22,10 +23,10 @@ function escapeXml(str = '') {
 export function collectSiteUrls(allQuestions = INITIAL_QUESTIONS, baseUrl = SITE_URL) {
   const cleanBase = baseUrl.replace(/\/+$/, '');
   const staticPaths = [
-    { path: '/', lastmod: '2026-12-15', priority: '1.0', changefreq: 'daily' },
-    { path: '/portal/free/', lastmod: '2026-12-15', priority: '0.9', changefreq: 'daily' },
-    { path: '/portal/premium/', lastmod: '2026-12-15', priority: '0.9', changefreq: 'weekly' },
-    { path: '/subjects/', lastmod: '2026-12-15', priority: '0.9', changefreq: 'weekly' },
+    { path: '/', lastmod: '2026-12-17', priority: '1.0', changefreq: 'daily' },
+    { path: '/practice/', lastmod: '2026-12-17', priority: '0.95', changefreq: 'daily' },
+    { path: '/portal/free/', lastmod: '2026-12-17', priority: '0.9', changefreq: 'daily' },
+    { path: '/subjects/', lastmod: '2026-12-17', priority: '0.9', changefreq: 'weekly' },
     { path: '/levels/', lastmod: '2026-12-14', priority: '0.8', changefreq: 'weekly' },
     { path: '/about/', lastmod: '2026-12-14', priority: '0.7', changefreq: 'monthly' },
     { path: '/contact/', lastmod: '2026-12-14', priority: '0.7', changefreq: 'monthly' },
@@ -43,23 +44,23 @@ export function collectSiteUrls(allQuestions = INITIAL_QUESTIONS, baseUrl = SITE
 
   const seen = new Set(urls.map((u) => u.loc));
 
-  // Canonical Subject Study pages (no homepage filter query URLs)
-  MAIN_CATEGORIES.forEach((cat) => {
-    const loc = `${cleanBase}/subjects/${slugify(cat)}/`;
+  // Canonical Subject Study pages across all 19 subjects
+  DEFAULT_UNIFIED_SUBJECTS.forEach((subj) => {
+    const loc = `${cleanBase}/subjects/${slugify(subj.name)}/`;
     if (!seen.has(loc)) {
       seen.add(loc);
       urls.push({
         loc,
-        lastmod: cat === 'Current Affairs' || cat === 'Languages & Literature' ? '2026-12-15' : '2026-12-14',
+        lastmod: '2026-12-17',
         priority: '0.8',
         changefreq: 'weekly',
       });
     }
   });
 
-  // Canonical Individual MCQ / Current Affairs pages (public Free questions only)
+  // Canonical Individual MCQ pages (all open questions)
   const sourceQuestions = (allQuestions.length ? allQuestions : INITIAL_QUESTIONS).filter(
-    (q) => q && q.id && q.accessTier !== 'premium'
+    (q) => q && q.id
   );
   sourceQuestions.forEach((q) => {
     if (!q?.id) return;

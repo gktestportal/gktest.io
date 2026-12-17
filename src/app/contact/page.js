@@ -69,9 +69,9 @@ export default function ContactPage() {
         <div className="quiz-card" style={{ marginBottom: 28 }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 10 }}>
             <Mail size={22} color="#1d4ed8" />
-            <h1 style={{ fontSize: '1.8rem', color: '#0f2744' }}>Contact GK India Academy</h1>
+            <h1 style={{ fontSize: '1.8rem', color: 'var(--text-strong)' }}>Contact GK India Academy</h1>
           </div>
-          <p style={{ color: '#475569', marginBottom: 20 }}>
+          <p style={{ color: 'var(--muted)', marginBottom: 20 }}>
             Have a question, feedback, content suggestion, or partnership inquiry? Send us a message below.
           </p>
 
@@ -135,10 +135,10 @@ export default function ContactPage() {
         </div>
 
         <div className="quiz-card">
-          <h2 style={{ fontSize: '1.2rem', color: '#0f2744', marginBottom: 8 }}>
+          <h2 style={{ fontSize: '1.2rem', color: 'var(--text-strong)', marginBottom: 8 }}>
             Subscribe to Daily GK &amp; Exam Alerts
           </h2>
-          <p style={{ fontSize: '0.9rem', color: '#475569', marginBottom: 14 }}>
+          <p style={{ fontSize: '0.9rem', color: 'var(--muted)', marginBottom: 14 }}>
             Get curated General Knowledge questions, level-up challenges, and exam notifications directly in your inbox.
           </p>
           {subStatus && (

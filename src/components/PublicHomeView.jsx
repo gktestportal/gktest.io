@@ -1,13 +1,15 @@
 'use client';
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
   Bookmark,
   CheckCircle2,
+  Flame,
   GraduationCap,
   Layers,
   MapPin,
@@ -27,6 +29,22 @@ import {
 } from '@/data/premiumResources';
 import { useQuiz } from '@/context/QuizContext';
 import { trackQuizStart } from '@/lib/analyticsStore';
+
+function PracticeQuerySync({ previewMode, onApplyParams }) {
+  const searchParams = useSearchParams();
+  const cat = searchParams ? searchParams.get('category') : null;
+  const topic = searchParams ? searchParams.get('topic') : null;
+  const qSearch = searchParams ? searchParams.get('search') : null;
+
+  useEffect(() => {
+    if (previewMode) return;
+    if (cat || topic || qSearch) {
+      onApplyParams({ cat, topic, qSearch });
+    }
+  }, [previewMode, cat, topic, qSearch, onApplyParams]);
+
+  return null;
+}
 
 export default function PublicHomeView({ previewMode = false }) {
   const {
@@ -62,21 +80,15 @@ export default function PublicHomeView({ previewMode = false }) {
     };
   }, []);
 
-  useEffect(() => {
-    if (previewMode) return;
-    try {
-      const params = new URLSearchParams(window.location.search);
-      const cat = params.get('category');
-      const topic = params.get('topic');
-      const qSearch = params.get('search');
-      if (cat) {
-        setTrackMode('subject');
-        setMainCategory(cat);
-      }
-      if (topic) setSubCategory(topic);
-      if (qSearch) setSearch(qSearch);
-    } catch (_) {}
-  }, [previewMode]);
+  const handleApplyQueryParams = React.useCallback(({ cat, topic, qSearch }) => {
+    if (cat) {
+      setTrackMode('subject');
+      setMainCategory(cat);
+      setMode('practice');
+    }
+    if (topic) setSubCategory(topic);
+    if (qSearch !== null && qSearch !== undefined) setSearch(qSearch);
+  }, []);
 
   const publicPool = allQuestions;
 
@@ -177,14 +189,16 @@ export default function PublicHomeView({ previewMode = false }) {
     trackQuizStart({ mode: 'sprint', subject: mainCategory });
   }
 
+  const sprintPool = filteredQuestions.length > 0 ? filteredQuestions : publicPool;
+
   function handleSprintAnswer(optIndex) {
-    const sprintList = publicPool.slice(0, 8);
+    const sprintList = sprintPool.slice(0, 8);
     const q = sprintList[sprintIdx];
     if (!q) return;
     if (optIndex === q.correctIndex) {
       setSprintCorrect((c) => c + 1);
     }
-    if (sprintIdx + 1 >= Math.min(8, publicPool.length)) {
+    if (sprintIdx + 1 >= Math.min(8, sprintPool.length)) {
       setSprintActive(false);
       setSprintDone(true);
     } else {
@@ -210,6 +224,9 @@ export default function PublicHomeView({ previewMode = false }) {
 
   return (
     <>
+      <Suspense fallback={null}>
+        <PracticeQuerySync previewMode={previewMode} onApplyParams={handleApplyQueryParams} />
+      </Suspense>
       {/* SECTION 1: Hero Band & Live XP Rank Card */}
       <section className="hero-band">
         <div className="container hero-grid">
@@ -638,14 +655,14 @@ export default function PublicHomeView({ previewMode = false }) {
                 </div>
               )}
 
-              {sprintActive && publicPool[sprintIdx % publicPool.length] && (
+              {sprintActive && sprintPool[sprintIdx % sprintPool.length] && (
                 <div>
-                  <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#2563eb', marginBottom: 8 }}>
-                    Sprint Question {sprintIdx + 1} of {Math.min(8, publicPool.length)}
+                  <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--blue-accent)', marginBottom: 8 }}>
+                    Sprint Question {sprintIdx + 1} of {Math.min(8, sprintPool.length)}
                   </div>
-                  <div className="q-text">{publicPool[sprintIdx % publicPool.length].question}</div>
+                  <div className="q-text">{sprintPool[sprintIdx % sprintPool.length].question}</div>
                   <div className="options-grid">
-                    {publicPool[sprintIdx % publicPool.length].options.map((opt, idx) => (
+                    {sprintPool[sprintIdx % sprintPool.length].options.map((opt, idx) => (
                       <button key={idx} type="button" className="opt-btn" onClick={() => handleSprintAnswer(idx)}>
                         <span className="opt-key">{keys[idx]}</span>
                         <span>{opt}</span>
@@ -658,10 +675,10 @@ export default function PublicHomeView({ previewMode = false }) {
               {sprintDone && (
                 <div style={{ textAlign: 'center', padding: '24px 12px' }}>
                   <div style={{ fontSize: '2.5rem', marginBottom: 8 }}>🏆</div>
-                  <h3 style={{ fontSize: '1.4rem', color: '#0f2744', marginBottom: 6 }}>
-                    Sprint Complete! Score: {sprintCorrect} / {Math.min(8, publicPool.length)}
+                  <h3 style={{ fontSize: '1.4rem', color: 'var(--text-strong)', marginBottom: 6 }}>
+                    Sprint Complete! Score: {sprintCorrect} / {Math.min(8, sprintPool.length)}
                   </h3>
-                  <p style={{ color: '#059669', fontWeight: 700, marginBottom: 18 }}>
+                  <p style={{ color: '#10b981', fontWeight: 700, marginBottom: 18 }}>
                     +{sprintBonus} Bonus Points added to your profile!
                   </p>
                   <button type="button" className="btn btn-gold" onClick={startSprint}>

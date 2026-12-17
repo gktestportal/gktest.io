@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Bell, BookOpen, CheckCircle2, ChevronDown, Flame, GraduationCap, Menu, Moon, Search, ShieldCheck, Sun, Trophy, X, Zap } from 'lucide-react';
 import { useQuiz } from '@/context/QuizContext';
-import { CATEGORY_TREE, MAIN_CATEGORIES } from '@/data/questions';
 import {
   ADMIN_TAB_EVENT,
   getCurrentUserRole,
@@ -22,7 +21,7 @@ const THEME_KEY = 'gk_india_academy_theme_v1';
 export default function Navbar() {
   const pathname = usePathname();
   const router = useRouter();
-  const { allQuestions, points, streak, levelInfo, levelUpModal, dismissLevelUp } = useQuiz();
+  const { allQuestions, publishedSubjects, points, streak, levelInfo, levelUpModal, dismissLevelUp } = useQuiz();
   const [menuOpen, setMenuOpen] = useState(false);
   const [userRole, setUserRole] = useState('public');
   const [theme, setTheme] = useState('light'); // 'light' | 'dark'
@@ -69,11 +68,13 @@ export default function Navbar() {
     const q = globalQuery.trim().toLowerCase();
     const matchedSubjects = [];
     const matchedTopics = [];
-    MAIN_CATEGORIES.forEach((cat) => {
+    publishedSubjects.forEach((subj) => {
+      const cat = subj.name;
       if (!q || cat.toLowerCase().includes(q)) {
         matchedSubjects.push(cat);
       }
-      (CATEGORY_TREE[cat] || []).forEach((sub) => {
+      (subj.topics || []).forEach((t) => {
+        const sub = typeof t === 'string' ? t : t.name;
         if (!q || sub.toLowerCase().includes(q) || cat.toLowerCase().includes(q)) {
           matchedTopics.push({ cat, sub });
         }
@@ -83,18 +84,18 @@ export default function Navbar() {
     const matchedMcqs = q
       ? allQuestions
           .filter((item) => {
-            const blob = `${item.question} ${item.mainCategory} ${item.subCategory} ${item.subject} ${item.explanation || ''} ${item.exam || ''}`.toLowerCase();
+            const blob = `${item.question} ${item.mainCategory} ${item.subCategory} ${item.subject} ${item.explanation || ''} ${item.exam || ''} ${item.stateTag || ''}`.toLowerCase();
             return blob.includes(q);
           })
           .slice(0, 8)
       : allQuestions.slice(0, 4);
 
     return {
-      subjects: matchedSubjects.slice(0, 6),
+      subjects: matchedSubjects.slice(0, 8),
       topics: matchedTopics.slice(0, 10),
       mcqs: matchedMcqs,
     };
-  }, [globalQuery, allQuestions]);
+  }, [globalQuery, allQuestions, publishedSubjects]);
 
   function handleSearchNavigate(url) {
     setSearchOpen(false);
@@ -499,7 +500,7 @@ export default function Navbar() {
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-label="Subscribe to GK India Academy">
           <div className="modal-card" style={{ textAlign: 'left' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <h2 style={{ fontSize: '1.3rem', color: '#0f2744', display: 'flex', alignItems: 'center', gap: 8 }}>
+              <h2 style={{ fontSize: '1.3rem', color: 'var(--text-strong)', display: 'flex', alignItems: 'center', gap: 8 }}>
                 <Bell size={20} color="#d97706" /> Daily GK &amp; Exam Alerts
               </h2>
               <button
@@ -564,7 +565,7 @@ export default function Navbar() {
             >
               LEVEL UP UNLOCKED!
             </div>
-            <h2 style={{ fontSize: '1.6rem', color: '#0f2744', marginBottom: 8 }}>
+            <h2 style={{ fontSize: '1.6rem', color: 'var(--text-strong)', marginBottom: 8 }}>
               Level {levelUpModal.level}: {levelUpModal.title}
             </h2>
             <p style={{ color: '#475569', fontSize: '0.95rem', marginBottom: 22 }}>

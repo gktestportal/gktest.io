@@ -26,9 +26,7 @@ export default function McqPracticeBox({ question }) {
           <span className="q-pill subj">
             {question.mainCategory} › {question.subCategory || question.subject}
           </span>
-          <span className="q-pill diff">
-            {question.difficulty} (+{DIFFICULTY_POINTS[question.difficulty] || 10} pts)
-          </span>
+          {question.stateTag && <span className="q-pill exam">{question.stateTag}</span>}
           {question.exam && <span className="q-pill exam">{question.exam}</span>}
         </div>
         <button
@@ -94,8 +92,8 @@ export default function McqPracticeBox({ question }) {
         <Link href="/subjects/" className="btn btn-secondary">
           <ArrowLeft size={16} /> All Subjects
         </Link>
-        <Link href="/" className="btn btn-primary">
-          <CheckCircle2 size={16} /> Practice More MCQs
+        <Link href="/practice/" className="btn btn-primary">
+          <CheckCircle2 size={16} /> Practice More
         </Link>
       </div>
     </div>

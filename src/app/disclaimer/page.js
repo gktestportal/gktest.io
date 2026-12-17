@@ -11,8 +11,8 @@ export default function DisclaimerPage() {
     <section style={{ padding: '48px 0 72px' }}>
       <div className="container" style={{ maxWidth: 880 }}>
         <div className="quiz-card">
-          <h1 style={{ fontSize: '1.9rem', color: '#0f2744', marginBottom: 14 }}>Educational Disclaimer</h1>
-          <div style={{ display: 'grid', gap: 14, color: '#334155', lineHeight: 1.7 }}>
+          <h1 style={{ fontSize: '1.9rem', color: 'var(--text-strong)', marginBottom: 14 }}>Educational Disclaimer</h1>
+          <div style={{ display: 'grid', gap: 14, color: 'var(--text-body)', lineHeight: 1.7 }}>
             <p>
               GK India Academy (<strong>https://gktest.io</strong>) is an independent educational and General Knowledge practice platform and is not affiliated with UPSC, SSC, RRB, IBPS, or any government body.
             </p>

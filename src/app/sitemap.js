@@ -1,4 +1,6 @@
-import { INITIAL_QUESTIONS, MAIN_CATEGORIES } from '@/data/questions';
+import { INITIAL_QUESTIONS } from '@/data/questions';
+import { DEFAULT_UNIFIED_SUBJECTS, INITIAL_PREMIUM_QUESTIONS } from '@/data/premiumResources';
+import { STATE_AND_EXAM_QUESTIONS } from '@/data/stateAndExamQuestions';
 import { slugify } from '@/lib/seoSitemap';
 
 export const dynamic = 'force-static';
@@ -20,18 +22,19 @@ export default function sitemap() {
     { url: `${baseUrl}/disclaimer/`, lastModified: '2026-12-14', changeFrequency: 'yearly', priority: 0.4 },
   ];
 
-  // Clean canonical subject pages (no query strings)
-  const subjectRoutes = MAIN_CATEGORIES.map((cat) => ({
-    url: `${baseUrl}/subjects/${slugify(cat)}/`,
-    lastModified: cat === 'Current Affairs' || cat === 'Languages & Literature' ? '2026-12-15' : '2026-12-14',
+  // Clean canonical subject pages for all 19 subjects
+  const subjectRoutes = DEFAULT_UNIFIED_SUBJECTS.map((s) => ({
+    url: `${baseUrl}/subjects/${slugify(s.name)}/`,
+    lastModified: '2026-12-17',
     changeFrequency: 'weekly',
     priority: 0.8,
   }));
 
-  // Clean canonical individual MCQ / Study pages with per-item accurate lastmod
-  const mcqRoutes = INITIAL_QUESTIONS.map((q) => ({
+  // Clean canonical individual MCQ pages across all starter & state/exam MCQs
+  const allMcqs = [...INITIAL_QUESTIONS, ...INITIAL_PREMIUM_QUESTIONS, ...STATE_AND_EXAM_QUESTIONS];
+  const mcqRoutes = allMcqs.map((q) => ({
     url: `${baseUrl}/mcq/${q.id}/`,
-    lastModified: q.updatedAt || '2026-12-14',
+    lastModified: q.updatedAt || '2026-12-17',
     changeFrequency: 'monthly',
     priority: 0.7,
   }));
