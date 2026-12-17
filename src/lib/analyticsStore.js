@@ -274,7 +274,8 @@ export async function recordAnalyticsEvent(payload) {
 
 export function trackPageView(path, pageTitle, { forceGa = false } = {}) {
   if (typeof window === 'undefined') return;
-  const cleanPath = path || `${window.location.pathname || '/'}${window.location.search || ''}`;
+  const rawPath = path || window.location.pathname || '/';
+  const cleanPath = String(rawPath).split('?')[0] || '/';
   if (cleanPath.startsWith('/admin')) return;
 
   const visitorId = getVisitorId();
@@ -602,7 +603,8 @@ export async function fetchAndComputeAnalytics({
   }));
   const devices = tallyMap(uniqueMetaList, (m) => m.device);
   const countries = tallyMap(uniqueMetaList, (m) => m.country);
-  const topPages = tallyMap(pageViews, (e) => e.path).slice(0, 10);
+  const cleanPageViews = pageViews.filter((e) => e.path && !String(e.path).includes('?'));
+  const topPages = tallyMap(cleanPageViews, (e) => e.path).slice(0, 10);
 
   // Subject & Category performance
   const subjectMap = new Map();
@@ -714,6 +716,24 @@ export async function fetchAndComputeAnalytics({
     activeLearnersList,
     popularQuestionIds,
   };
+}
+
+export async function deleteTrackedPagePath(targetPath, adminEmail = '') {
+  if (typeof window === 'undefined' || !targetPath) return { deleted: false };
+  try {
+    const existing = getLocalEvents();
+    const filtered = existing.filter((e) => String(e.path || '') !== String(targetPath));
+    saveLocalEvents(filtered);
+  } catch (_) {}
+
+  try {
+    const res = await fetch(`/api/analytics/events?path=${encodeURIComponent(targetPath)}`, {
+      method: 'DELETE',
+      headers: adminEmail ? { 'X-Admin-Auth': `gktest-admin-${adminEmail}` } : {},
+    });
+    if (res.ok) return await res.json();
+  } catch (_) {}
+  return { deleted: true };
 }
 
 export function exportAnalyticsCsv(summary) {

@@ -570,6 +570,39 @@ export default {
       }
     }
 
+    // 3b. Admin-only analytics path cleanup
+    if (url.pathname === '/api/analytics/events' && request.method === 'DELETE') {
+      if (!isAdminAuthorized(request, env)) {
+        return new Response(JSON.stringify({ error: 'Unauthorized: Administrator access required.' }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      if (!env.DB) {
+        return new Response(JSON.stringify({ d1Connected: false, deleted: true }), {
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+      try {
+        await ensureD1Tables(env.DB);
+        const targetPath = url.searchParams.get('path');
+        const queryOnly = url.searchParams.get('queryOnly') === '1';
+        if (queryOnly) {
+          await env.DB.prepare(`DELETE FROM analytics_events WHERE path LIKE '%?%'`).run();
+        } else if (targetPath) {
+          await env.DB.prepare(`DELETE FROM analytics_events WHERE path = ?`).bind(targetPath).run();
+        }
+        return new Response(JSON.stringify({ d1Connected: true, deleted: true }), {
+          headers: { 'Content-Type': 'application/json' },
+        });
+      } catch (err) {
+        return new Response(JSON.stringify({ error: err.message || 'Delete failed' }), {
+          status: 500,
+          headers: { 'Content-Type': 'application/json' },
+        });
+      }
+    }
+
     // 4. Questions Database API (tier & approval gated on GET, admin-protected POST/PUT/DELETE)
     if (url.pathname === '/api/questions') {
       if (request.method === 'GET') {

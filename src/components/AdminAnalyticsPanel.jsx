@@ -16,12 +16,14 @@ import {
   Laptop,
   Loader2,
   RefreshCw,
+  Trash2,
   TrendingUp,
   UserPlus,
   Users,
   XCircle,
 } from 'lucide-react';
 import {
+  deleteTrackedPagePath,
   exportAnalyticsCsv,
   fetchAndComputeAnalytics,
   getGa4Config,
@@ -207,7 +209,7 @@ function SvgWaveChart({ data, series, emptyMsg, height = 230, ariaLabel = 'Analy
   );
 }
 
-function CategoryWaveChart({ items, total, color = '#1d4ed8', emptyMsg, height = 135 }) {
+function CategoryWaveChart({ items, total, color = '#1d4ed8', emptyMsg, height = 135, onDeleteItem }) {
   const [hoverIdx, setHoverIdx] = useState(null);
   const uid = React.useId().replace(/:/g, '');
 
@@ -299,9 +301,30 @@ function CategoryWaveChart({ items, total, color = '#1d4ed8', emptyMsg, height =
               }}
             >
               <span>{item.name}</span>
-              <span style={{ color, fontWeight: 700 }}>
-                {val} ({pct}%)
-                {item.avgScore !== undefined ? ` • Avg: ${item.avgScore}%` : ''}
+              <span style={{ color, fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                <span>
+                  {val} ({pct}%)
+                  {item.avgScore !== undefined ? ` • Avg: ${item.avgScore}%` : ''}
+                </span>
+                {onDeleteItem && (
+                  <button
+                    type="button"
+                    onClick={() => onDeleteItem(item.name)}
+                    title={`Delete ${item.name} from tracked pages`}
+                    aria-label={`Delete ${item.name}`}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      padding: 2,
+                      cursor: 'pointer',
+                      color: '#ef4444',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                    }}
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                )}
               </span>
             </div>
           );
@@ -357,6 +380,11 @@ export default function AdminAnalyticsPanel({ adminEmail, allQuestions = [] }) {
     setGa4SavedMsg(ga4Id.trim() ? `GA4 Measurement ID (${ga4Id.trim()}) saved. Reload site to initialize tag.` : 'GA4 disabled.');
     setTimeout(() => setGa4SavedMsg(''), 4000);
     loadAnalytics();
+  }
+
+  async function handleDeleteVisitedPage(pathToDelete) {
+    await deleteTrackedPagePath(pathToDelete, adminEmail);
+    await loadAnalytics();
   }
 
   const ov = summary?.overview;
@@ -627,6 +655,7 @@ export default function AdminAnalyticsPanel({ adminEmail, allQuestions = [] }) {
                 total={ov.totalPageViews}
                 color="#0f2744"
                 emptyMsg="No page views recorded yet."
+                onDeleteItem={handleDeleteVisitedPage}
               />
             </div>
           </div>

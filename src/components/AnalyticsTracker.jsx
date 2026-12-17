@@ -2,7 +2,7 @@
 
 import React, { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname, useSearchParams } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import { Shield, X } from 'lucide-react';
 import {
   ensureGtagInitialized,
@@ -14,14 +14,11 @@ import {
 
 function NavigationListener() {
   const pathname = usePathname();
-  const searchParams = useSearchParams();
-  const searchStr = searchParams ? searchParams.toString() : '';
 
   useEffect(() => {
     if (!pathname || pathname.startsWith('/admin')) return;
-    const fullPath = searchStr ? `${pathname}?${searchStr}` : pathname;
-    trackPageView(fullPath, typeof document !== 'undefined' ? document.title : '');
-  }, [pathname, searchStr]);
+    trackPageView(pathname, typeof document !== 'undefined' ? document.title : '');
+  }, [pathname]);
 
   return null;
 }
@@ -51,8 +48,8 @@ export default function AnalyticsTracker() {
     setAnalyticsConsent('granted');
     setShowBanner(false);
     if (pathname && !pathname.startsWith('/admin')) {
-      const fullPath = `${window.location.pathname || '/'}${window.location.search || ''}`;
-      trackPageView(fullPath, document.title, { forceGa: true });
+      const cleanPath = window.location.pathname || '/';
+      trackPageView(cleanPath, document.title, { forceGa: true });
     }
   }
 

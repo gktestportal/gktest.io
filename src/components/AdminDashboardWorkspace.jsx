@@ -925,10 +925,10 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                       <Sparkles size={15} /> Quick Generate AI Questions
                     </button>
                     <button type="button" className="btn btn-primary" style={{ background: '#059669' }} onClick={() => applyManualPresetForTab('manual-free')}>
-                      <BookOpen size={15} /> Free Course Manual &amp; Custom MCQ ({stats.freeTotalCount})
+                      <BookOpen size={15} /> Free ({stats.freeTotalCount})
                     </button>
                     <button type="button" className="btn btn-primary" style={{ background: '#d97706' }} onClick={() => applyManualPresetForTab('manual-premium')}>
-                      <Crown size={15} /> Premium Course Manual &amp; Custom MCQ ({stats.premTotalCount})
+                      <Crown size={15} /> Premium ({stats.premTotalCount})
                     </button>
                     <button type="button" className="btn btn-secondary" onClick={() => setActiveTab('seo')}>
                       <Send size={15} /> Ping Search Engines
@@ -1354,7 +1354,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                         style={{ padding: '7px 12px', fontSize: '0.82rem', background: activeTab !== 'manual-premium' ? '#059669' : undefined }}
                         onClick={() => applyManualPresetForTab('manual-free')}
                       >
-                        <BookOpen size={14} /> Free Course MCQ
+                        <BookOpen size={14} /> Free
                       </button>
                       <button
                         type="button"
@@ -1362,7 +1362,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                         style={{ padding: '7px 12px', fontSize: '0.82rem', background: activeTab === 'manual-premium' ? '#d97706' : undefined }}
                         onClick={() => applyManualPresetForTab('manual-premium')}
                       >
-                        <Crown size={14} /> Premium Course MCQ
+                        <Crown size={14} /> Premium
                       </button>
                       {editingId && (
                         <button type="button" className="btn btn-secondary" onClick={handleCancelEdit}>
