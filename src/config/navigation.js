@@ -5,25 +5,13 @@ export const ADMIN_TAB_EVENT = 'gktest:admin-tab';
 /**
  * Single centralized navigation configuration.
  * Placements are strictly 'top' or 'left' (never 'footer').
- * Top header stays concise: Free Portal & Premium Portal live inside the 'MCQ' dropdown.
- * Course & Admin button lists live in the left-hand sidebar; Admin items only visible to 'admin' / 'ceo'.
+ * All sections are open access (zero Free/Premium locks). Modern 1-2 word button labels.
+ * Admin sidebar controls render ONLY for 'admin' / 'ceo'.
  */
 export const NAVIGATION_CONFIG = [
-  // Top header concise links
-  {
-    id: 'mcq',
-    href: '/',
-    label: 'MCQ',
-    placement: 'top',
-    kind: 'link',
-    role: 'public',
-    roles: ['public'],
-    children: [
-      { id: 'mcq-all', href: '/', label: 'Practice All MCQs', badge: 'QUIZ' },
-      { id: 'free-portal', href: '/portal/free/', label: 'Free Portal', badge: 'FREE' },
-      { id: 'premium-portal', href: '/portal/premium/', label: 'Premium Portal', badge: 'PRO' },
-    ],
-  },
+  // Top header concise 1-2 word links
+  { id: 'practice', href: '/', label: 'Practice', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
+  { id: 'mocks', href: '/portal/free/', label: 'Mock Tests', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
   { id: 'about', href: '/about/', label: 'About', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
   { id: 'contact', href: '/contact/', label: 'Contact', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
   { id: 'account', href: '/account/', label: 'Account', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
@@ -33,23 +21,21 @@ export const NAVIGATION_CONFIG = [
   { id: 'theme', label: 'Day', action: 'theme', placement: 'top', kind: 'utility', role: 'public', roles: ['public'] },
   { id: 'subscribe', label: 'Subscribe', action: 'subscribe', placement: 'top', kind: 'utility', role: 'public', roles: ['public'] },
 
-  // Left sidebar COURSE button list (moved from top header)
+  // Left sidebar STUDY button list (open to all users)
   { id: 'course-subjects', href: '/subjects/', label: 'Subjects', iconKey: 'book', group: 'course', placement: 'left', kind: 'route', role: 'public', roles: ['public', 'admin', 'ceo'] },
-  { id: 'course-levels', href: '/levels/', label: 'Levels Roadmap', iconKey: 'trophy', group: 'course', placement: 'left', kind: 'route', role: 'public', roles: ['public', 'admin', 'ceo'] },
-  { id: 'course-free', href: '/portal/free/', label: 'Free Course Bank', iconKey: 'layers', group: 'course', placement: 'left', kind: 'route', role: 'public', roles: ['public', 'admin', 'ceo'] },
-  { id: 'course-premium', href: '/portal/premium/', label: 'Premium Courses', iconKey: 'crown', group: 'course', placement: 'left', kind: 'route', role: 'public', roles: ['public', 'admin', 'ceo'] },
+  { id: 'course-mocks', href: '/portal/free/', label: 'Mock Tests', iconKey: 'layers', group: 'course', placement: 'left', kind: 'route', role: 'public', roles: ['public', 'admin', 'ceo'] },
+  { id: 'course-levels', href: '/levels/', label: 'Levels', iconKey: 'trophy', group: 'course', placement: 'left', kind: 'route', role: 'public', roles: ['public', 'admin', 'ceo'] },
 
-  // Left sidebar ADMIN button list (strictly 'admin' or 'ceo' only — never visible to public visitors)
-  { id: 'overview', label: 'Dashboard Home', iconKey: 'layout', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
-  { id: 'public-view', label: 'Public View', iconKey: 'eye', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
-  { id: 'analytics', label: 'Analytics System', iconKey: 'chart', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
-  { id: 'portals', label: 'Portals & Subscriptions', iconKey: 'crown', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
-  { id: 'ai-gen', label: 'AI Question Studio', iconKey: 'bot', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
-  { id: 'manual-free', label: 'Free', iconKey: 'book', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
-  { id: 'manual-premium', label: 'Premium', iconKey: 'crown', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
-  { id: 'providers', label: 'AI API Providers', iconKey: 'key', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
-  { id: 'seo', label: 'SEO Sitemap & Ping', iconKey: 'globe', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
-  { id: 'email', label: 'Resend Email Studio', iconKey: 'mail', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  // Left sidebar ADMIN button list (strictly 'admin' or 'ceo' only — 1-2 word modern labels)
+  { id: 'overview', label: 'Dashboard', iconKey: 'layout', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  { id: 'public-view', label: 'Preview', iconKey: 'eye', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  { id: 'analytics', label: 'Analytics', iconKey: 'chart', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  { id: 'portals', label: 'Subjects', iconKey: 'layers', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  { id: 'ai-gen', label: 'AI Studio', iconKey: 'bot', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  { id: 'manual', label: 'Add MCQ', iconKey: 'filePlus', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  { id: 'providers', label: 'AI Keys', iconKey: 'key', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  { id: 'seo', label: 'SEO Ping', iconKey: 'globe', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
+  { id: 'email', label: 'Email', iconKey: 'mail', group: 'admin', placement: 'left', kind: 'tab', role: 'admin', roles: ['admin', 'ceo'] },
   { id: 'logout', label: 'Logout', iconKey: 'logout', group: 'admin', action: 'logout', placement: 'left', kind: 'action', role: 'admin', roles: ['admin', 'ceo'] },
 ];
 

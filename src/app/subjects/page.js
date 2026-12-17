@@ -94,7 +94,7 @@ export default function SubjectsPage() {
               aria-label="Search subjects and topics"
             />
             <button type="submit" className="btn btn-primary">
-              <Search size={16} /> Search Subjects &amp; Topics
+              <Search size={16} /> Search
             </button>
           </form>
         </div>
@@ -113,7 +113,7 @@ export default function SubjectsPage() {
                 setAppliedQuery('');
               }}
             >
-              Show All Subjects
+              Show All
             </button>
           </div>
         ) : (

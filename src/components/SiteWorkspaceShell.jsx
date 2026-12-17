@@ -110,10 +110,10 @@ export default function SiteWorkspaceShell({ children }) {
           {isAdmin ? <ShieldCheck size={18} color="#fbbf24" /> : <BookOpen size={18} color="#fbbf24" />}
           <div>
             <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#ffffff' }}>
-              {isAdmin ? 'Courses & Admin Dashboard' : 'Courses & Learning'}
+              {isAdmin ? 'Admin Panel' : 'Study Menu'}
             </div>
             <div style={{ fontSize: '0.7rem', color: '#93c5fd' }}>
-              {isAdmin ? `${userRole.toUpperCase()} Workspace` : 'Subjects & Levels'}
+              {isAdmin ? `${userRole.toUpperCase()} Workspace` : 'Subjects & Mocks'}
             </div>
           </div>
         </div>
@@ -149,8 +149,8 @@ export default function SiteWorkspaceShell({ children }) {
           </div>
         )}
 
-        {/* Course Navigation List (Subjects, Levels, Course Directories) */}
-        <div className="sidebar-section-label">Courses &amp; Study</div>
+        {/* Study Navigation List (Subjects, Mock Tests, Levels) */}
+        <div className="sidebar-section-label">Study Menu</div>
         <nav className="admin-nav-list" aria-label="Course Sidebar Links">
           {courseItems.map((item) => {
             const Icon = ICON_MAP[item.iconKey] || BookOpen;
@@ -176,7 +176,7 @@ export default function SiteWorkspaceShell({ children }) {
         {isAdmin && adminTabs.length > 0 && (
           <>
             <div className="sidebar-section-label" style={{ marginTop: 14, paddingTop: 12, borderTop: '1px solid rgba(255,255,255,0.12)' }}>
-              Admin Controls
+              Admin
             </div>
             <nav className="admin-nav-list" aria-label="Admin Sidebar Links">
               {adminTabs.map((item) => {

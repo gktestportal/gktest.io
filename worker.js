@@ -610,12 +610,9 @@ export default {
         const scope = url.searchParams.get('scope') || 'all';
         const includePending = url.searchParams.get('includePending') === '1';
 
-        if ((scope === 'premium' || scope === 'pending') && !ctx.isPremium && !ctx.isAdmin) {
+        if (scope === 'pending' && !ctx.isAdmin) {
           return jsonRes(
-            {
-              error: 'Forbidden: Active Premium subscription or Admin authorization required to access Premium question bank.',
-              requiredTier: 'premium',
-            },
+            { error: 'Forbidden: Admin authorization required.' },
             403
           );
         }
@@ -624,7 +621,7 @@ export default {
         }
 
         if (!env.DB) {
-          return jsonRes({ d1Connected: false, questions: [], hiddenIds: [], accessTier: ctx.tier });
+          return jsonRes({ d1Connected: false, questions: [], hiddenIds: [], accessTier: 'open' });
         }
         try {
           await ensureD1Tables(env.DB);
@@ -633,13 +630,7 @@ export default {
           if (!ctx.isAdmin) {
             conditions.push(`(approval_status IS NULL OR approval_status = 'approved')`);
           }
-          if (!ctx.isPremium && !ctx.isAdmin) {
-            conditions.push(`(access_tier IS NULL OR access_tier IN ('free', 'both'))`);
-          } else if (scope === 'free') {
-            conditions.push(`(access_tier IS NULL OR access_tier IN ('free', 'both'))`);
-          } else if (scope === 'premium') {
-            conditions.push(`access_tier IN ('premium', 'both')`);
-          } else if (scope === 'pending' && ctx.isAdmin) {
+          if (scope === 'pending' && ctx.isAdmin) {
             conditions.push(`approval_status = 'pending'`);
           }
           if (conditions.length > 0) {
@@ -683,7 +674,6 @@ export default {
             })
             .filter((q) => {
               if (!ctx.isAdmin && q._inDraftSubject) return false;
-              if (!ctx.isPremium && !ctx.isAdmin && q.accessTier === 'premium') return false;
               delete q._inDraftSubject;
               return true;
             });
@@ -1084,78 +1074,22 @@ export default {
     }
 
     if (url.pathname === '/api/free-usage/consume' && request.method === 'POST') {
-      const ctx = await resolveAccessContext(request, env);
-      if (ctx.isPremium || ctx.isAdmin) {
-        return jsonRes({ allowed: true, unlimited: true, remaining: null, limit: null });
-      }
-      let limit = DEFAULT_PORTAL_SETTINGS.freeDailyLimit;
-      const body = await request.json().catch(() => ({}));
-      const today = new Date().toISOString().slice(0, 10);
-      const ref = ctx.email || String(body.visitorId || 'anon');
-      const usageKey = `${ref}:${today}`;
-
-      if (env.DB) {
-        await ensureD1Tables(env.DB);
-        const cfgRow = await env.DB.prepare(`SELECT value_json FROM portal_settings WHERE key = 'portal_config'`).first();
-        if (cfgRow) limit = Number(JSON.parse(cfgRow.value_json).freeDailyLimit || 15);
-        const existing = await env.DB.prepare(`SELECT count FROM free_daily_usage WHERE usage_key = ?`).bind(usageKey).first();
-        const currentCount = Number(existing?.count || 0);
-        if (currentCount >= limit) {
-          return jsonRes(
-            {
-              allowed: false,
-              limitReached: true,
-              count: currentCount,
-              limit,
-              remaining: 0,
-              error: `Daily Free practice limit (${limit} MCQs/day) reached. Upgrade to Premium for unlimited practice.`,
-            },
-            429
-          );
-        }
-        const nextCount = currentCount + 1;
-        await env.DB.prepare(
-          `INSERT INTO free_daily_usage (usage_key, student_ref, usage_date, count, updated_at)
-           VALUES (?, ?, ?, ?, ?)
-           ON CONFLICT(usage_key) DO UPDATE SET count = excluded.count, updated_at = excluded.updated_at`
-        )
-          .bind(usageKey, ref, today, nextCount, new Date().toISOString())
-          .run();
-        return jsonRes({ allowed: true, count: nextCount, limit, remaining: Math.max(0, limit - nextCount) });
-      }
-      return jsonRes({ allowed: true, limit, d1Connected: false });
+      return jsonRes({ allowed: true, unlimited: true, remaining: null, limit: null });
     }
 
     if (url.pathname === '/api/portal/resources') {
       if (request.method === 'GET') {
-        const ctx = await resolveAccessContext(request, env);
-        const requestedTier = url.searchParams.get('tier') || 'free';
-        if (requestedTier === 'premium' && !ctx.isPremium && !ctx.isAdmin) {
-          return jsonRes({ error: 'Forbidden: Premium subscription required for exclusive resources.' }, 403);
-        }
         if (!env.DB) {
           return jsonRes({ d1Connected: false, materials: [], mockTests: [] });
         }
         await ensureD1Tables(env.DB);
-        const allowPremium = ctx.isPremium || ctx.isAdmin;
-        const rules = await getSubjectAccessRules(env.DB);
-        const matRows = allowPremium
-          ? await env.DB.prepare(`SELECT * FROM study_materials ORDER BY created_at DESC LIMIT 200`).all()
-          : await env.DB.prepare(`SELECT * FROM study_materials WHERE access_tier = 'free' ORDER BY created_at DESC LIMIT 200`).all();
-        const mockRows = allowPremium
-          ? await env.DB.prepare(`SELECT * FROM mock_tests ORDER BY created_at DESC LIMIT 200`).all()
-          : await env.DB.prepare(`SELECT * FROM mock_tests WHERE access_tier = 'free' ORDER BY created_at DESC LIMIT 200`).all();
-        const materials = (matRows.results || []).filter((m) => {
-          const normSub = m.subject === 'Odisha Special GK' ? 'State Special GK' : m.subject;
-          if (allowPremium) return true;
-          return !rules.premiumSubjects.has(normSub) && !rules.premiumTopicKeys.has(`${normSub}::${m.topic}`);
-        });
-        const mockTests = (mockRows.results || [])
-          .filter((m) => allowPremium || !rules.premiumSubjects.has(m.subject === 'Odisha Special GK' ? 'State Special GK' : m.subject))
-          .map((m) => ({
-            ...m,
-            questionIds: JSON.parse(m.question_ids_json || '[]'),
-          }));
+        const matRows = await env.DB.prepare(`SELECT * FROM study_materials ORDER BY created_at DESC LIMIT 200`).all();
+        const mockRows = await env.DB.prepare(`SELECT * FROM mock_tests ORDER BY created_at DESC LIMIT 200`).all();
+        const materials = matRows.results || [];
+        const mockTests = (mockRows.results || []).map((m) => ({
+          ...m,
+          questionIds: JSON.parse(m.question_ids_json || '[]'),
+        }));
         return jsonRes({
           d1Connected: true,
           materials,
@@ -1290,15 +1224,9 @@ export default {
       }
     }
 
-    // 4E. Protected AI Question Generation Proxy (Premium Aspirants + Admin Only)
+    // 4E. AI Question Generation Proxy (Open Access via Server Env Keys)
     if (url.pathname === '/api/ai/generate' && request.method === 'POST') {
       const ctx = await resolveAccessContext(request, env);
-      if (!ctx.isPremium && !ctx.isAdmin) {
-        return jsonRes(
-          { error: 'Forbidden: AI Question Generation is exclusively available to Premium Aspirants and Administrators.' },
-          403
-        );
-      }
       try {
         const body = await request.json();
         const provider = String(body.provider || 'gemini').toLowerCase();

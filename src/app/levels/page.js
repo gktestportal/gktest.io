@@ -24,7 +24,7 @@ export default function LevelsPage() {
           </div>
           <div style={{ display: 'flex', gap: 10 }}>
             <Link href="/" className="btn btn-primary">
-              Back to Quiz Arena
+              Start Quiz
             </Link>
             <button
               type="button"
@@ -33,7 +33,7 @@ export default function LevelsPage() {
                 if (confirm('Reset your local points and level progress?')) resetProgress();
               }}
             >
-              <RotateCcw size={15} /> Reset Progress
+              <RotateCcw size={15} /> Reset
             </button>
           </div>
         </div>

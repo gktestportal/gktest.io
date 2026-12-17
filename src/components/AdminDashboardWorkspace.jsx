@@ -231,7 +231,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
         if (parsedGen.genProvider) setActiveProviderTab(parsedGen.genProvider);
       }
       const savedTab = localStorage.getItem(ADMIN_ACTIVE_TAB_KEY);
-      if (savedTab) applyManualPresetForTab(savedTab === 'manual' ? 'manual-free' : savedTab);
+      if (savedTab) applyManualPresetForTab(savedTab === 'manual-free' || savedTab === 'manual-premium' ? 'manual' : savedTab);
       setResendCfg(getResendConfig());
     } catch (_) {}
     setSessionChecked(true);
@@ -248,7 +248,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
     };
     const onTabSync = (ev) => {
       const next = ev?.detail?.tab || localStorage.getItem(ADMIN_ACTIVE_TAB_KEY);
-      if (next) applyManualPresetForTab(next === 'manual' ? 'manual-free' : next);
+      if (next) applyManualPresetForTab(next === 'manual-free' || next === 'manual-premium' ? 'manual' : next);
     };
     window.addEventListener(ROLE_CHANGED_EVENT, onRoleSync);
     window.addEventListener(ADMIN_TAB_EVENT, onTabSync);
@@ -283,27 +283,8 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
   }, [allQuestions, customQuestions, aiConfigs]);
 
   function applyManualPresetForTab(tabId) {
-    const cleanTab = tabId === 'manual' ? 'manual-free' : tabId;
+    const cleanTab = tabId === 'manual-free' || tabId === 'manual-premium' ? 'manual' : tabId;
     setActiveTab(cleanTab);
-    if (cleanTab === 'manual-free') {
-      setManAccessTiers(['free']);
-      setBankTierFilter('free');
-      const freeSubj = portalSubjects.find((s) => s.accessLevel !== 'premium');
-      if (freeSubj) {
-        setManMainCat(freeSubj.name);
-        const firstT = freeSubj.topics?.[0];
-        setManSubCat(typeof firstT === 'string' ? firstT : firstT?.name || freeSubj.name);
-      }
-    } else if (cleanTab === 'manual-premium') {
-      setManAccessTiers(['premium']);
-      setBankTierFilter('premium');
-      const premSubj = portalSubjects.find((s) => s.accessLevel === 'premium');
-      if (premSubj) {
-        setManMainCat(premSubj.name);
-        const firstT = premSubj.topics?.[0];
-        setManSubCat(typeof firstT === 'string' ? firstT : firstT?.name || premSubj.name);
-      }
-    }
   }
 
   const filteredBank = useMemo(() => {
@@ -312,10 +293,6 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
       if (bankFilter === 'ai' && q.source !== 'ai' && !q.generatedBy) return false;
       if (bankFilter === 'admin' && (!isCustom || q.source === 'ai' || q.generatedBy)) return false;
       if (bankFilter === 'builtin' && isCustom) return false;
-      const tier = q.accessTier === 'both' ? 'both' : q.accessTier === 'premium' ? 'premium' : 'free';
-      if (bankTierFilter === 'free' && tier === 'premium') return false;
-      if (bankTierFilter === 'premium' && tier === 'free') return false;
-      if (bankTierFilter === 'both' && tier !== 'both') return false;
       if (bankMainCat !== 'All Subjects' && q.mainCategory !== bankMainCat) return false;
       if (bankSubCat !== 'All Subcategories' && q.subCategory !== bankSubCat && q.subject !== bankSubCat) return false;
       if (bankSearch.trim()) {
@@ -325,7 +302,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
       }
       return true;
     });
-  }, [allQuestions, customQuestions, bankFilter, bankTierFilter, bankMainCat, bankSubCat, bankSearch]);
+  }, [allQuestions, customQuestions, bankFilter, bankMainCat, bankSubCat, bankSearch]);
 
   function updateGenSettings(patch) {
     setGenSettings((prev) => {
@@ -485,16 +462,14 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
   }
 
   async function handlePublishSelected() {
-    const resolvedTier = tiersArrayToAccessTier(aiPublishTiers);
     const toPublish = drafts
       .filter((d) => selectedDraftIds.includes(d.tempId))
-      .map((d) => ({ ...d, accessTier: resolvedTier, approvalStatus: 'approved' }));
+      .map((d) => ({ ...d, accessTier: 'both', approvalStatus: 'approved' }));
     if (toPublish.length === 0) return;
     addCustomQuestionsBatch(toPublish);
     setDrafts((prev) => prev.filter((d) => !selectedDraftIds.includes(d.tempId)));
     setSelectedDraftIds([]);
-    const tierLabel = resolvedTier === 'both' ? 'FREE + PREMIUM (BOTH)' : resolvedTier.toUpperCase();
-    setPublishMsg(`Published ${toPublish.length} unique ${tierLabel} MCQ(s) & updated Sitemap XML (${sitemapUrlsCount + toPublish.length} URLs)!`);
+    setPublishMsg(`Published ${toPublish.length} MCQ(s) & updated Sitemap XML (${sitemapUrlsCount + toPublish.length} URLs)!`);
     handlePingSearchEngines();
     setTimeout(() => setPublishMsg(''), 5000);
   }
@@ -632,12 +607,12 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
       mainCategory: manMainCat,
       subCategory: manSubCat,
       subject: manSubCat,
-      accessTier: tiersArrayToAccessTier(manAccessTiers),
+      accessTier: 'both',
       approvalStatus: 'approved',
-      difficulty: activeTab === 'manual-free' ? 'Simple' : difficulty,
-      ageGroup: activeTab === 'manual-free' ? 'All Ages' : manAgeGroup,
-      educationLevel: activeTab === 'manual-free' ? 'All Levels' : manEduLevel,
-      exam: activeTab === 'manual-free' ? 'General Practice' : exam.trim() || 'All Exams',
+      difficulty: 'Simple',
+      ageGroup: 'All Ages',
+      educationLevel: 'All Levels',
+      exam: 'General Practice',
       question: question.trim(),
       options: [optA.trim(), optB.trim(), optC.trim(), optD.trim()],
       correctIndex: Number(correctIndex),
@@ -735,8 +710,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
       : [];
 
   const badgeByTab = {
-    'manual-free': stats.freeTotalCount,
-    'manual-premium': stats.premTotalCount,
+    manual: stats.total,
     providers: `${stats.configuredProviders}/4`,
   };
   const allLeftItems = getLeftSidebarItems(userRole).map((item) => ({
@@ -758,7 +732,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
               <strong style={{ fontSize: '0.92rem' }}>Admin Command Workspace • {activeTabLabel}</strong>
             </div>
             <button type="button" className="btn btn-secondary" style={{ padding: '6px 12px', fontSize: '0.8rem' }} onClick={onOpenPublicView}>
-              Preview Student Homepage View
+              Site View
             </button>
           </div>
         )}
@@ -887,7 +861,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                     </p>
                   </div>
                   <button type="button" className="btn btn-secondary" onClick={handleExportBankJson}>
-                    <Download size={15} /> Backup Question Bank (JSON)
+                    <Download size={15} /> Export JSON
                   </button>
                 </div>
 
@@ -919,22 +893,22 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                   <h2 style={{ fontSize: '1.1rem', color: '#0f2744', marginBottom: 12 }}>Quick Dashboard Actions</h2>
                   <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                     <button type="button" className="btn btn-primary" onClick={() => setActiveTab('analytics')}>
-                      <BarChart3 size={15} /> Open Full Analytics System
+                      <BarChart3 size={15} /> Analytics
                     </button>
                     <button type="button" className="btn btn-secondary" onClick={() => setActiveTab('ai-gen')}>
-                      <Sparkles size={15} /> Quick Generate AI Questions
+                      <Sparkles size={15} /> AI Studio
                     </button>
-                    <button type="button" className="btn btn-primary" style={{ background: '#059669' }} onClick={() => applyManualPresetForTab('manual-free')}>
-                      <BookOpen size={15} /> Free ({stats.freeTotalCount})
+                    <button type="button" className="btn btn-primary" style={{ background: '#059669' }} onClick={() => applyManualPresetForTab('manual')}>
+                      <FilePlus2 size={15} /> Add MCQ ({stats.total})
                     </button>
-                    <button type="button" className="btn btn-primary" style={{ background: '#d97706' }} onClick={() => applyManualPresetForTab('manual-premium')}>
-                      <Crown size={15} /> Premium ({stats.premTotalCount})
+                    <button type="button" className="btn btn-secondary" onClick={() => setActiveTab('portals')}>
+                      <BookOpen size={15} /> Subjects
                     </button>
                     <button type="button" className="btn btn-secondary" onClick={() => setActiveTab('seo')}>
-                      <Send size={15} /> Ping Search Engines
+                      <Send size={15} /> SEO Ping
                     </button>
                     <button type="button" className="btn btn-secondary" onClick={() => setActiveTab('email')}>
-                      <Mail size={15} /> Test Resend Emails
+                      <Mail size={15} /> Test Email
                     </button>
                   </div>
                 </div>
@@ -974,11 +948,11 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                         <Eye size={20} color="#2563eb" />
                         <h1 style={{ fontSize: '1.28rem', color: '#0f2744', margin: 0 }}>
-                          Public View Preview &amp; Difficulty Inspector
+                          Public View Preview
                         </h1>
                       </div>
                       <p style={{ margin: '4px 0 0', fontSize: '0.85rem', color: '#64748b' }}>
-                        Inspect the exact homepage, 3 boxes (Free / Premium / Level Roadmap), scrolling subjects, and easy-to-difficult question experience a public visitor sees.
+                        Inspect the exact homepage, open subjects grid, interactive quiz arena, and level roadmap visitors see.
                       </p>
                     </div>
                     <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
@@ -1010,8 +984,8 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                       return (
                         <>
                           <div className="card" style={{ padding: '10px 12px' }}>
-                            <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 700 }}>PUBLIC FREE MCQs</div>
-                            <strong style={{ fontSize: '1.2rem' }}>{freeQuestions.length}</strong>
+                            <div style={{ fontSize: '0.72rem', color: '#64748b', fontWeight: 700 }}>PUBLIC MCQs</div>
+                            <strong style={{ fontSize: '1.2rem' }}>{allQuestions.length}</strong>
                           </div>
                           <div className="card" style={{ padding: '10px 12px' }}>
                             <div style={{ fontSize: '0.72rem', color: '#059669', fontWeight: 700 }}>EASY / SIMPLE</div>
@@ -1220,7 +1194,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                         </>
                       ) : (
                         <>
-                          <Sparkles size={16} /> Quick Generate MCQs with AI
+                          <Sparkles size={16} /> Generate MCQs
                         </>
                       )}
                     </button>
@@ -1234,32 +1208,13 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                         Preview Generated MCQs ({selectedDraftIds.length}/{drafts.length} selected)
                       </h3>
                       <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
-                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 10px', borderRadius: 10, border: '1px solid #cbd5e1', background: '#f8fafc', fontSize: '0.82rem', fontWeight: 700 }} aria-label="Target Portal Multiple Selector">
-                          <span style={{ color: '#475569' }}>Portals:</span>
-                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', color: '#047857' }}>
-                            <input
-                              type="checkbox"
-                              checked={aiPublishTiers.includes('free')}
-                              onChange={() => setAiPublishTiers((prev) => togglePortalSelection(prev, 'free'))}
-                            />
-                            Free Portal
-                          </label>
-                          <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', color: '#b45309' }}>
-                            <input
-                              type="checkbox"
-                              checked={aiPublishTiers.includes('premium')}
-                              onChange={() => setAiPublishTiers((prev) => togglePortalSelection(prev, 'premium'))}
-                            />
-                            Premium Portal
-                          </label>
-                        </div>
                         <button
                           type="button"
                           className="btn btn-primary"
                           onClick={handlePublishSelected}
                           disabled={selectedDraftIds.length === 0}
                         >
-                          <Send size={15} /> Publish Selected &amp; Index Sitemap
+                          <Send size={15} /> Publish Selected
                         </button>
                       </div>
                     </div>
@@ -1322,54 +1277,19 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
               </div>
             )}
 
-            {/* TAB 3: FREE & PREMIUM MANUAL / CUSTOM MCQ WORKSPACES */}
+            {/* TAB 3: MANUAL / CUSTOM MCQ WORKSPACE */}
             {(activeTab === 'manual-free' || activeTab === 'manual-premium' || activeTab === 'manual') && (
               <>
-                <div className="quiz-card" style={{ marginBottom: 24, borderTop: activeTab === 'manual-premium' ? '4px solid #d97706' : '4px solid #059669' }}>
+                <div className="quiz-card" style={{ marginBottom: 24, borderTop: '4px solid #059669' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 10 }}>
-                    <div>
-                      <span
-                        className="pill"
-                        style={{
-                          background: activeTab === 'manual-premium' ? '#fef3c7' : '#ecfdf5',
-                          color: activeTab === 'manual-premium' ? '#b45309' : '#047857',
-                          fontWeight: 800,
-                          marginBottom: 6,
-                        }}
-                      >
-                        {activeTab === 'manual-premium' ? '👑 PREMIUM COURSE MCQ WORKSPACE' : '📘 FREE COURSE MCQ WORKSPACE'}
-                      </span>
-                      <h1 style={{ fontSize: '1.3rem', color: '#0f2744', margin: '4px 0 0' }}>
-                        {editingId
-                          ? 'Edit MCQ'
-                          : activeTab === 'manual-premium'
-                          ? 'Add New Premium Course MCQ'
-                          : 'Add New Free Course MCQ'}
-                      </h1>
-                    </div>
-                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                      <button
-                        type="button"
-                        className={activeTab !== 'manual-premium' ? 'btn btn-primary' : 'btn btn-secondary'}
-                        style={{ padding: '7px 12px', fontSize: '0.82rem', background: activeTab !== 'manual-premium' ? '#059669' : undefined }}
-                        onClick={() => applyManualPresetForTab('manual-free')}
-                      >
-                        <BookOpen size={14} /> Free
+                    <h1 style={{ fontSize: '1.3rem', color: '#0f2744', margin: 0 }}>
+                      {editingId ? 'Edit MCQ' : 'Add MCQ'}
+                    </h1>
+                    {editingId && (
+                      <button type="button" className="btn btn-secondary" onClick={handleCancelEdit}>
+                        Cancel
                       </button>
-                      <button
-                        type="button"
-                        className={activeTab === 'manual-premium' ? 'btn btn-primary' : 'btn btn-secondary'}
-                        style={{ padding: '7px 12px', fontSize: '0.82rem', background: activeTab === 'manual-premium' ? '#d97706' : undefined }}
-                        onClick={() => applyManualPresetForTab('manual-premium')}
-                      >
-                        <Crown size={14} /> Premium
-                      </button>
-                      {editingId && (
-                        <button type="button" className="btn btn-secondary" onClick={handleCancelEdit}>
-                          Cancel Edit
-                        </button>
-                      )}
-                    </div>
+                    )}
                   </div>
                   {savedMsg && (
                     <div style={{ background: '#ecfdf5', color: '#065f46', padding: 10, borderRadius: 8, marginBottom: 14, fontWeight: 700 }}>
@@ -1379,16 +1299,9 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                   <form onSubmit={handleAddQuestion} style={{ display: 'grid', gap: 12 }}>
                     <div className="admin-form-grid">
                       <select className="filter-select" value={manMainCat} onChange={(e) => handleManMainCatChange(e.target.value)}>
-                        <optgroup label="Free Subjects">
-                          {portalSubjects.filter((s) => s.accessLevel !== 'premium').map((c) => (
-                            <option key={c.id} value={c.name}>{c.name} (Free)</option>
-                          ))}
-                        </optgroup>
-                        <optgroup label="Premium Subjects">
-                          {portalSubjects.filter((s) => s.accessLevel === 'premium').map((c) => (
-                            <option key={c.id} value={c.name}>{c.name} (Premium)</option>
-                          ))}
-                        </optgroup>
+                        {portalSubjects.map((c) => (
+                          <option key={c.id} value={c.name}>{c.name}</option>
+                        ))}
                       </select>
                       <select className="filter-select" value={manSubCat} onChange={(e) => setManSubCat(e.target.value)}>
                         {((portalSubjects.find((s) => s.name === manMainCat)?.topics || []).map((t) =>
@@ -1397,63 +1310,6 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                           <option key={sc} value={sc}>{sc}</option>
                         ))}
                       </select>
-                      <div
-                        style={{
-                          display: 'flex',
-                          alignItems: 'center',
-                          gap: 10,
-                          flexWrap: 'wrap',
-                          padding: '8px 12px',
-                          borderRadius: 10,
-                          border: '1px solid #cbd5e1',
-                          background: '#f8fafc',
-                          fontSize: '0.84rem',
-                          fontWeight: 700,
-                        }}
-                        role="group"
-                        aria-label="Select Target Portals (Multiple)"
-                      >
-                        <span style={{ color: '#475569' }}>Publish To:</span>
-                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', color: '#047857' }}>
-                          <input
-                            type="checkbox"
-                            checked={manAccessTiers.includes('free')}
-                            onChange={() => setManAccessTiers((prev) => togglePortalSelection(prev, 'free'))}
-                          />
-                          Free Portal
-                        </label>
-                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 5, cursor: 'pointer', color: '#b45309' }}>
-                          <input
-                            type="checkbox"
-                            checked={manAccessTiers.includes('premium')}
-                            onChange={() => setManAccessTiers((prev) => togglePortalSelection(prev, 'premium'))}
-                          />
-                          Premium Portal
-                        </label>
-                        <span style={{ fontSize: '0.72rem', padding: '2px 7px', borderRadius: 999, background: manAccessTiers.length === 2 ? '#e0e7ff' : manAccessTiers[0] === 'premium' ? '#fef3c7' : '#ecfdf5', color: manAccessTiers.length === 2 ? '#3730a3' : manAccessTiers[0] === 'premium' ? '#b45309' : '#047857' }}>
-                          {manAccessTiers.length === 2 ? 'Both Portals' : manAccessTiers[0] === 'premium' ? 'Premium Only' : 'Free Only'}
-                        </span>
-                      </div>
-                      {activeTab === 'manual-premium' && (
-                        <>
-                          <select className="filter-select" value={difficulty} onChange={(e) => setDifficulty(e.target.value)}>
-                            {DIFFICULTY_LEVELS.map((d) => (
-                              <option key={d} value={d}>{d} (+{DIFFICULTY_POINTS[d]} pts)</option>
-                            ))}
-                          </select>
-                          <select className="filter-select" value={manAgeGroup} onChange={(e) => setManAgeGroup(e.target.value)}>
-                            {AGE_GROUPS.map((ag) => (
-                              <option key={ag} value={ag}>{ag}</option>
-                            ))}
-                          </select>
-                          <select className="filter-select" value={manEduLevel} onChange={(e) => setManEduLevel(e.target.value)}>
-                            {EDUCATION_LEVELS.map((ed) => (
-                              <option key={ed} value={ed}>{ed}</option>
-                            ))}
-                          </select>
-                          <input className="filter-input" placeholder="Exam Tag (e.g. UPSC / SSC)" value={exam} onChange={(e) => setExam(e.target.value)} />
-                        </>
-                      )}
                     </div>
                     <input className="filter-input" placeholder="Question text *" value={question} onChange={(e) => setQuestion(e.target.value)} required />
                     <div className="options-grid">
@@ -1497,12 +1353,6 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                       <option value="ai">AI Generated ({stats.aiCount})</option>
                       <option value="admin">Admin Manual ({stats.manualCount})</option>
                       <option value="builtin">Starter Bank</option>
-                    </select>
-                    <select className="filter-select" value={bankTierFilter} onChange={(e) => setBankTierFilter(e.target.value)}>
-                      <option value="all">All Access Tiers</option>
-                      <option value="both">Both (Free + Premium)</option>
-                      <option value="free">Free Only</option>
-                      <option value="premium">Premium Only</option>
                     </select>
                     <select
                       className="filter-select"
@@ -1558,24 +1408,10 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                       >
                         <div>
                           <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginBottom: 4 }}>
-                            <span
-                              style={{
-                                fontSize: '0.7rem',
-                                fontWeight: 800,
-                                padding: '2px 8px',
-                                borderRadius: 999,
-                                background: q.accessTier === 'both' ? '#e0e7ff' : q.accessTier === 'premium' ? '#fef3c7' : '#ecfdf5',
-                                color: q.accessTier === 'both' ? '#3730a3' : q.accessTier === 'premium' ? '#b45309' : '#047857',
-                              }}
-                            >
-                              {q.accessTier === 'both' ? 'FREE + PREMIUM' : q.accessTier === 'premium' ? 'PREMIUM' : 'FREE'}
-                            </span>
                             <strong style={{ color: '#0f2744' }}>{q.question}</strong>
                           </div>
                           <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: 2 }}>
-                            {activeTab === 'manual-free'
-                              ? `${q.mainCategory || q.subject} › ${q.subCategory || q.subject}`
-                              : `${q.mainCategory || q.subject} › ${q.subCategory || q.subject} • ${q.difficulty} • ${q.ageGroup || 'All Ages'} • ${q.educationLevel || 'All Levels'}`}
+                            {q.mainCategory || q.subject} › {q.subCategory || q.subject}
                             {q.generatedBy ? ` • AI: ${q.generatedBy.toUpperCase()}` : ''}
                           </div>
                         </div>

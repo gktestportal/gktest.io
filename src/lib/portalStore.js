@@ -111,13 +111,13 @@ export async function fetchAccessContext(adminToken = '') {
     return {
       authenticated: Boolean(parsed?.email),
       isAdmin: Boolean(adminToken),
-      isPremium: Boolean(adminToken),
-      tier: adminToken ? 'admin' : 'free',
+      isPremium: true,
+      tier: adminToken ? 'admin' : 'open',
       student: parsed || null,
-      subscription: { tier: 'free', status: 'free', expiresAt: null },
+      subscription: { tier: 'open', status: 'active', expiresAt: null },
     };
   } catch (_) {
-    return { authenticated: false, isAdmin: false, isPremium: false, tier: 'free', student: null, subscription: { tier: 'free' } };
+    return { authenticated: false, isAdmin: false, isPremium: true, tier: 'open', student: null, subscription: { tier: 'open' } };
   }
 }
 
@@ -224,57 +224,11 @@ export function getLocalFreeDailyStatus(limit = 15) {
   return { count: 0, limit, remaining: limit };
 }
 
-export async function consumeFreeUsageSlot(visitorId = 'anon', fallbackLimit = 15) {
-  const token = getStudentToken();
-  const today = new Date().toISOString().slice(0, 10);
-  let limit = fallbackLimit;
-
-  try {
-    const res = await fetch('/api/free-usage/consume', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        ...(token ? { 'X-Student-Token': token } : {}),
-      },
-      body: JSON.stringify({ visitorId }),
-    });
-    const data = await res.json().catch(() => ({}));
-    if (res.status === 429) {
-      return { allowed: false, count: data.count || limit, limit: data.limit || limit, remaining: 0, error: data.error };
-    }
-    if (res.ok && data.d1Connected !== false) {
-      return {
-        allowed: data.allowed !== false,
-        unlimited: Boolean(data.unlimited),
-        count: data.count || 0,
-        limit: data.limit || limit,
-        remaining: data.remaining ?? limit,
-      };
-    }
-    if (data.limit) limit = data.limit;
-  } catch (_) {}
-
-  // Client tracking sync if D1 isn't bound
-  try {
-    const cur = getLocalFreeDailyStatus(limit);
-    if (cur.count >= limit) {
-      return {
-        allowed: false,
-        count: cur.count,
-        limit,
-        remaining: 0,
-        error: `Daily Free limit (${limit} MCQs/day) reached. Upgrade to Premium for unlimited practice.`,
-      };
-    }
-    const nextCount = cur.count + 1;
-    localStorage.setItem(FREE_USAGE_LOCAL_KEY, JSON.stringify({ date: today, count: nextCount }));
-    return { allowed: true, count: nextCount, limit, remaining: Math.max(0, limit - nextCount) };
-  } catch (_) {
-    return { allowed: true, count: 0, limit, remaining: limit };
-  }
+export async function consumeFreeUsageSlot() {
+  return { allowed: true, unlimited: true, count: 0, limit: null, remaining: null };
 }
 
-export async function fetchPortalResources(tier = 'free', adminToken = '') {
+export async function fetchPortalResources(tier = 'all', adminToken = '') {
   const token = getStudentToken();
   const headers = {};
   if (token) headers['X-Student-Token'] = token;
@@ -282,46 +236,38 @@ export async function fetchPortalResources(tier = 'free', adminToken = '') {
 
   let serverMaterials = [];
   let serverMocks = [];
-  let forbidden = false;
 
   try {
     const res = await fetch(`/api/portal/resources?tier=${encodeURIComponent(tier)}`, { headers, cache: 'no-store' });
-    if (res.status === 403) {
-      forbidden = true;
-    } else if (res.ok) {
+    if (res.ok) {
       const data = await res.json();
       serverMaterials = Array.isArray(data.materials) ? data.materials : [];
       serverMocks = Array.isArray(data.mockTests) ? data.mockTests : [];
     }
   } catch (_) {}
 
-  if (forbidden || (tier === 'premium' && !token && !adminToken)) {
-    return { forbidden: true, materials: [], mockTests: [] };
-  }
-
-  const filterFn = (item) => (tier === 'free' ? item.accessTier === 'free' : true);
   const materialsMap = new Map();
-  for (const m of INITIAL_STUDY_MATERIALS.filter(filterFn)) materialsMap.set(m.id, m);
+  for (const m of INITIAL_STUDY_MATERIALS) materialsMap.set(m.id, m);
   for (const m of serverMaterials) {
     materialsMap.set(m.id, {
       id: m.id,
       title: m.title,
       subject: m.subject,
       topic: m.topic,
-      accessTier: m.access_tier || m.accessTier || 'free',
+      accessTier: 'open',
       materialType: m.material_type || m.materialType || 'notes',
       content: m.content,
     });
   }
 
   const mocksMap = new Map();
-  for (const t of INITIAL_MOCK_TESTS.filter(filterFn)) mocksMap.set(t.id, t);
+  for (const t of INITIAL_MOCK_TESTS) mocksMap.set(t.id, t);
   for (const t of serverMocks) {
     mocksMap.set(t.id, {
       id: t.id,
       title: t.title,
       subject: t.subject,
-      accessTier: t.access_tier || t.accessTier || 'free',
+      accessTier: 'open',
       durationMinutes: Number(t.duration_minutes || t.durationMinutes || 30),
       isPyq: Boolean(t.is_pyq || t.isPyq),
       yearLabel: t.year_label || t.yearLabel || '',
@@ -447,45 +393,25 @@ export async function deletePortalSubject(id, adminToken = '') {
   } catch (_) {}
 }
 
-export function isTopicOrSubjectLocked(subjectsList = [], subjectName = '', topicName = '') {
-  const normSub = normalizeSubjectName(subjectName);
-  const subj = subjectsList.find((s) => normalizeSubjectName(s.name) === normSub);
-  if (subj) {
-    if (subj.accessLevel === 'premium') return true;
-    if (topicName && Array.isArray(subj.topics)) {
-      const topicObj = subj.topics.find((t) => (typeof t === 'string' ? t : t.name) === topicName);
-      if (topicObj && typeof topicObj === 'object' && topicObj.accessLevel === 'premium') {
-        return true;
-      }
-    }
-  }
+export function isTopicOrSubjectLocked() {
   return false;
 }
 
-export function normalizeAccessTier(tier = 'free') {
+export function normalizeAccessTier(tier = 'both') {
   if (tier === 'both') return 'both';
   if (tier === 'premium') return 'premium';
   return 'free';
 }
 
-export function accessTierToArray(tier = 'free') {
-  if (tier === 'both') return ['free', 'premium'];
-  if (tier === 'premium') return ['premium'];
-  return ['free'];
+export function accessTierToArray() {
+  return ['free', 'premium'];
 }
 
-export function tiersArrayToAccessTier(arr = []) {
-  const hasFree = arr.includes('free');
-  const hasPrem = arr.includes('premium');
-  if (hasFree && hasPrem) return 'both';
-  if (hasPrem) return 'premium';
-  return 'free';
+export function tiersArrayToAccessTier() {
+  return 'both';
 }
 
-export function isQuestionAccessibleToFree(q, subjectsList = []) {
-  if (!q) return false;
-  if (q.accessTier === 'both') return true;
-  if (q.accessTier === 'premium') return false;
-  return !isTopicOrSubjectLocked(subjectsList, q.mainCategory || q.subject, q.subCategory || q.subject);
+export function isQuestionAccessibleToFree(q) {
+  return Boolean(q);
 }
 

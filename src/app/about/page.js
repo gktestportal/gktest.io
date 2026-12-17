@@ -47,10 +47,10 @@ export default function AboutPage() {
 
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
             <Link href="/" className="btn btn-primary">
-              <CheckCircle2 size={16} /> Start Practising MCQs
+              <CheckCircle2 size={16} /> Start Quiz
             </Link>
             <Link href="/contact/" className="btn btn-secondary">
-              Contact Us
+              Contact
             </Link>
           </div>
         </div>

@@ -166,9 +166,9 @@ export default function ContactPage() {
               required
               style={{ flex: '1 1 240px' }}
             />
-            <button type="submit" className="btn btn-primary" disabled={subLoading}>
-              <CheckCircle2 size={16} /> {subLoading ? 'Subscribing...' : 'Subscribe Free'}
-            </button>
+              <button type="submit" className="btn btn-primary" disabled={subLoading}>
+                <CheckCircle2 size={16} /> {subLoading ? 'Saving...' : 'Subscribe'}
+              </button>
           </form>
         </div>
       </div>

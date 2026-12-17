@@ -8,10 +8,9 @@ export default function sitemap() {
 
   // Core public indexable pages (excludes /account/, /admin/, and query filter URLs)
   const staticRoutes = [
-    { url: `${baseUrl}/`, lastModified: '2026-12-15', changeFrequency: 'daily', priority: 1.0 },
-    { url: `${baseUrl}/portal/free/`, lastModified: '2026-12-15', changeFrequency: 'daily', priority: 0.9 },
-    { url: `${baseUrl}/portal/premium/`, lastModified: '2026-12-15', changeFrequency: 'weekly', priority: 0.9 },
-    { url: `${baseUrl}/subjects/`, lastModified: '2026-12-15', changeFrequency: 'weekly', priority: 0.9 },
+    { url: `${baseUrl}/`, lastModified: '2026-12-17', changeFrequency: 'daily', priority: 1.0 },
+    { url: `${baseUrl}/portal/free/`, lastModified: '2026-12-17', changeFrequency: 'daily', priority: 0.9 },
+    { url: `${baseUrl}/subjects/`, lastModified: '2026-12-17', changeFrequency: 'weekly', priority: 0.9 },
     { url: `${baseUrl}/levels/`, lastModified: '2026-12-14', changeFrequency: 'weekly', priority: 0.8 },
     { url: `${baseUrl}/about/`, lastModified: '2026-12-14', changeFrequency: 'monthly', priority: 0.7 },
     { url: `${baseUrl}/contact/`, lastModified: '2026-12-14', changeFrequency: 'monthly', priority: 0.7 },

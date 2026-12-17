@@ -156,7 +156,6 @@ export function QuizProvider({ children }) {
   }, [state, hydrated]);
 
   const hiddenIds = new Set(state.deletedQuestionIds || []);
-  const canSeePremium = Boolean(accessContext.isPremium || accessContext.isAdmin);
   const canSeePending = Boolean(accessContext.isAdmin);
 
   const publishedSubjects = portalSubjects.filter((s) => s.status !== 'draft');
@@ -171,7 +170,7 @@ export function QuizProvider({ children }) {
       subCategory: q.subCategory || q.subject,
       ageGroup: q.ageGroup || 'All Ages',
       educationLevel: q.educationLevel || 'Competitive Exams',
-      accessTier: normalizeAccessTier(q.accessTier),
+      accessTier: 'both',
       approvalStatus: q.approvalStatus || 'approved',
     };
   });
@@ -184,35 +183,24 @@ export function QuizProvider({ children }) {
       subCategory: q.subCategory || q.subject,
       ageGroup: q.ageGroup || 'All Ages',
       educationLevel: q.educationLevel || 'Competitive Exams',
-      accessTier: 'free',
+      accessTier: 'both',
       approvalStatus: 'approved',
     };
   });
 
-  const starterPremium = canSeePremium ? INITIAL_PREMIUM_QUESTIONS : [];
+  const starterExtra = INITIAL_PREMIUM_QUESTIONS.map((q) => ({ ...q, accessTier: 'both', approvalStatus: 'approved' }));
 
-  const mergedQuestions = [...normalizedCustom, ...starterFree, ...starterPremium]
+  const mergedQuestions = [...normalizedCustom, ...starterFree, ...starterExtra]
     .filter((q) => !hiddenIds.has(q.id))
     .filter((q) => accessContext.isAdmin || !draftSubjectNames.has(normalizeSubjectName(q.mainCategory)));
 
-  const freeQuestions = mergedQuestions.filter(
-    (q) => q.approvalStatus === 'approved' && isQuestionAccessibleToFree(q, portalSubjects)
-  );
-  const premiumQuestions = canSeePremium
-    ? mergedQuestions.filter(
-        (q) =>
-          q.approvalStatus === 'approved' &&
-          (q.accessTier === 'both' || !isQuestionAccessibleToFree(q, portalSubjects))
-      )
-    : [];
+  // All approved questions & subjects are open to every visitor
+  const allQuestions = mergedQuestions.filter((q) => q.approvalStatus === 'approved');
+  const freeQuestions = allQuestions;
+  const premiumQuestions = allQuestions;
   const pendingReviewQuestions = canSeePending
     ? mergedQuestions.filter((q) => q.approvalStatus === 'pending')
     : [];
-
-  // Verified Premium / Admin gets complete approved bank (both Free + Premium subjects & questions)
-  const allQuestions = canSeePremium
-    ? mergedQuestions.filter((q) => q.approvalStatus === 'approved')
-    : freeQuestions;
   const levelInfo = getLevelInfo(state.points);
 
   function answerQuestion(question, selectedIndex) {
@@ -403,7 +391,7 @@ export function QuizProvider({ children }) {
         return { ...prev, customQuestions: nextCustom };
       }
       // Editing a built-in starter question: clone into customQuestions & hide original ID
-      const orig = INITIAL_QUESTIONS.find((q) => q.id === id);
+      const orig = INITIAL_QUESTIONS.find((q) => q.id === id) || INITIAL_PREMIUM_QUESTIONS.find((q) => q.id === id);
       if (!orig) return prev;
       hideOriginalId = id;
       savedCopy = {
@@ -435,9 +423,10 @@ export function QuizProvider({ children }) {
     setState((prev) => ({
       ...prev,
       customQuestions: prev.customQuestions.filter((q) => q.id !== id),
-      deletedQuestionIds: INITIAL_QUESTIONS.some((q) => q.id === id)
-        ? [...(prev.deletedQuestionIds || []), id]
-        : prev.deletedQuestionIds || [],
+      deletedQuestionIds:
+        INITIAL_QUESTIONS.some((q) => q.id === id) || INITIAL_PREMIUM_QUESTIONS.some((q) => q.id === id)
+          ? [...(prev.deletedQuestionIds || []), id]
+          : prev.deletedQuestionIds || [],
     }));
     fetch(`/api/questions?id=${encodeURIComponent(id)}`, {
       method: 'DELETE',

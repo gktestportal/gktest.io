@@ -5,28 +5,21 @@ import Link from 'next/link';
 import {
   ArrowLeft,
   ArrowRight,
-  Award,
   BookOpen,
   Bookmark,
   CheckCircle2,
-  Crown,
-  Flame,
-  GraduationCap,
   Layers,
   RotateCcw,
   Search,
   Sparkles,
-  Target,
   Timer,
   Trophy,
   Zap,
 } from 'lucide-react';
 import {
-  AGE_GROUPS,
   CATEGORY_TREE,
   DIFFICULTY_LEVELS,
   DIFFICULTY_POINTS,
-  EDUCATION_LEVELS,
   LEVELS,
   MAIN_CATEGORIES,
 } from '@/data/questions';
@@ -36,7 +29,6 @@ import { trackQuizStart } from '@/lib/analyticsStore';
 export default function PublicHomeView({ previewMode = false }) {
   const {
     allQuestions,
-    freeQuestions,
     publishedSubjects,
     points,
     solvedIds,
@@ -54,8 +46,6 @@ export default function PublicHomeView({ previewMode = false }) {
   const [mainCategory, setMainCategory] = useState('All Categories');
   const [subCategory, setSubCategory] = useState('All Sub-Categories');
   const [difficulty, setDifficulty] = useState('All');
-  const [ageGroup, setAgeGroup] = useState('All Ages');
-  const [educationLevel, setEducationLevel] = useState('All Levels');
   const [search, setSearch] = useState('');
   const [currentIdx, setCurrentIdx] = useState(0);
   const [selectedOpt, setSelectedOpt] = useState(null);
@@ -74,8 +64,7 @@ export default function PublicHomeView({ previewMode = false }) {
     } catch (_) {}
   }, [previewMode]);
 
-  // In Admin Public View preview, simulate exactly what public/free visitors see
-  const publicPool = previewMode ? freeQuestions : allQuestions;
+  const publicPool = allQuestions;
 
   const availableSubCategories = useMemo(() => {
     if (mainCategory !== 'All Categories' && CATEGORY_TREE[mainCategory]) {
@@ -107,8 +96,6 @@ export default function PublicHomeView({ previewMode = false }) {
           return false;
         }
       }
-      if (ageGroup !== 'All Ages' && q.ageGroup && q.ageGroup !== 'All Ages' && q.ageGroup !== ageGroup) return false;
-      if (educationLevel !== 'All Levels' && q.educationLevel && q.educationLevel !== 'All Levels' && q.educationLevel !== educationLevel) return false;
       if (search.trim()) {
         const s = search.trim().toLowerCase();
         const hay = `${q.question} ${q.mainCategory || ''} ${q.subCategory || ''} ${q.subject || ''} ${q.exam || ''} ${q.explanation || ''}`.toLowerCase();
@@ -116,13 +103,13 @@ export default function PublicHomeView({ previewMode = false }) {
       }
       return true;
     });
-  }, [publicPool, mode, mainCategory, subCategory, difficulty, ageGroup, educationLevel, search, bookmarkedIds]);
+  }, [publicPool, mode, mainCategory, subCategory, difficulty, search, bookmarkedIds]);
 
   useEffect(() => {
     setCurrentIdx(0);
     setSelectedOpt(null);
     setFeedback(null);
-  }, [mode, mainCategory, subCategory, difficulty, ageGroup, educationLevel, search]);
+  }, [mode, mainCategory, subCategory, difficulty, search]);
 
   useEffect(() => {
     if (!sprintActive) return;
@@ -226,24 +213,24 @@ export default function PublicHomeView({ previewMode = false }) {
             </p>
             <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
               <a href="#quiz-arena" className="btn btn-primary">
-                <Zap size={16} /> Start Practising MCQs
+                <Zap size={16} /> Start Quiz
               </a>
               <Link href="/portal/free/" className="btn btn-secondary">
-                <BookOpen size={16} /> Open Free Portal
+                <BookOpen size={16} /> Mock Tests
               </Link>
               <Link href="/subjects/" className="btn btn-secondary">
-                <Layers size={16} /> Explore All Subjects
+                <Layers size={16} /> All Subjects
               </Link>
             </div>
             <div className="hero-trust-row">
               <span className="hero-trust-item">
-                <Layers size={15} color="#2563eb" /> {publishedSubjects.length} Unified Subjects
+                <Layers size={15} color="#2563eb" /> {publishedSubjects.length} Open Subjects
               </span>
               <span className="hero-trust-item">
-                <Trophy size={15} color="#d97706" /> 7 Progressive Levels
+                <Trophy size={15} color="#d97706" /> 7 XP Levels
               </span>
               <span className="hero-trust-item">
-                <CheckCircle2 size={15} color="#10b981" /> Instant Explanations
+                <CheckCircle2 size={15} color="#10b981" /> Instant Solutions
               </span>
             </div>
           </div>
@@ -302,247 +289,55 @@ export default function PublicHomeView({ previewMode = false }) {
         </div>
       </section>
 
-      {/* SECTION 2: THREE ATTRACTIVE HOME CARDS (FREE PAGE, PREMIUM PAGE, LEVEL ROADMAP) */}
-      <section style={{ padding: '38px 0 18px' }} aria-label="GK India Academy Core Portals and Level Roadmap">
-        <div className="container">
-          <div style={{ textAlign: 'center', marginBottom: 24 }}>
-            <span className="pill" style={{ background: '#eff6ff', color: '#1d4ed8', fontWeight: 800, marginBottom: 8 }}>
-              CHOOSE HOW YOU LEARN &amp; LEVEL UP
-            </span>
-            <h2 style={{ fontSize: 'clamp(1.45rem, 2.6vw, 2rem)', margin: '6px 0 6px' }}>
-              Start Free, Unlock Premium Mastery, or Climb All 7 Ranks
-            </h2>
-            <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: '0.95rem' }}>
-              Prepare Smart. Learn More. Succeed. Everything structured clearly for Indian competitive exams.
-            </p>
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(270px, 1fr))', gap: 20 }}>
-            {/* Box 1: Free Portal Card */}
-            <div
-              className="card"
-              style={{
-                padding: 24,
-                border: '1.5px solid #10b981',
-                background: 'linear-gradient(155deg, rgba(16, 185, 129, 0.06), rgba(37, 99, 235, 0.03))',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                gap: 16,
-              }}
-            >
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                  <span className="pill" style={{ background: '#ecfdf5', color: '#047857', fontWeight: 800 }}>
-                    <BookOpen size={13} /> FREE PAGE
-                  </span>
-                  <span style={{ fontWeight: 800, color: '#047857', fontSize: '0.92rem' }}>₹0 • Open Access</span>
-                </div>
-                <h3 style={{ fontSize: '1.3rem', margin: '0 0 8px' }}>Free Aspirant Portal</h3>
-                <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', margin: '0 0 12px', lineHeight: 1.55 }}>
-                  Build a rock-solid foundation every day without paying a rupee:
-                </p>
-                <ul style={{ margin: 0, paddingLeft: 18, fontSize: '0.86rem', color: 'var(--text-secondary)', display: 'grid', gap: 7 }}>
-                  <li>Curated Free MCQs across 12 core GK &amp; exam subjects</li>
-                  <li>Daily practice quota, basic mock tests &amp; Current Affairs</li>
-                  <li>Standard explanations, bookmarks &amp; free study notes</li>
-                </ul>
-              </div>
-              <Link href="/portal/free/" className="btn btn-primary" style={{ justifyContent: 'center', background: '#059669' }}>
-                <BookOpen size={16} /> Open Free Page <ArrowRight size={15} />
-              </Link>
-            </div>
-
-            {/* Box 2: Premium Portal Card */}
-            <div
-              className="card"
-              style={{
-                padding: 24,
-                border: '2px solid #f59e0b',
-                background: 'linear-gradient(155deg, rgba(245, 158, 11, 0.11), rgba(15, 39, 68, 0.05))',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                gap: 16,
-              }}
-            >
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                  <span className="pill" style={{ background: '#fef3c7', color: '#b45309', fontWeight: 800 }}>
-                    <Crown size={13} /> PREMIUM PAGE
-                  </span>
-                  <span style={{ fontWeight: 800, color: '#b45309', fontSize: '0.92rem' }}>From ₹199</span>
-                </div>
-                <h3 style={{ fontSize: '1.3rem', margin: '0 0 8px' }}>Premium Aspirant Portal</h3>
-                <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', margin: '0 0 12px', lineHeight: 1.55 }}>
-                  Serious exam edge powered by AI practice and specialized modules:
-                </p>
-                <ul style={{ margin: 0, paddingLeft: 18, fontSize: '0.86rem', color: 'var(--text-secondary)', display: 'grid', gap: 7 }}>
-                  <li>AI Question Studio + Unlimited custom topic generation</li>
-                  <li>All {publishedSubjects.length} subjects (incl. State Special GK, UPSC GS, Banking)</li>
-                  <li>Full-length timed mock exams, PYQs &amp; Interview Prep</li>
-                </ul>
-              </div>
-              <Link
-                href="/portal/premium/"
-                className="btn btn-primary"
-                style={{ justifyContent: 'center', background: 'linear-gradient(135deg, #f59e0b, #d97706)' }}
-              >
-                <Crown size={16} /> Open Premium Page <ArrowRight size={15} />
-              </Link>
-            </div>
-
-            {/* Box 3: Level Roadmap Card */}
-            <div
-              className="card"
-              style={{
-                padding: 24,
-                border: '1.5px solid #6366f1',
-                background: 'linear-gradient(155deg, rgba(99, 102, 241, 0.08), rgba(14, 165, 233, 0.04))',
-                display: 'flex',
-                flexDirection: 'column',
-                justifyContent: 'space-between',
-                gap: 16,
-              }}
-            >
-              <div>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-                  <span className="pill" style={{ background: '#eef2ff', color: '#4338ca', fontWeight: 800 }}>
-                    <Trophy size={13} /> LEVEL ROADMAP
-                  </span>
-                  <span style={{ fontWeight: 800, color: '#4338ca', fontSize: '0.92rem' }}>
-                    Lv.{levelInfo.current.level} ({points} XP)
-                  </span>
-                </div>
-                <h3 style={{ fontSize: '1.3rem', margin: '0 0 8px' }}>7-Level Rank Progression</h3>
-                <p style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', margin: '0 0 12px', lineHeight: 1.55 }}>
-                  Stay motivated with streaks, achievement badges, and XP milestones:
-                </p>
-                <div style={{ display: 'grid', gap: 6 }}>
-                  {LEVELS.slice(0, 4).map((lv) => {
-                    const reached = points >= lv.minPoints;
-                    return (
-                      <div
-                        key={lv.level}
-                        style={{
-                          display: 'flex',
-                          justifyContent: 'space-between',
-                          fontSize: '0.82rem',
-                          padding: '5px 10px',
-                          borderRadius: 8,
-                          background: reached ? 'rgba(99, 102, 241, 0.12)' : 'var(--surface)',
-                          fontWeight: reached ? 700 : 500,
-                        }}
-                      >
-                        <span>{lv.badge} Lv.{lv.level} {lv.title}</span>
-                        <span>{lv.minPoints}+ pts</span>
-                      </div>
-                    );
-                  })}
-                  <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#b45309', padding: '2px 4px' }}>
-                    👑 Up to Lv.7 Grandmaster Aspirant (1,200+ pts)
-                  </div>
-                </div>
-              </div>
-              <Link href="/levels/" className="btn btn-primary" style={{ justifyContent: 'center', background: '#4f46e5' }}>
-                <Trophy size={16} /> Open Level Roadmap <ArrowRight size={15} />
-              </Link>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* SECTION 3: SCROLL-DOWN SUBJECTS EXPLORER (ONE BY ONE) */}
+      {/* SECTION 2: ALL SUBJECTS EXPLORER (OPEN FOR EVERYONE) */}
       <section style={{ padding: '32px 0 18px' }} aria-label="Explore Subjects Section">
         <div className="container">
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12, marginBottom: 18 }}>
             <div>
-              <span className="pill" style={{ background: '#f0fdf4', color: '#15803d', fontWeight: 800, marginBottom: 6 }}>
-                COMPLETE SYLLABUS COVERAGE
-              </span>
               <h2 style={{ fontSize: 'clamp(1.35rem, 2.3vw, 1.85rem)', margin: 0 }}>
-                Subjects &amp; Specialised Study Tracks ({publishedSubjects.length})
+                Explore Subjects ({publishedSubjects.length})
               </h2>
             </div>
             <Link href="/subjects/" className="btn btn-secondary" style={{ fontSize: '0.86rem' }}>
-              View Full Subject Index <ArrowRight size={14} />
+              All Subjects <ArrowRight size={14} />
             </Link>
           </div>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(235px, 1fr))', gap: 14 }}>
-            {publishedSubjects.map((subj) => {
-              const isPrem = subj.accessLevel === 'premium';
-              const targetHref = isPrem ? '/portal/premium/' : '/portal/free/';
-              return (
-                <Link
-                  key={subj.id}
-                  href={targetHref}
-                  className="card"
-                  style={{
-                    padding: 16,
-                    textDecoration: 'none',
-                    border: isPrem ? '1px solid #fcd34d' : '1px solid var(--border)',
-                    display: 'flex',
-                    flexDirection: 'column',
-                    justifyContent: 'space-between',
-                    gap: 8,
-                  }}
-                >
-                  <div>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                      <span style={{ fontSize: '1.35rem' }}>{subj.icon || catIcons[subj.name] || '📘'}</span>
-                      <span
-                        className="pill"
-                        style={{
-                          fontSize: '0.68rem',
-                          fontWeight: 800,
-                          background: isPrem ? '#fef3c7' : '#ecfdf5',
-                          color: isPrem ? '#b45309' : '#047857',
-                        }}
-                      >
-                        {isPrem ? '🔒 PREMIUM' : 'FREE'}
-                      </span>
-                    </div>
-                    <h3 style={{ margin: '0 0 4px', fontSize: '1rem', color: 'var(--text-strong)' }}>{subj.name}</h3>
-                    <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
-                      {subj.description}
-                    </p>
+            {publishedSubjects.map((subj) => (
+              <Link
+                key={subj.id}
+                href={`/portal/free/?subject=${encodeURIComponent(subj.name)}`}
+                className="card"
+                style={{
+                  padding: 16,
+                  textDecoration: 'none',
+                  border: '1px solid var(--border)',
+                  display: 'flex',
+                  flexDirection: 'column',
+                  justifyContent: 'space-between',
+                  gap: 8,
+                }}
+              >
+                <div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <span style={{ fontSize: '1.35rem' }}>{subj.icon || catIcons[subj.name] || '📘'}</span>
                   </div>
-                  <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--blue-accent)' }}>
-                    {(subj.topics || []).length} topics →
-                  </div>
-                </Link>
-              );
-            })}
+                  <h3 style={{ margin: '0 0 4px', fontSize: '1rem', color: 'var(--text-strong)' }}>{subj.name}</h3>
+                  <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.45 }}>
+                    {subj.description}
+                  </p>
+                </div>
+                <div style={{ fontSize: '0.76rem', fontWeight: 700, color: 'var(--blue-accent)' }}>
+                  {(subj.topics || []).length} topics →
+                </div>
+              </Link>
+            ))}
           </div>
         </div>
       </section>
 
-      {/* SECTION 4: TARGET EXAMS & PLATFORM ESSENTIALS */}
-      <section style={{ padding: '24px 0 12px' }} aria-label="Target Competitive Exams">
-        <div className="container">
-          <div className="card" style={{ padding: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 18 }}>
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 6 }}>
-                <GraduationCap size={20} color="#2563eb" />
-                <h2 style={{ margin: 0, fontSize: '1.25rem' }}>Target Examinations Covered</h2>
-              </div>
-              <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
-                Structured practice for UPSC Civil Services, SSC CGL/CHSL, RRB Railways, IBPS/SBI Banking, State PSCs &amp; TET.
-              </p>
-            </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-              {['UPSC CSE & IAS', 'SSC CGL / CHSL', 'RRB NTPC / JE', 'IBPS / SBI PO', 'State PSC & OPSC', 'CTET / State TET'].map((ex) => (
-                <span key={ex} className="pill" style={{ fontWeight: 700, background: 'var(--blue-soft)', color: 'var(--blue-accent)' }}>
-                  <Target size={12} /> {ex}
-                </span>
-              ))}
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* SECTION 5: INTERACTIVE QUIZ ARENA (SCROLL DOWN) */}
+      {/* SECTION 3: INTERACTIVE QUIZ ARENA */}
       <section className="arena-section" id="quiz-arena">
         <div className="container">
           <div style={{ marginBottom: 14 }}>
@@ -585,13 +380,13 @@ export default function PublicHomeView({ previewMode = false }) {
 
           <div className="mode-tabs" role="tablist">
             <button type="button" className={`mode-btn ${mode === 'practice' ? 'active' : ''}`} onClick={() => setMode('practice')}>
-              <CheckCircle2 size={16} /> Practice Mode ({publicPool.length})
+              <CheckCircle2 size={16} /> Practice ({publicPool.length})
             </button>
             <button type="button" className={`mode-btn ${mode === 'sprint' ? 'active' : ''}`} onClick={() => setMode('sprint')}>
-              <Timer size={16} /> 1-Minute Rapid Sprint
+              <Timer size={16} /> Rapid Sprint
             </button>
             <button type="button" className={`mode-btn ${mode === 'saved' ? 'active' : ''}`} onClick={() => setMode('saved')}>
-              <Bookmark size={16} /> Saved MCQs ({bookmarkedIds.length})
+              <Bookmark size={16} /> Saved ({bookmarkedIds.length})
             </button>
           </div>
 
@@ -643,16 +438,6 @@ export default function PublicHomeView({ previewMode = false }) {
                     <option key={d} value={d}>{d} (+{DIFFICULTY_POINTS[d]} pts)</option>
                   ))}
                 </select>
-                <select className="filter-select" value={ageGroup} onChange={(e) => setAgeGroup(e.target.value)} aria-label="Filter by Age Group">
-                  {AGE_GROUPS.map((ag) => (
-                    <option key={ag} value={ag}>{ag}</option>
-                  ))}
-                </select>
-                <select className="filter-select" value={educationLevel} onChange={(e) => setEducationLevel(e.target.value)} aria-label="Filter by Education Level">
-                  {EDUCATION_LEVELS.map((ed) => (
-                    <option key={ed} value={ed}>{ed}</option>
-                  ))}
-                </select>
               </form>
 
               {currentQ ? (
@@ -668,9 +453,8 @@ export default function PublicHomeView({ previewMode = false }) {
                       <span className="q-pill diff">
                         {currentQ.difficulty} (+{DIFFICULTY_POINTS[currentQ.difficulty] || 10} pts)
                       </span>
-                      {currentQ.educationLevel && <span className="q-pill exam">{currentQ.educationLevel}</span>}
                       <span className="q-pill exam">
-                        Question {currentIdx + 1} of {filteredQuestions.length}
+                        Q {currentIdx + 1} / {filteredQuestions.length}
                       </span>
                     </div>
 
@@ -736,7 +520,7 @@ export default function PublicHomeView({ previewMode = false }) {
                       <ArrowLeft size={16} /> Previous
                     </button>
                     <button type="button" className="btn btn-primary" onClick={nextQuestion}>
-                      Next Question <ArrowRight size={16} />
+                      Next <ArrowRight size={16} />
                     </button>
                   </div>
                 </div>
@@ -756,12 +540,10 @@ export default function PublicHomeView({ previewMode = false }) {
                       setMainCategory('All Categories');
                       setSubCategory('All Sub-Categories');
                       setDifficulty('All');
-                      setAgeGroup('All Ages');
-                      setEducationLevel('All Levels');
                       setSearch('');
                     }}
                   >
-                    <RotateCcw size={16} /> Show All Questions
+                    <RotateCcw size={16} /> Show All
                   </button>
                 </div>
               )}
@@ -827,43 +609,6 @@ export default function PublicHomeView({ previewMode = false }) {
             </div>
           )}
 
-          {/* SECTION 6: PLATFORM FEATURES & LEVEL-UP CTA BANNER */}
-          <div className="feature-grid">
-            <div className="feature-card">
-              <div className="feature-icon-box" style={{ background: 'var(--blue-soft)', color: 'var(--blue-accent)' }}>
-                <Zap size={22} />
-              </div>
-              <h3 style={{ fontSize: '1.08rem', color: 'var(--text-strong)', marginBottom: 6 }}>
-                Earn XP &amp; Streak Bonuses
-              </h3>
-              <p style={{ fontSize: '0.88rem', color: 'var(--text-body)' }}>
-                Score +10 to +35 points per solved MCQ depending on difficulty, plus +5 bonus points on 3+ answer streaks.
-              </p>
-            </div>
-            <div className="feature-card">
-              <div className="feature-icon-box" style={{ background: 'var(--gold-soft)', color: '#d97706' }}>
-                <Timer size={22} />
-              </div>
-              <h3 style={{ fontSize: '1.08rem', color: 'var(--text-strong)', marginBottom: 6 }}>
-                1-Minute Rapid Sprint
-              </h3>
-              <p style={{ fontSize: '0.88rem', color: 'var(--text-body)' }}>
-                Challenge your exam speed against a live 60-second countdown and collect speed bonus points after every sprint.
-              </p>
-            </div>
-            <div className="feature-card">
-              <div className="feature-icon-box" style={{ background: 'var(--green-soft)', color: '#10b981' }}>
-                <Award size={22} />
-              </div>
-              <h3 style={{ fontSize: '1.08rem', color: 'var(--text-strong)', marginBottom: 6 }}>
-                All Ages &amp; Exam Levels
-              </h3>
-              <p style={{ fontSize: '0.88rem', color: 'var(--text-body)' }}>
-                Practice Free or unlock Premium across UPSC, SSC, Banking, State Special GK, Teaching, Science &amp; Reasoning.
-              </p>
-            </div>
-          </div>
-
           <div className="roadmap-banner">
             <div>
               <div style={{ fontSize: '0.78rem', fontWeight: 800, color: '#fbbf24', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 4 }}>
@@ -882,7 +627,7 @@ export default function PublicHomeView({ previewMode = false }) {
               </div>
             </div>
             <Link href="/levels/" className="btn btn-gold">
-              <Trophy size={16} /> Explore All 7 Levels
+              <Trophy size={16} /> View Levels
             </Link>
           </div>
         </div>

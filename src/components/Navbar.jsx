@@ -526,7 +526,7 @@ export default function Navbar() {
                 required
               />
               <button type="submit" className="btn btn-gold" disabled={subLoading}>
-                <CheckCircle2 size={16} /> {subLoading ? 'Subscribing...' : 'Subscribe Free'}
+                <CheckCircle2 size={16} /> {subLoading ? 'Saving...' : 'Subscribe'}
               </button>
             </form>
           </div>
@@ -558,7 +558,7 @@ export default function Navbar() {
               Awesome progress! Keep solving MCQs and maintain your streak to reach the top rank.
             </p>
             <button type="button" className="btn btn-gold" onClick={dismissLevelUp} style={{ width: '100%' }}>
-              Keep Solving &amp; Earning Points
+              Keep Practising
             </button>
           </div>
         </div>

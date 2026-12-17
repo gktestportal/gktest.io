@@ -142,7 +142,7 @@ export function signupWelcomeTemplate({ name = 'Aspirant', email = '', targetExa
   return {
     subject: `🎓 Welcome to GK India Academy, ${name}!`,
     html: wrapBrandEmail({
-      preheader: 'Your free GK India Academy aspirant account is ready.',
+      preheader: 'Your GK India Academy aspirant account is ready.',
       badge: 'NEW ASPIRANT SIGNUP',
       heading: `Welcome aboard, ${name}!`,
       bodyHtml: `
