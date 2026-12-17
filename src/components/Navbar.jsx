@@ -7,6 +7,7 @@ import { Bell, BookOpen, CheckCircle2, ChevronDown, Flame, GraduationCap, Menu, 
 import { useQuiz } from '@/context/QuizContext';
 import { CATEGORY_TREE, MAIN_CATEGORIES } from '@/data/questions';
 import {
+  ADMIN_TAB_EVENT,
   getCurrentUserRole,
   getTopAdminButtons,
   getTopNavLinks,
@@ -98,6 +99,7 @@ export default function Navbar() {
   function handleSearchNavigate(url) {
     setSearchOpen(false);
     setMenuOpen(false);
+    window.dispatchEvent(new CustomEvent(ADMIN_TAB_EVENT, { detail: { forcePractice: true } }));
     router.push(url);
   }
 
@@ -151,9 +153,10 @@ export default function Navbar() {
           <nav className="nav-links" aria-label="Main Navigation">
             {navItems.map((item) => {
               const hasChildren = Array.isArray(item.children) && item.children.length > 0;
+              const cleanHref = item.href.split('?')[0].split('#')[0];
               const active =
-                pathname === item.href ||
-                (item.href !== '/' && pathname?.startsWith(item.href.replace(/\/$/, ''))) ||
+                pathname === cleanHref ||
+                (cleanHref !== '/' && pathname?.startsWith(cleanHref.replace(/\/$/, ''))) ||
                 (hasChildren && item.children.some((c) => pathname?.startsWith(c.href.replace(/\/$/, '')) && c.href !== '/'));
 
               if (hasChildren) {
@@ -207,9 +210,14 @@ export default function Navbar() {
 
               return (
                 <Link
-                  key={item.href}
+                  key={item.id || item.href}
                   href={item.href}
                   className={`nav-link ${active ? 'active' : ''}`}
+                  onClick={() => {
+                    if (item.id === 'practice') {
+                      window.dispatchEvent(new CustomEvent(ADMIN_TAB_EVENT, { detail: { forcePractice: true } }));
+                    }
+                  }}
                 >
                   {item.label}
                 </Link>
@@ -343,10 +351,15 @@ export default function Navbar() {
               }
               return (
                 <Link
-                  key={item.href}
+                  key={item.id || item.href}
                   href={item.href}
                   className="nav-link"
-                  onClick={() => setMenuOpen(false)}
+                  onClick={() => {
+                    setMenuOpen(false);
+                    if (item.id === 'practice') {
+                      window.dispatchEvent(new CustomEvent(ADMIN_TAB_EVENT, { detail: { forcePractice: true } }));
+                    }
+                  }}
                   style={{ padding: '6px 0' }}
                 >
                   {item.label}

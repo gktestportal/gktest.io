@@ -16,17 +16,34 @@ export default function HomePage() {
 
   useEffect(() => {
     const syncRole = () => setUserRole(getCurrentUserRole());
+    const syncPracticeParam = () => {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        if (
+          params.get('practice') === '1' ||
+          params.has('category') ||
+          params.has('topic') ||
+          params.has('search')
+        ) {
+          setPreviewPublic(true);
+        }
+      } catch (_) {}
+    };
     const onAdminTab = (ev) => {
       if (ev?.detail?.forceDashboard) setPreviewPublic(false);
+      if (ev?.detail?.forcePractice) setPreviewPublic(true);
     };
     syncRole();
+    syncPracticeParam();
     window.addEventListener(ROLE_CHANGED_EVENT, syncRole);
     window.addEventListener('storage', syncRole);
     window.addEventListener(ADMIN_TAB_EVENT, onAdminTab);
+    window.addEventListener('popstate', syncPracticeParam);
     return () => {
       window.removeEventListener(ROLE_CHANGED_EVENT, syncRole);
       window.removeEventListener('storage', syncRole);
       window.removeEventListener(ADMIN_TAB_EVENT, onAdminTab);
+      window.removeEventListener('popstate', syncPracticeParam);
     };
   }, []);
 
