@@ -133,7 +133,7 @@ export default function SubjectsPage() {
                     {cat.subcategories.map((sub) => (
                       <Link
                         key={sub}
-                        href={`/?category=${encodeURIComponent(cat.name)}&topic=${encodeURIComponent(sub)}#quiz-arena`}
+                        href={`/practice/?category=${encodeURIComponent(cat.name)}&topic=${encodeURIComponent(sub)}#quiz-arena`}
                         className="cat-chip"
                         style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.8rem' }}
                       >

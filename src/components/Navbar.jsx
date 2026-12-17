@@ -390,7 +390,7 @@ export default function Navbar() {
               onSubmit={(e) => {
                 e.preventDefault();
                 if (globalQuery.trim()) {
-                  handleSearchNavigate(`/?search=${encodeURIComponent(globalQuery.trim())}#quiz-arena`);
+                  handleSearchNavigate(`/practice/?search=${encodeURIComponent(globalQuery.trim())}#quiz-arena`);
                 }
               }}
               style={{ display: 'flex', gap: 8, marginBottom: 16 }}
@@ -419,7 +419,7 @@ export default function Navbar() {
                       key={cat}
                       type="button"
                       className="cat-chip"
-                      onClick={() => handleSearchNavigate(`/?category=${encodeURIComponent(cat)}#quiz-arena`)}
+                      onClick={() => handleSearchNavigate(`/practice/?category=${encodeURIComponent(cat)}#quiz-arena`)}
                     >
                       {cat}
                     </button>
@@ -441,7 +441,7 @@ export default function Navbar() {
                       className="q-pill subj"
                       style={{ border: '1px solid var(--border)', cursor: 'pointer' }}
                       onClick={() =>
-                        handleSearchNavigate(`/?category=${encodeURIComponent(t.cat)}&topic=${encodeURIComponent(t.sub)}#quiz-arena`)
+                        handleSearchNavigate(`/practice/?category=${encodeURIComponent(t.cat)}&topic=${encodeURIComponent(t.sub)}#quiz-arena`)
                       }
                     >
                       {t.cat} › {t.sub}
@@ -467,7 +467,7 @@ export default function Navbar() {
                       type="button"
                       onClick={() =>
                         handleSearchNavigate(
-                          `/?category=${encodeURIComponent(m.mainCategory)}&topic=${encodeURIComponent(m.subCategory)}&search=${encodeURIComponent(m.question.slice(0, 32))}#quiz-arena`
+                          `/practice/?category=${encodeURIComponent(m.mainCategory)}&topic=${encodeURIComponent(m.subCategory)}&search=${encodeURIComponent(m.question.slice(0, 32))}#quiz-arena`
                         )
                       }
                       style={{

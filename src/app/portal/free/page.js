@@ -26,7 +26,6 @@ import {
   INDIAN_EXAMS,
   INDIAN_STATES,
   INDIAN_UNION_TERRITORIES,
-  PORTAL_DIFFICULTIES,
 } from '@/data/premiumResources';
 import { useQuiz } from '@/context/QuizContext';
 import { fetchPortalResources } from '@/lib/portalStore';
@@ -53,7 +52,6 @@ export default function PracticeHubPage() {
   const [topicFilter, setTopicFilter] = useState('All Sub-Subjects');
   const [stateFilter, setStateFilter] = useState('All States & UTs');
   const [examFilter, setExamFilter] = useState('All Indian Exams');
-  const [difficultyFilter, setDifficultyFilter] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [currentIdx, setCurrentIdx] = useState(0);
   const [selectedOpt, setSelectedOpt] = useState(null);
@@ -159,17 +157,16 @@ export default function PracticeHubPage() {
       subSubject: topicFilter,
       stateName: stateFilter,
       examName: examFilter,
-      difficulty: difficultyFilter,
       search: searchQuery,
     });
-  }, [allQuestions, practiceTrack, subjectFilter, topicFilter, stateFilter, examFilter, difficultyFilter, searchQuery]);
+  }, [allQuestions, practiceTrack, subjectFilter, topicFilter, stateFilter, examFilter, searchQuery]);
 
   useEffect(() => {
     if (practiceAutoRef.current) clearTimeout(practiceAutoRef.current);
     setCurrentIdx(0);
     setSelectedOpt(null);
     setFeedback(null);
-  }, [practiceTrack, subjectFilter, topicFilter, stateFilter, examFilter, difficultyFilter, searchQuery]);
+  }, [practiceTrack, subjectFilter, topicFilter, stateFilter, examFilter, searchQuery]);
 
   const activeQ = filteredQuestions[currentIdx] || null;
   const accuracy = solvedIds.length > 0 ? Math.round((correctIds.length / solvedIds.length) * 100) : 0;
@@ -978,13 +975,6 @@ export default function PracticeHubPage() {
                     ))}
                   </select>
                 )}
-
-                <select className="filter-select" value={difficultyFilter} onChange={(e) => setDifficultyFilter(e.target.value)}>
-                  <option value="All">All Difficulties</option>
-                  {PORTAL_DIFFICULTIES.map((d) => (
-                    <option key={d} value={d}>{d}</option>
-                  ))}
-                </select>
               </div>
 
               {practiceTrack === 'subject' && selectedSubjectObj && topicsForSelected.length > 0 && (

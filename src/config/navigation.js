@@ -10,7 +10,7 @@ export const ADMIN_TAB_EVENT = 'gktest:admin-tab';
  */
 export const NAVIGATION_CONFIG = [
   // Top header concise 1-2 word links
-  { id: 'practice', href: '/?practice=1#quiz-arena', label: 'Practice', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
+  { id: 'practice', href: '/practice/', label: 'Practice', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
   { id: 'mocks', href: '/portal/free/', label: 'Mock Tests', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
   { id: 'about', href: '/about/', label: 'About', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
   { id: 'contact', href: '/contact/', label: 'Contact', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
