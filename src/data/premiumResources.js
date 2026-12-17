@@ -146,27 +146,139 @@ export const DEFAULT_UNIFIED_SUBJECTS = [
   })),
 ];
 
-export const INDIAN_STATES_AND_UTS = [
-  'All States & UTs',
-  'Odisha',
-  'Uttar Pradesh',
+export const INDIAN_STATES = [
+  'Andhra Pradesh',
+  'Arunachal Pradesh',
+  'Assam',
   'Bihar',
-  'Maharashtra',
-  'Rajasthan',
-  'Madhya Pradesh',
+  'Chhattisgarh',
+  'Goa',
   'Gujarat',
-  'West Bengal',
-  'Tamil Nadu',
+  'Haryana',
+  'Himachal Pradesh',
+  'Jharkhand',
   'Karnataka',
   'Kerala',
-  'Andhra Pradesh',
+  'Madhya Pradesh',
+  'Maharashtra',
+  'Manipur',
+  'Meghalaya',
+  'Mizoram',
+  'Nagaland',
+  'Odisha',
+  'Punjab',
+  'Rajasthan',
+  'Sikkim',
+  'Tamil Nadu',
   'Telangana',
-  'Assam & North-East',
-  'Delhi (NCT)',
-  'Jammu & Kashmir',
-  'Ladakh',
-  'Other States / UTs',
+  'Tripura',
+  'Uttar Pradesh',
+  'Uttarakhand',
+  'West Bengal',
 ];
+
+export const INDIAN_UNION_TERRITORIES = [
+  'Andaman and Nicobar Islands',
+  'Chandigarh',
+  'Dadra and Nagar Haveli and Daman and Diu',
+  'Delhi (NCT)',
+  'Jammu and Kashmir',
+  'Ladakh',
+  'Lakshadweep',
+  'Puducherry',
+];
+
+export const INDIAN_STATES_AND_UTS = [
+  'All States & UTs',
+  ...INDIAN_STATES,
+  ...INDIAN_UNION_TERRITORIES,
+];
+
+export const INDIAN_EXAMS = [
+  { id: 'all', label: 'All Indian Exams', keywords: [] },
+  { id: 'upsc', label: 'UPSC Civil Services (IAS / IPS)', keywords: ['upsc', 'ias', 'csat', 'prelims'] },
+  { id: 'ssc', label: 'SSC (CGL / CHSL / CPO / MTS)', keywords: ['ssc', 'cgl', 'chsl', 'cpo'] },
+  { id: 'rrb', label: 'Railway (RRB NTPC / Group D / JE)', keywords: ['rrb', 'railway', 'ntpc'] },
+  { id: 'banking', label: 'Banking & Insurance (IBPS / SBI / RBI)', keywords: ['ibps', 'sbi', 'rbi', 'banking', 'lic', 'niacl'] },
+  { id: 'state-psc', label: 'State PSC (OPSC / UPPSC / BPSC / RAS)', keywords: ['psc', 'opsc', 'ras', 'mpsc', 'jkpsc', 'uppsc', 'bpsc', 'osssc', 'ossc'] },
+  { id: 'teaching', label: 'Teaching (CTET / OTET / KVS / NET)', keywords: ['ctet', 'otet', 'tet', 'kvs', 'dsssb', 'teaching', 'tgt', 'pgt', 'net'] },
+  { id: 'defence', label: 'Defence (NDA / CDS / AFCAT)', keywords: ['defence', 'nda', 'cds', 'afcat', 'agniveer'] },
+  { id: 'engineering', label: 'Engineering & PSU (GATE / ESE / JE)', keywords: ['gate', 'ese', 'je', 'engineering'] },
+  { id: 'law', label: 'Law & Judiciary (CLAT / AILET / OJS)', keywords: ['clat', 'ailet', 'ojs', 'law'] },
+];
+
+export function matchQuestionState(q, stateName) {
+  if (!stateName || stateName === 'All States & UTs') return Boolean(q.stateTag || q.mainCategory === 'State Special GK');
+  const norm = stateName.toLowerCase();
+  const baseName = norm.replace(/\s*\([^)]*\)\s*/g, '').trim();
+  const tokens = baseName === 'dadra and nagar haveli and daman and diu'
+    ? ['dadra', 'daman', 'diu']
+    : baseName === 'andaman and nicobar islands'
+    ? ['andaman', 'nicobar']
+    : baseName === 'jammu and kashmir'
+    ? ['jammu', 'kashmir', 'jkpsc']
+    : [baseName];
+  if (q.stateTag && q.stateTag.toLowerCase() === norm) return true;
+  const hay = `${q.stateTag || ''} ${q.subject || ''} ${q.subCategory || ''} ${q.question || ''} ${q.explanation || ''}`.toLowerCase();
+  return tokens.some((t) => hay.includes(t));
+}
+
+export function matchQuestionExam(q, examLabel) {
+  if (!examLabel || examLabel === 'All Indian Exams') return true;
+  const cfg = INDIAN_EXAMS.find((e) => e.label === examLabel || e.id === examLabel);
+  const kws = cfg ? cfg.keywords : [examLabel.toLowerCase()];
+  if (kws.length === 0) return true;
+  const hay = `${q.exam || ''} ${q.mainCategory || ''} ${q.subCategory || ''} ${q.question || ''}`.toLowerCase();
+  return kws.some((kw) => hay.includes(kw));
+}
+
+export function filterQuestionsByTrack({
+  questions = [],
+  trackMode = 'subject', // 'subject' | 'state' | 'exam'
+  subject = 'All Subjects',
+  subSubject = 'All Sub-Subjects',
+  stateName = 'All States & UTs',
+  examName = 'All Indian Exams',
+  difficulty = 'All',
+  search = '',
+}) {
+  return questions.filter((q) => {
+    if (trackMode === 'subject') {
+      if (subject !== 'All Subjects' && subject !== 'All Categories' && q.mainCategory !== subject && q.subject !== subject) {
+        return false;
+      }
+      if (
+        subSubject !== 'All Sub-Subjects' &&
+        subSubject !== 'All Sub-Categories' &&
+        subSubject !== 'All Topics' &&
+        q.subCategory !== subSubject &&
+        q.subject !== subSubject
+      ) {
+        return false;
+      }
+    } else if (trackMode === 'state') {
+      if (!matchQuestionState(q, stateName)) return false;
+    } else if (trackMode === 'exam') {
+      if (!matchQuestionExam(q, examName)) return false;
+    }
+
+    if (difficulty && difficulty !== 'All') {
+      const d = q.difficulty || 'Simple';
+      if ((difficulty === 'Simple' || difficulty === 'Easy') && d !== 'Simple' && d !== 'Easy') return false;
+      if ((difficulty === 'Medium' || difficulty === 'Moderate') && d !== 'Medium' && d !== 'Moderate') return false;
+      if ((difficulty === 'Hard' || difficulty === 'Difficult') && d !== 'Hard' && d !== 'Difficult') return false;
+      if ((difficulty === 'Very Difficult' || difficulty === 'Advanced') && d !== 'Very Difficult' && d !== 'Advanced') return false;
+    }
+
+    if (search && search.trim()) {
+      const s = search.trim().toLowerCase();
+      const hay = `${q.question} ${q.mainCategory || ''} ${q.subCategory || ''} ${q.subject || ''} ${q.stateTag || ''} ${q.exam || ''} ${q.explanation || ''}`.toLowerCase();
+      if (!hay.includes(s)) return false;
+    }
+
+    return true;
+  });
+}
 
 export const PORTAL_DIFFICULTIES = ['Easy', 'Moderate', 'Difficult', 'Advanced'];
 
@@ -448,33 +560,36 @@ export const INITIAL_STUDY_MATERIALS = [
 
 export const INITIAL_MOCK_TESTS = [
   {
-    id: 'mock-free-1',
-    title: 'Daily GK Mini Mock (10 Questions)',
-    subject: 'General Knowledge',
+    id: 'mock-subject-all',
+    title: 'All-19 Subjects Master Mock (15 MCQs)',
+    subject: 'All Subjects',
+    mockType: 'Subject Wise',
     accessTier: 'open',
-    durationMinutes: 10,
+    durationMinutes: 15,
     isPyq: false,
-    yearLabel: '2026',
-    questionIds: ['q-1', 'q-2', 'q-3', 'q-4', 'q-5', 'q-6', 'q-7', 'q-8', 'q-9', 'q-10'],
+    yearLabel: 'Subject Wise',
+    questionIds: ['q-1', 'q-2', 'q-3', 'q-4', 'q-5', 'q-6', 'q-7', 'q-8', 'q-9', 'q-10', 'prem-1', 'prem-3', 'prem-5', 'ex-eng-1', 'ex-law-1'],
   },
   {
-    id: 'mock-prem-1',
-    title: 'Full-Length Analytical & State GK Mock',
-    subject: 'Advanced Mock Tests & Previous Year Papers',
+    id: 'mock-state-all',
+    title: 'All-India 28 States & 8 UTs Special Mock',
+    subject: 'State Special GK',
+    mockType: 'State Wise',
     accessTier: 'open',
-    durationMinutes: 20,
+    durationMinutes: 15,
     isPyq: false,
-    yearLabel: '2026 Series',
-    questionIds: ['prem-1', 'prem-3', 'prem-5', 'prem-7', 'prem-13', 'prem-14', 'prem-9', 'prem-10', 'prem-11', 'prem-12'],
+    yearLabel: 'State Wise',
+    questionIds: ['prem-7', 'prem-8', 'prem-13', 'st-ap-1', 'st-as-1', 'st-br-1', 'st-gj-1', 'st-ka-1', 'st-kl-1', 'st-mh-1', 'st-tn-1', 'st-up-1', 'ut-an-1', 'ut-dl-1', 'ut-la-1'],
   },
   {
-    id: 'mock-prem-pyq-1',
-    title: 'UPSC / State PSC / Banking Previous Year Sprint',
-    subject: 'UPSC Advanced General Studies',
+    id: 'mock-exam-india',
+    title: 'All-India Exams Mock (UPSC / SSC / RRB / Banking / Defence)',
+    subject: 'Indian Competitive Exams',
+    mockType: 'Exam Wise',
     accessTier: 'open',
     durationMinutes: 15,
     isPyq: true,
-    yearLabel: 'PYQ Selected',
-    questionIds: ['prem-7', 'prem-8', 'prem-9', 'prem-10', 'prem-11', 'q-1', 'q-11', 'q-13'],
+    yearLabel: 'Exam Wise',
+    questionIds: ['prem-9', 'prem-10', 'prem-11', 'prem-12', 'prem-2', 'prem-4', 'prem-6', 'ex-def-1', 'ex-def-2', 'ex-eng-1', 'ex-law-1', 'q-11', 'q-12', 'q-13'],
   },
 ];

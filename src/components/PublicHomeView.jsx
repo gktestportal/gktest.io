@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowLeft,
@@ -8,7 +8,9 @@ import {
   BookOpen,
   Bookmark,
   CheckCircle2,
+  GraduationCap,
   Layers,
+  MapPin,
   RotateCcw,
   Search,
   Sparkles,
@@ -17,12 +19,16 @@ import {
   Zap,
 } from 'lucide-react';
 import {
-  CATEGORY_TREE,
   DIFFICULTY_LEVELS,
   DIFFICULTY_POINTS,
   LEVELS,
-  MAIN_CATEGORIES,
 } from '@/data/questions';
+import {
+  INDIAN_EXAMS,
+  INDIAN_STATES,
+  INDIAN_UNION_TERRITORIES,
+  filterQuestionsByTrack,
+} from '@/data/premiumResources';
 import { useQuiz } from '@/context/QuizContext';
 import { trackQuizStart } from '@/lib/analyticsStore';
 
@@ -43,13 +49,23 @@ export default function PublicHomeView({ previewMode = false }) {
   } = useQuiz();
 
   const [mode, setMode] = useState('practice'); // 'practice' | 'sprint' | 'saved'
-  const [mainCategory, setMainCategory] = useState('All Categories');
-  const [subCategory, setSubCategory] = useState('All Sub-Categories');
+  const [trackMode, setTrackMode] = useState('subject'); // 'subject' | 'state' | 'exam'
+  const [mainCategory, setMainCategory] = useState('All Subjects');
+  const [subCategory, setSubCategory] = useState('All Sub-Subjects');
+  const [stateFilter, setStateFilter] = useState('All States & UTs');
+  const [examFilter, setExamFilter] = useState('All Indian Exams');
   const [difficulty, setDifficulty] = useState('All');
   const [search, setSearch] = useState('');
   const [currentIdx, setCurrentIdx] = useState(0);
   const [selectedOpt, setSelectedOpt] = useState(null);
   const [feedback, setFeedback] = useState(null);
+  const autoNextTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (autoNextTimerRef.current) clearTimeout(autoNextTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     if (previewMode) return;
@@ -58,7 +74,10 @@ export default function PublicHomeView({ previewMode = false }) {
       const cat = params.get('category');
       const topic = params.get('topic');
       const qSearch = params.get('search');
-      if (cat && CATEGORY_TREE[cat]) setMainCategory(cat);
+      if (cat) {
+        setTrackMode('subject');
+        setMainCategory(cat);
+      }
       if (topic) setSubCategory(topic);
       if (qSearch) setSearch(qSearch);
     } catch (_) {}
@@ -67,15 +86,18 @@ export default function PublicHomeView({ previewMode = false }) {
   const publicPool = allQuestions;
 
   const availableSubCategories = useMemo(() => {
-    if (mainCategory !== 'All Categories' && CATEGORY_TREE[mainCategory]) {
-      return CATEGORY_TREE[mainCategory];
+    if (mainCategory !== 'All Subjects') {
+      const subj = publishedSubjects.find((s) => s.name === mainCategory);
+      if (subj?.topics?.length) {
+        return subj.topics.map((t) => (typeof t === 'string' ? t : t.name));
+      }
     }
     const set = new Set();
-    publicPool.forEach((q) => {
-      if (q.subCategory) set.add(q.subCategory);
+    publishedSubjects.forEach((s) => {
+      (s.topics || []).forEach((t) => set.add(typeof t === 'string' ? t : t.name));
     });
     return Array.from(set);
-  }, [mainCategory, publicPool]);
+  }, [mainCategory, publishedSubjects]);
 
   const [sprintActive, setSprintActive] = useState(false);
   const [sprintDone, setSprintDone] = useState(false);
@@ -85,31 +107,25 @@ export default function PublicHomeView({ previewMode = false }) {
   const [sprintBonus, setSprintBonus] = useState(0);
 
   const filteredQuestions = useMemo(() => {
-    return publicPool.filter((q) => {
-      if (mode === 'saved' && !bookmarkedIds.includes(q.id)) return false;
-      if (mainCategory !== 'All Categories' && q.mainCategory !== mainCategory) return false;
-      if (subCategory !== 'All Sub-Categories' && q.subCategory !== subCategory && q.subject !== subCategory) return false;
-      if (difficulty !== 'All') {
-        if (difficulty === 'Simple') {
-          if (q.difficulty !== 'Simple' && q.difficulty !== 'Easy') return false;
-        } else if (q.difficulty !== difficulty) {
-          return false;
-        }
-      }
-      if (search.trim()) {
-        const s = search.trim().toLowerCase();
-        const hay = `${q.question} ${q.mainCategory || ''} ${q.subCategory || ''} ${q.subject || ''} ${q.exam || ''} ${q.explanation || ''}`.toLowerCase();
-        if (!hay.includes(s)) return false;
-      }
-      return true;
+    const basePool = mode === 'saved' ? publicPool.filter((q) => bookmarkedIds.includes(q.id)) : publicPool;
+    return filterQuestionsByTrack({
+      questions: basePool,
+      trackMode,
+      subject: mainCategory,
+      subSubject: subCategory,
+      stateName: stateFilter,
+      examName: examFilter,
+      difficulty,
+      search,
     });
-  }, [publicPool, mode, mainCategory, subCategory, difficulty, search, bookmarkedIds]);
+  }, [publicPool, mode, trackMode, mainCategory, subCategory, stateFilter, examFilter, difficulty, search, bookmarkedIds]);
 
   useEffect(() => {
+    if (autoNextTimerRef.current) clearTimeout(autoNextTimerRef.current);
     setCurrentIdx(0);
     setSelectedOpt(null);
     setFeedback(null);
-  }, [mode, mainCategory, subCategory, difficulty, search]);
+  }, [mode, trackMode, mainCategory, subCategory, stateFilter, examFilter, difficulty, search]);
 
   useEffect(() => {
     if (!sprintActive) return;
@@ -137,17 +153,21 @@ export default function PublicHomeView({ previewMode = false }) {
     setSelectedOpt(optIndex);
     const res = answerQuestion(currentQ, optIndex);
     setFeedback(res);
-  }
 
-  function nextQuestion() {
-    if (filteredQuestions.length === 0) return;
-    setCurrentIdx((i) => (i + 1) % filteredQuestions.length);
-    setSelectedOpt(null);
-    setFeedback(null);
+    if (autoNextTimerRef.current) clearTimeout(autoNextTimerRef.current);
+    const total = filteredQuestions.length;
+    if (total > 1) {
+      autoNextTimerRef.current = setTimeout(() => {
+        setCurrentIdx((i) => (i + 1) % total);
+        setSelectedOpt(null);
+        setFeedback(null);
+      }, 1200);
+    }
   }
 
   function prevQuestion() {
     if (filteredQuestions.length === 0) return;
+    if (autoNextTimerRef.current) clearTimeout(autoNextTimerRef.current);
     setCurrentIdx((i) => (i - 1 + filteredQuestions.length) % filteredQuestions.length);
     setSelectedOpt(null);
     setFeedback(null);
@@ -343,44 +363,80 @@ export default function PublicHomeView({ previewMode = false }) {
           <div style={{ marginBottom: 14 }}>
             <h2 style={{ fontSize: '1.45rem', margin: '0 0 4px' }}>Interactive MCQ Practice Arena</h2>
             <p style={{ margin: 0, fontSize: '0.9rem', color: 'var(--text-secondary)' }}>
-              Filter by category, topic, or difficulty—solve MCQs below or launch a 1-Minute Rapid Sprint.
+              Practice Subject Wise (all {publishedSubjects.length} subjects), State Wise (28 States &amp; 8 UTs), or Exam Wise (Indian Exams). Solving auto-loads the next question.
             </p>
           </div>
 
-          <div className="category-ribbon" role="region" aria-label="Browse by Category">
+          {/* 3-Type Practice Selector */}
+          <div className="mode-tabs" role="tablist" aria-label="Practice Track Type" style={{ marginBottom: 12 }}>
             <button
               type="button"
-              className={`cat-chip ${mainCategory === 'All Categories' ? 'active' : ''}`}
+              className={`mode-btn ${trackMode === 'subject' ? 'active' : ''}`}
               onClick={() => {
-                setMainCategory('All Categories');
-                setSubCategory('All Sub-Categories');
+                setTrackMode('subject');
                 setMode('practice');
               }}
             >
-              🌐 All Categories ({publicPool.length})
+              <BookOpen size={15} /> Subject Wise ({publishedSubjects.length})
             </button>
-            {MAIN_CATEGORIES.map((cat) => {
-              const catCount = publicPool.filter((q) => q.mainCategory === cat).length;
-              return (
-                <button
-                  key={cat}
-                  type="button"
-                  className={`cat-chip ${mainCategory === cat ? 'active' : ''}`}
-                  onClick={() => {
-                    setMainCategory(cat);
-                    setSubCategory('All Sub-Categories');
-                    setMode('practice');
-                  }}
-                >
-                  {catIcons[cat] || '📘'} {cat} {catCount > 0 ? `(${catCount})` : ''}
-                </button>
-              );
-            })}
+            <button
+              type="button"
+              className={`mode-btn ${trackMode === 'state' ? 'active' : ''}`}
+              onClick={() => {
+                setTrackMode('state');
+                setMode('practice');
+              }}
+            >
+              <MapPin size={15} /> State Wise (36)
+            </button>
+            <button
+              type="button"
+              className={`mode-btn ${trackMode === 'exam' ? 'active' : ''}`}
+              onClick={() => {
+                setTrackMode('exam');
+                setMode('practice');
+              }}
+            >
+              <GraduationCap size={15} /> Exam Wise
+            </button>
           </div>
+
+          {trackMode === 'subject' && (
+            <div className="category-ribbon" role="region" aria-label="Browse by Subject">
+              <button
+                type="button"
+                className={`cat-chip ${mainCategory === 'All Subjects' ? 'active' : ''}`}
+                onClick={() => {
+                  setMainCategory('All Subjects');
+                  setSubCategory('All Sub-Subjects');
+                  setMode('practice');
+                }}
+              >
+                🌐 All Subjects ({publicPool.length})
+              </button>
+              {publishedSubjects.map((subj) => {
+                const catCount = publicPool.filter((q) => q.mainCategory === subj.name || q.subject === subj.name).length;
+                return (
+                  <button
+                    key={subj.id}
+                    type="button"
+                    className={`cat-chip ${mainCategory === subj.name ? 'active' : ''}`}
+                    onClick={() => {
+                      setMainCategory(subj.name);
+                      setSubCategory('All Sub-Subjects');
+                      setMode('practice');
+                    }}
+                  >
+                    {subj.icon || catIcons[subj.name] || '📘'} {subj.name} {catCount > 0 ? `(${catCount})` : ''}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           <div className="mode-tabs" role="tablist">
             <button type="button" className={`mode-btn ${mode === 'practice' ? 'active' : ''}`} onClick={() => setMode('practice')}>
-              <CheckCircle2 size={16} /> Practice ({publicPool.length})
+              <CheckCircle2 size={16} /> Practice ({filteredQuestions.length})
             </button>
             <button type="button" className={`mode-btn ${mode === 'sprint' ? 'active' : ''}`} onClick={() => setMode('sprint')}>
               <Timer size={16} /> Rapid Sprint
@@ -403,7 +459,7 @@ export default function PublicHomeView({ previewMode = false }) {
                   <input
                     type="text"
                     className="filter-input"
-                    placeholder="Search subjects, topics, MCQs..."
+                    placeholder="Search MCQs, states, exams..."
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
                     aria-label="Search MCQs"
@@ -412,26 +468,56 @@ export default function PublicHomeView({ previewMode = false }) {
                     <Search size={15} />
                   </button>
                 </div>
-                <select
-                  className="filter-select"
-                  value={mainCategory}
-                  onChange={(e) => {
-                    setMainCategory(e.target.value);
-                    setSubCategory('All Sub-Categories');
-                  }}
-                  aria-label="Filter by Main Category"
-                >
-                  <option value="All Categories">All Categories</option>
-                  {MAIN_CATEGORIES.map((c) => (
-                    <option key={c} value={c}>{c}</option>
-                  ))}
-                </select>
-                <select className="filter-select" value={subCategory} onChange={(e) => setSubCategory(e.target.value)} aria-label="Filter by Sub-Category">
-                  <option value="All Sub-Categories">All Sub-Categories</option>
-                  {availableSubCategories.map((sc) => (
-                    <option key={sc} value={sc}>{sc}</option>
-                  ))}
-                </select>
+
+                {trackMode === 'subject' && (
+                  <>
+                    <select
+                      className="filter-select"
+                      value={mainCategory}
+                      onChange={(e) => {
+                        setMainCategory(e.target.value);
+                        setSubCategory('All Sub-Subjects');
+                      }}
+                      aria-label="Filter by Subject"
+                    >
+                      <option value="All Subjects">All {publishedSubjects.length} Subjects</option>
+                      {publishedSubjects.map((s) => (
+                        <option key={s.id} value={s.name}>{s.name}</option>
+                      ))}
+                    </select>
+                    <select className="filter-select" value={subCategory} onChange={(e) => setSubCategory(e.target.value)} aria-label="Filter by Sub-Subject">
+                      <option value="All Sub-Subjects">All Sub-Subjects</option>
+                      {availableSubCategories.map((sc) => (
+                        <option key={sc} value={sc}>{sc}</option>
+                      ))}
+                    </select>
+                  </>
+                )}
+
+                {trackMode === 'state' && (
+                  <select className="filter-select" value={stateFilter} onChange={(e) => setStateFilter(e.target.value)} aria-label="Filter by State or Union Territory">
+                    <option value="All States & UTs">All 28 States &amp; 8 UTs</option>
+                    <optgroup label="28 Indian States">
+                      {INDIAN_STATES.map((st) => (
+                        <option key={st} value={st}>{st}</option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="8 Union Territories">
+                      {INDIAN_UNION_TERRITORIES.map((ut) => (
+                        <option key={ut} value={ut}>{ut}</option>
+                      ))}
+                    </optgroup>
+                  </select>
+                )}
+
+                {trackMode === 'exam' && (
+                  <select className="filter-select" value={examFilter} onChange={(e) => setExamFilter(e.target.value)} aria-label="Filter by Indian Exam">
+                    {INDIAN_EXAMS.map((ex) => (
+                      <option key={ex.id} value={ex.label}>{ex.label}</option>
+                    ))}
+                  </select>
+                )}
+
                 <select className="filter-select" value={difficulty} onChange={(e) => setDifficulty(e.target.value)} aria-label="Filter by Difficulty">
                   <option value="All">All Difficulties</option>
                   {DIFFICULTY_LEVELS.map((d) => (
@@ -519,9 +605,9 @@ export default function PublicHomeView({ previewMode = false }) {
                     <button type="button" className="btn btn-secondary" onClick={prevQuestion}>
                       <ArrowLeft size={16} /> Previous
                     </button>
-                    <button type="button" className="btn btn-primary" onClick={nextQuestion}>
-                      Next <ArrowRight size={16} />
-                    </button>
+                    <span className="pill">
+                      {selectedOpt !== null ? 'Loading next MCQ...' : 'Select an option to auto-advance'}
+                    </span>
                   </div>
                 </div>
               ) : (
@@ -530,15 +616,17 @@ export default function PublicHomeView({ previewMode = false }) {
                   <p style={{ color: '#64748b', marginBottom: 18 }}>
                     {mode === 'saved'
                       ? 'Click Save on any question while practising to build your personal revision list.'
-                      : 'Try clearing your search or selecting "All Categories".'}
+                      : 'Try clearing your search or selecting another subject, state, or exam.'}
                   </p>
                   <button
                     type="button"
                     className="btn btn-primary"
                     onClick={() => {
                       setMode('practice');
-                      setMainCategory('All Categories');
-                      setSubCategory('All Sub-Categories');
+                      setMainCategory('All Subjects');
+                      setSubCategory('All Sub-Subjects');
+                      setStateFilter('All States & UTs');
+                      setExamFilter('All Indian Exams');
                       setDifficulty('All');
                       setSearch('');
                     }}

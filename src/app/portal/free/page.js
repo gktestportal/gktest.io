@@ -1,28 +1,33 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   ArrowLeft,
-  ArrowRight,
-  Award,
   BookOpen,
   Bookmark,
   CheckCircle2,
   Clock,
   Flag,
+  GraduationCap,
+  MapPin,
   Newspaper,
   RotateCcw,
   Search,
   Sparkles,
   Target,
   Timer,
-  Trophy,
   XCircle,
   Zap,
 } from 'lucide-react';
 import { DIFFICULTY_POINTS } from '@/data/questions';
-import { INDIAN_STATES_AND_UTS, PORTAL_DIFFICULTIES } from '@/data/premiumResources';
+import {
+  filterQuestionsByTrack,
+  INDIAN_EXAMS,
+  INDIAN_STATES,
+  INDIAN_UNION_TERRITORIES,
+  PORTAL_DIFFICULTIES,
+} from '@/data/premiumResources';
 import { useQuiz } from '@/context/QuizContext';
 import { fetchPortalResources } from '@/lib/portalStore';
 
@@ -43,9 +48,11 @@ export default function PracticeHubPage() {
   } = useQuiz();
 
   const [activeTab, setActiveTab] = useState('mocks'); // 'mocks' | 'practice' | 'subjects' | 'materials' | 'progress'
+  const [practiceTrack, setPracticeTrack] = useState('subject'); // 'subject' | 'state' | 'exam'
   const [subjectFilter, setSubjectFilter] = useState('All Subjects');
-  const [topicFilter, setTopicFilter] = useState('All Topics');
+  const [topicFilter, setTopicFilter] = useState('All Sub-Subjects');
   const [stateFilter, setStateFilter] = useState('All States & UTs');
+  const [examFilter, setExamFilter] = useState('All Indian Exams');
   const [difficultyFilter, setDifficultyFilter] = useState('All');
   const [searchQuery, setSearchQuery] = useState('');
   const [currentIdx, setCurrentIdx] = useState(0);
@@ -53,8 +60,12 @@ export default function PracticeHubPage() {
   const [feedback, setFeedback] = useState(null);
   const [resources, setResources] = useState({ materials: [], mockTests: [] });
 
-  // Custom Mock Builder state
+  // Custom Mock Builder state (3 Types: Subject Wise, State Wise, Exam Wise)
+  const [mockTrackType, setMockTrackType] = useState('subject'); // 'subject' | 'state' | 'exam'
   const [customSubject, setCustomSubject] = useState('All Subjects');
+  const [customSubSubject, setCustomSubSubject] = useState('All Sub-Subjects');
+  const [customState, setCustomState] = useState('All States & UTs');
+  const [customExam, setCustomExam] = useState('All Indian Exams');
   const [customCount, setCustomCount] = useState(10);
   const [customMinutes, setCustomMinutes] = useState(10);
 
@@ -67,11 +78,22 @@ export default function PracticeHubPage() {
   const [mockDurationSec, setMockDurationSec] = useState(0);
   const [mockFinished, setMockFinished] = useState(false);
 
+  const practiceAutoRef = useRef(null);
+  const mockAutoRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (practiceAutoRef.current) clearTimeout(practiceAutoRef.current);
+      if (mockAutoRef.current) clearTimeout(mockAutoRef.current);
+    };
+  }, []);
+
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
       const sub = params.get('subject');
       if (sub) {
+        setPracticeTrack('subject');
         setSubjectFilter(sub);
         setActiveTab('practice');
       }
@@ -99,45 +121,55 @@ export default function PracticeHubPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [runningMock, mockFinished, secondsLeft]);
 
+  const customSubjectObj = useMemo(
+    () => publishedSubjects.find((s) => s.name === customSubject) || null,
+    [publishedSubjects, customSubject]
+  );
+
+  const customSubSubjectOptions = useMemo(() => {
+    if (customSubjectObj?.topics?.length) {
+      return customSubjectObj.topics.map((t) => (typeof t === 'string' ? t : t.name));
+    }
+    const set = new Set();
+    publishedSubjects.forEach((s) => {
+      (s.topics || []).forEach((t) => set.add(typeof t === 'string' ? t : t.name));
+    });
+    return Array.from(set);
+  }, [customSubjectObj, publishedSubjects]);
+
   const selectedSubjectObj = useMemo(
     () => publishedSubjects.find((s) => s.name === subjectFilter) || null,
     [publishedSubjects, subjectFilter]
   );
 
   const topicsForSelected = useMemo(() => {
-    if (!selectedSubjectObj) return [];
-    return selectedSubjectObj.topics || [];
-  }, [selectedSubjectObj]);
+    if (selectedSubjectObj?.topics?.length) return selectedSubjectObj.topics;
+    const set = new Set();
+    publishedSubjects.forEach((s) => {
+      (s.topics || []).forEach((t) => set.add(typeof t === 'string' ? t : t.name));
+    });
+    return Array.from(set);
+  }, [selectedSubjectObj, publishedSubjects]);
 
   const filteredQuestions = useMemo(() => {
-    return allQuestions.filter((q) => {
-      if (subjectFilter !== 'All Subjects' && q.mainCategory !== subjectFilter && q.subject !== subjectFilter) return false;
-      if (topicFilter !== 'All Topics' && q.subCategory !== topicFilter && q.subject !== topicFilter) return false;
-      if (stateFilter !== 'All States & UTs') {
-        const blob = `${q.stateTag || ''} ${q.subCategory || ''} ${q.question || ''}`.toLowerCase();
-        if (!blob.includes(stateFilter.split(' ')[0].toLowerCase())) return false;
-      }
-      if (difficultyFilter !== 'All') {
-        const d = q.difficulty || 'Simple';
-        if (difficultyFilter === 'Easy' && d !== 'Easy' && d !== 'Simple') return false;
-        else if (difficultyFilter === 'Moderate' && d !== 'Moderate' && d !== 'Medium') return false;
-        else if (difficultyFilter === 'Difficult' && d !== 'Difficult' && d !== 'Hard') return false;
-        else if (difficultyFilter === 'Advanced' && d !== 'Advanced' && d !== 'Very Difficult') return false;
-      }
-      if (searchQuery.trim()) {
-        const s = searchQuery.toLowerCase();
-        const blob = `${q.question} ${q.mainCategory} ${q.subCategory} ${q.subject} ${q.explanation || ''}`.toLowerCase();
-        if (!blob.includes(s)) return false;
-      }
-      return true;
+    return filterQuestionsByTrack({
+      questions: allQuestions,
+      trackMode: practiceTrack,
+      subject: subjectFilter,
+      subSubject: topicFilter,
+      stateName: stateFilter,
+      examName: examFilter,
+      difficulty: difficultyFilter,
+      search: searchQuery,
     });
-  }, [allQuestions, subjectFilter, topicFilter, stateFilter, difficultyFilter, searchQuery]);
+  }, [allQuestions, practiceTrack, subjectFilter, topicFilter, stateFilter, examFilter, difficultyFilter, searchQuery]);
 
   useEffect(() => {
+    if (practiceAutoRef.current) clearTimeout(practiceAutoRef.current);
     setCurrentIdx(0);
     setSelectedOpt(null);
     setFeedback(null);
-  }, [subjectFilter, topicFilter, stateFilter, difficultyFilter, searchQuery]);
+  }, [practiceTrack, subjectFilter, topicFilter, stateFilter, examFilter, difficultyFilter, searchQuery]);
 
   const activeQ = filteredQuestions[currentIdx] || null;
   const accuracy = solvedIds.length > 0 ? Math.round((correctIds.length / solvedIds.length) * 100) : 0;
@@ -153,9 +185,20 @@ export default function PracticeHubPage() {
     setSelectedOpt(optIndex);
     const res = answerQuestion(activeQ, optIndex);
     setFeedback(res);
+
+    if (practiceAutoRef.current) clearTimeout(practiceAutoRef.current);
+    const total = filteredQuestions.length;
+    if (total > 1) {
+      practiceAutoRef.current = setTimeout(() => {
+        setCurrentIdx((i) => (i + 1) % total);
+        setSelectedOpt(null);
+        setFeedback(null);
+      }, 1200);
+    }
   }
 
   function startMock(mockObj) {
+    if (mockAutoRef.current) clearTimeout(mockAutoRef.current);
     const mockQs = allQuestions.filter((q) => mockObj.questionIds?.includes(q.id));
     const list = mockQs.length > 0 ? mockQs : allQuestions.slice(0, 10);
     const totalSecs = (Number(mockObj.durationMinutes) || 10) * 60;
@@ -171,19 +214,42 @@ export default function PracticeHubPage() {
 
   function startCustomMock(e) {
     e.preventDefault();
-    const pool =
-      customSubject === 'All Subjects'
-        ? allQuestions
-        : allQuestions.filter((q) => q.mainCategory === customSubject || q.subject === customSubject);
+    if (mockAutoRef.current) clearTimeout(mockAutoRef.current);
+
+    let pool = filterQuestionsByTrack({
+      questions: allQuestions,
+      trackMode: mockTrackType,
+      subject: customSubject,
+      subSubject: customSubSubject,
+      stateName: customState,
+      examName: customExam,
+    });
+
+    if (pool.length === 0) {
+      pool =
+        mockTrackType === 'state'
+          ? allQuestions.filter((q) => q.mainCategory === 'State Special GK' || q.stateTag)
+          : allQuestions;
+    }
+
     const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, Math.min(customCount, pool.length || 5));
     const finalQs = shuffled.length > 0 ? shuffled : allQuestions.slice(0, 5);
     const totalSecs = Number(customMinutes) * 60;
+
+    const title =
+      mockTrackType === 'subject'
+        ? `${customSubject === 'All Subjects' ? 'All 19 Subjects' : customSubject}${customSubSubject !== 'All Sub-Subjects' ? ` › ${customSubSubject}` : ''} Mock`
+        : mockTrackType === 'state'
+        ? `${customState === 'All States & UTs' ? 'All 28 States & 8 UTs' : customState} State GK Mock`
+        : `${customExam === 'All Indian Exams' ? 'All Indian Exams' : customExam} Mock`;
+
     setRunningMock({
       id: `custom-mock-${Date.now()}`,
-      title: `${customSubject === 'All Subjects' ? 'All-Subjects' : customSubject} Timed Mock`,
-      subject: customSubject,
+      title,
+      subject: mockTrackType === 'state' ? customState : mockTrackType === 'exam' ? customExam : customSubject,
+      mockType: mockTrackType === 'subject' ? 'Subject Wise' : mockTrackType === 'state' ? 'State Wise' : 'Exam Wise',
       durationMinutes: customMinutes,
-      yearLabel: 'Custom Set',
+      yearLabel: mockTrackType === 'subject' ? 'Subject Wise' : mockTrackType === 'state' ? 'State Wise' : 'Exam Wise',
       questions: finalQs,
     });
     setMockIdx(0);
@@ -194,8 +260,21 @@ export default function PracticeHubPage() {
     setMockFinished(false);
   }
 
+  function handleSelectMockAnswer(optIdx) {
+    if (!runningMock || mockFinished) return;
+    setMockAnswers((prev) => ({ ...prev, [mockIdx]: optIdx }));
+
+    if (mockAutoRef.current) clearTimeout(mockAutoRef.current);
+    if (mockIdx + 1 < runningMock.questions.length) {
+      mockAutoRef.current = setTimeout(() => {
+        setMockIdx((i) => Math.min(runningMock.questions.length - 1, i + 1));
+      }, 320);
+    }
+  }
+
   function finishMockExam() {
     if (!runningMock || mockFinished) return;
+    if (mockAutoRef.current) clearTimeout(mockAutoRef.current);
     const total = runningMock.questions.length;
     const correctCount = runningMock.questions.filter((q, idx) => mockAnswers[idx] === q.correctIndex).length;
     const answeredCount = Object.keys(mockAnswers).length;
@@ -203,7 +282,8 @@ export default function PracticeHubPage() {
     setMockFinished(true);
   }
 
-  function selectSubjectAndPractice(subjName, topicName = 'All Topics') {
+  function selectSubjectAndPractice(subjName, topicName = 'All Sub-Subjects') {
+    setPracticeTrack('subject');
     setSubjectFilter(subjName);
     setTopicFilter(topicName);
     setActiveTab('practice');
@@ -219,20 +299,20 @@ export default function PracticeHubPage() {
           <div>
             <div className="hero-badge">
               <Timer size={14} />
-              <span>TIMED CBT EXAM SIMULATOR</span>
+              <span>SUBJECT • STATE • EXAM SIMULATOR</span>
             </div>
             <h1 className="hero-h1" style={{ fontSize: 'clamp(1.7rem, 3vw, 2.35rem)' }}>
-              Mock Tests &amp; <span>Study Arena</span>
+              Mock Tests &amp; <span>Practice Arena</span>
             </h1>
             <p className="hero-sub" style={{ marginBottom: 18 }}>
-              Challenge yourself with timed exam mocks, custom subject tests, instant solutions, and XP rank progression across all {publishedSubjects.length} subjects.
+              Take Subject-Wise ({publishedSubjects.length} subjects), State-Wise (28 States &amp; 8 UTs), or Exam-Wise (Indian Exams) tests with instant auto-advance.
             </p>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
               <button type="button" className="btn btn-primary" onClick={() => setActiveTab('mocks')}>
                 <Clock size={15} /> Mock Tests
               </button>
               <button type="button" className="btn btn-secondary" onClick={() => setActiveTab('practice')}>
-                <Zap size={15} /> Quick Practice
+                <Zap size={15} /> Practice
               </button>
               <Link href="/account/" className="btn btn-gold">
                 {accessContext.authenticated ? accessContext.student?.name || 'Account' : 'Sign In'}
@@ -308,12 +388,12 @@ export default function PracticeHubPage() {
           })}
         </div>
 
-        {/* TAB 1: BEAUTIFUL MOCK TESTS HUB & CBT EXAM RUNNER */}
+        {/* TAB 1: MOCK TESTS (3 TYPES: SUBJECT WISE, STATE WISE, EXAM WISE) */}
         {activeTab === 'mocks' && (
           <>
             {!runningMock ? (
               <div style={{ display: 'grid', gap: 24 }}>
-                {/* Custom Mock Test Builder */}
+                {/* 3-Type Custom Mock Builder */}
                 <div
                   className="quiz-card"
                   style={{
@@ -321,29 +401,104 @@ export default function PracticeHubPage() {
                     borderColor: 'rgba(37, 99, 235, 0.3)',
                   }}
                 >
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
-                    <div>
-                      <span className="q-pill subj" style={{ marginBottom: 6, display: 'inline-block' }}>
-                        <Sparkles size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} /> CUSTOM EXAM BUILDER
-                      </span>
-                      <h2 style={{ fontSize: '1.25rem', color: 'var(--text-strong)', margin: '4px 0 0' }}>
-                        Build Your Own Timed Mock Test
-                      </h2>
-                    </div>
+                  <div style={{ marginBottom: 14 }}>
+                    <span className="q-pill subj" style={{ marginBottom: 6, display: 'inline-block' }}>
+                      <Sparkles size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} /> 3 MOCK TEST MODES
+                    </span>
+                    <h2 style={{ fontSize: '1.25rem', color: 'var(--text-strong)', margin: '4px 0 0' }}>
+                      Build Subject-Wise, State-Wise, or Exam-Wise Mock
+                    </h2>
                   </div>
+
+                  {/* 3-Type Switcher */}
+                  <div className="mode-tabs" style={{ marginBottom: 16 }}>
+                    <button
+                      type="button"
+                      className={`mode-btn ${mockTrackType === 'subject' ? 'active' : ''}`}
+                      onClick={() => setMockTrackType('subject')}
+                    >
+                      <BookOpen size={15} /> Subject Wise ({publishedSubjects.length})
+                    </button>
+                    <button
+                      type="button"
+                      className={`mode-btn ${mockTrackType === 'state' ? 'active' : ''}`}
+                      onClick={() => setMockTrackType('state')}
+                    >
+                      <MapPin size={15} /> State Wise (28+8 UTs)
+                    </button>
+                    <button
+                      type="button"
+                      className={`mode-btn ${mockTrackType === 'exam' ? 'active' : ''}`}
+                      onClick={() => setMockTrackType('exam')}
+                    >
+                      <GraduationCap size={15} /> Exam Wise (India)
+                    </button>
+                  </div>
+
                   <form
                     onSubmit={startCustomMock}
                     style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: 12, alignItems: 'end' }}
                   >
-                    <label style={{ display: 'grid', gap: 5, fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-body)' }}>
-                      <span>Subject</span>
-                      <select className="filter-select" value={customSubject} onChange={(e) => setCustomSubject(e.target.value)}>
-                        <option value="All Subjects">All {publishedSubjects.length} Subjects (Mixed)</option>
-                        {publishedSubjects.map((s) => (
-                          <option key={s.id} value={s.name}>{s.icon} {s.name}</option>
-                        ))}
-                      </select>
-                    </label>
+                    {mockTrackType === 'subject' && (
+                      <>
+                        <label style={{ display: 'grid', gap: 5, fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-body)' }}>
+                          <span>Subject ({publishedSubjects.length})</span>
+                          <select
+                            className="filter-select"
+                            value={customSubject}
+                            onChange={(e) => {
+                              setCustomSubject(e.target.value);
+                              setCustomSubSubject('All Sub-Subjects');
+                            }}
+                          >
+                            <option value="All Subjects">All {publishedSubjects.length} Subjects</option>
+                            {publishedSubjects.map((s) => (
+                              <option key={s.id} value={s.name}>{s.icon} {s.name}</option>
+                            ))}
+                          </select>
+                        </label>
+                        <label style={{ display: 'grid', gap: 5, fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-body)' }}>
+                          <span>Sub-Subject / Topic</span>
+                          <select className="filter-select" value={customSubSubject} onChange={(e) => setCustomSubSubject(e.target.value)}>
+                            <option value="All Sub-Subjects">All Sub-Subjects</option>
+                            {customSubSubjectOptions.map((sc) => (
+                              <option key={sc} value={sc}>{sc}</option>
+                            ))}
+                          </select>
+                        </label>
+                      </>
+                    )}
+
+                    {mockTrackType === 'state' && (
+                      <label style={{ display: 'grid', gap: 5, fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-body)' }}>
+                        <span>Indian State / Union Territory (36)</span>
+                        <select className="filter-select" value={customState} onChange={(e) => setCustomState(e.target.value)}>
+                          <option value="All States & UTs">All 28 States &amp; 8 UTs</option>
+                          <optgroup label="28 Indian States">
+                            {INDIAN_STATES.map((st) => (
+                              <option key={st} value={st}>{st}</option>
+                            ))}
+                          </optgroup>
+                          <optgroup label="8 Union Territories">
+                            {INDIAN_UNION_TERRITORIES.map((ut) => (
+                              <option key={ut} value={ut}>{ut}</option>
+                            ))}
+                          </optgroup>
+                        </select>
+                      </label>
+                    )}
+
+                    {mockTrackType === 'exam' && (
+                      <label style={{ display: 'grid', gap: 5, fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-body)' }}>
+                        <span>Indian Exam</span>
+                        <select className="filter-select" value={customExam} onChange={(e) => setCustomExam(e.target.value)}>
+                          {INDIAN_EXAMS.map((ex) => (
+                            <option key={ex.id} value={ex.label}>{ex.label}</option>
+                          ))}
+                        </select>
+                      </label>
+                    )}
+
                     <label style={{ display: 'grid', gap: 5, fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-body)' }}>
                       <span>Questions</span>
                       <select className="filter-select" value={customCount} onChange={(e) => setCustomCount(Number(e.target.value))}>
@@ -372,24 +527,20 @@ export default function PracticeHubPage() {
                 <div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14, flexWrap: 'wrap', gap: 8 }}>
                     <h2 style={{ fontSize: '1.3rem', color: 'var(--text-strong)' }}>
-                      Full-Length &amp; Sectional Mock Series ({resources.mockTests.length})
+                      Featured Mock Tests ({resources.mockTests.length})
                     </h2>
-                    <span className="pill">Instant Score &amp; Review</span>
+                    <span className="pill">Auto-Next CBT Mode</span>
                   </div>
 
                   <div className="mock-grid">
                     {resources.mockTests.map((m, idx) => {
                       const accent = mockAccentColors[idx % mockAccentColors.length];
-                      const qCount = Math.max(m.questionIds?.length || 0, 8);
+                      const qCount = Math.max(m.questionIds?.length || 0, 10);
                       return (
-                        <div
-                          key={m.id}
-                          className="mock-card"
-                          style={{ borderTop: `4px solid ${accent}` }}
-                        >
+                        <div key={m.id} className="mock-card" style={{ borderTop: `4px solid ${accent}` }}>
                           <div>
                             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 10 }}>
-                              <span className="q-pill subj">{m.yearLabel || '2026 Series'}</span>
+                              <span className="q-pill subj">{m.mockType || m.yearLabel || 'Mock Test'}</span>
                               <span className="pill">
                                 <Clock size={12} /> {m.durationMinutes} min
                               </span>
@@ -398,7 +549,7 @@ export default function PracticeHubPage() {
                               {m.title}
                             </h3>
                             <p style={{ fontSize: '0.86rem', color: 'var(--muted)', marginBottom: 12 }}>
-                              Subject: <strong style={{ color: 'var(--text-body)' }}>{m.subject}</strong>
+                              Coverage: <strong style={{ color: 'var(--text-body)' }}>{m.subject}</strong>
                             </p>
                             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                               <span className="q-pill exam">{qCount} MCQs</span>
@@ -421,7 +572,7 @@ export default function PracticeHubPage() {
                 </div>
               </div>
             ) : mockFinished ? (
-              /* RICH SCORE CARD & QUESTION-BY-QUESTION REVIEW */
+              /* SCORE CARD & QUESTION-BY-QUESTION REVIEW */
               (() => {
                 const qs = runningMock.questions;
                 const total = qs.length;
@@ -504,7 +655,6 @@ export default function PracticeHubPage() {
                       </div>
                     </div>
 
-                    {/* Detailed Question-by-Question Answer Review */}
                     <div className="quiz-card">
                       <h3 style={{ fontSize: '1.2rem', color: 'var(--text-strong)', marginBottom: 16 }}>
                         Solution &amp; Answer Key Review
@@ -553,9 +703,8 @@ export default function PracticeHubPage() {
                 );
               })()
             ) : (
-              /* LIVE CBT MOCK EXAM RUNNER WITH QUESTION PALETTE & COUNTDOWN */
+              /* LIVE CBT MOCK EXAM RUNNER (NO NEXT BUTTON — AUTO-ADVANCES ON SOLVE) */
               <div style={{ display: 'grid', gap: 18 }}>
-                {/* Top Exam Header Bar */}
                 <div
                   className="quiz-card"
                   style={{
@@ -569,7 +718,7 @@ export default function PracticeHubPage() {
                 >
                   <div>
                     <div style={{ fontSize: '0.75rem', fontWeight: 800, color: 'var(--blue-accent)', textTransform: 'uppercase' }}>
-                      LIVE MOCK EXAM
+                      {runningMock.mockType || 'LIVE MOCK EXAM'}
                     </div>
                     <strong style={{ fontSize: '1.08rem', color: 'var(--text-strong)' }}>{runningMock.title}</strong>
                   </div>
@@ -592,7 +741,6 @@ export default function PracticeHubPage() {
                 </div>
 
                 <div className="exam-shell">
-                  {/* Question Card */}
                   <div className="quiz-card">
                     <div className="q-progress-track">
                       <div
@@ -634,7 +782,7 @@ export default function PracticeHubPage() {
                             key={idx}
                             type="button"
                             className={`opt-btn ${isPicked ? 'selected' : ''}`}
-                            onClick={() => setMockAnswers((prev) => ({ ...prev, [mockIdx]: idx }))}
+                            onClick={() => handleSelectMockAnswer(idx)}
                           >
                             <span className="opt-key">{['A', 'B', 'C', 'D'][idx]}</span>
                             <span>{opt}</span>
@@ -649,7 +797,10 @@ export default function PracticeHubPage() {
                           type="button"
                           className="btn btn-secondary"
                           disabled={mockIdx <= 0}
-                          onClick={() => setMockIdx((i) => Math.max(0, i - 1))}
+                          onClick={() => {
+                            if (mockAutoRef.current) clearTimeout(mockAutoRef.current);
+                            setMockIdx((i) => Math.max(0, i - 1));
+                          }}
                         >
                           <ArrowLeft size={15} /> Previous
                         </button>
@@ -668,19 +819,13 @@ export default function PracticeHubPage() {
                         </button>
                       </div>
 
-                      <div style={{ display: 'flex', gap: 8 }}>
+                      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                         <button type="button" className="btn btn-secondary" onClick={() => setRunningMock(null)}>
                           Exit
                         </button>
-                        {mockIdx + 1 < runningMock.questions.length ? (
-                          <button type="button" className="btn btn-primary" onClick={() => setMockIdx((i) => i + 1)}>
-                            Next <ArrowRight size={15} />
-                          </button>
-                        ) : (
-                          <button type="button" className="btn btn-gold" onClick={finishMockExam}>
-                            Submit Mock
-                          </button>
-                        )}
+                        <button type="button" className="btn btn-gold" onClick={finishMockExam}>
+                          Submit Mock
+                        </button>
                       </div>
                     </div>
                   </div>
@@ -696,7 +841,15 @@ export default function PracticeHubPage() {
                         const isMarked = Boolean(markedReview[i]);
                         const cls = `palette-btn ${isMarked ? 'marked' : isAns ? 'answered' : ''} ${mockIdx === i ? 'current' : ''}`;
                         return (
-                          <button key={i} type="button" className={cls} onClick={() => setMockIdx(i)}>
+                          <button
+                            key={i}
+                            type="button"
+                            className={cls}
+                            onClick={() => {
+                              if (mockAutoRef.current) clearTimeout(mockAutoRef.current);
+                              setMockIdx(i);
+                            }}
+                          >
                             {i + 1}
                           </button>
                         );
@@ -714,28 +867,55 @@ export default function PracticeHubPage() {
           </>
         )}
 
-        {/* TAB 2: PRACTICE MODE */}
+        {/* TAB 2: PRACTICE MODE (3 TRACKS + AUTO-NEXT AFTER SOLVING, NO NEXT BUTTON) */}
         {activeTab === 'practice' && (
           <div style={{ display: 'grid', gap: 18 }}>
-            <div className="category-ribbon" role="region" aria-label="Subjects Filter">
+            {/* 3-Type Practice Switcher */}
+            <div className="mode-tabs" role="tablist" aria-label="Practice Mode Type">
               <button
                 type="button"
-                className={`cat-chip ${subjectFilter === 'All Subjects' ? 'active' : ''}`}
-                onClick={() => selectSubjectAndPractice('All Subjects')}
+                className={`mode-btn ${practiceTrack === 'subject' ? 'active' : ''}`}
+                onClick={() => setPracticeTrack('subject')}
               >
-                All Subjects ({allQuestions.length})
+                <BookOpen size={15} /> Subject Wise ({publishedSubjects.length})
               </button>
-              {publishedSubjects.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  className={`cat-chip ${subjectFilter === s.name ? 'active' : ''}`}
-                  onClick={() => selectSubjectAndPractice(s.name)}
-                >
-                  {s.icon} {s.name}
-                </button>
-              ))}
+              <button
+                type="button"
+                className={`mode-btn ${practiceTrack === 'state' ? 'active' : ''}`}
+                onClick={() => setPracticeTrack('state')}
+              >
+                <MapPin size={15} /> State Wise (28+8 UTs)
+              </button>
+              <button
+                type="button"
+                className={`mode-btn ${practiceTrack === 'exam' ? 'active' : ''}`}
+                onClick={() => setPracticeTrack('exam')}
+              >
+                <GraduationCap size={15} /> Exam Wise (India)
+              </button>
             </div>
+
+            {practiceTrack === 'subject' && (
+              <div className="category-ribbon" role="region" aria-label="Subjects Filter">
+                <button
+                  type="button"
+                  className={`cat-chip ${subjectFilter === 'All Subjects' ? 'active' : ''}`}
+                  onClick={() => selectSubjectAndPractice('All Subjects')}
+                >
+                  All Subjects ({allQuestions.length})
+                </button>
+                {publishedSubjects.map((s) => (
+                  <button
+                    key={s.id}
+                    type="button"
+                    className={`cat-chip ${subjectFilter === s.name ? 'active' : ''}`}
+                    onClick={() => selectSubjectAndPractice(s.name)}
+                  >
+                    {s.icon} {s.name}
+                  </button>
+                ))}
+              </div>
+            )}
 
             <div className="quiz-card">
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 10, marginBottom: 16 }}>
@@ -744,38 +924,61 @@ export default function PracticeHubPage() {
                   <input
                     className="filter-input"
                     style={{ paddingLeft: 34 }}
-                    placeholder="Search MCQs..."
+                    placeholder="Search MCQs, states, exams..."
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                   />
                 </div>
-                <select
-                  className="filter-select"
-                  value={subjectFilter}
-                  onChange={(e) => {
-                    setSubjectFilter(e.target.value);
-                    setTopicFilter('All Topics');
-                  }}
-                >
-                  <option value="All Subjects">All {publishedSubjects.length} Subjects</option>
-                  {publishedSubjects.map((s) => (
-                    <option key={s.id} value={s.name}>{s.name}</option>
-                  ))}
-                </select>
-                <select className="filter-select" value={topicFilter} onChange={(e) => setTopicFilter(e.target.value)}>
-                  <option value="All Topics">All Topics</option>
-                  {topicsForSelected.map((t) => {
-                    const name = typeof t === 'string' ? t : t.name;
-                    return <option key={name} value={name}>{name}</option>;
-                  })}
-                </select>
-                {subjectFilter === 'State Special GK' && (
+
+                {practiceTrack === 'subject' && (
+                  <>
+                    <select
+                      className="filter-select"
+                      value={subjectFilter}
+                      onChange={(e) => {
+                        setSubjectFilter(e.target.value);
+                        setTopicFilter('All Sub-Subjects');
+                      }}
+                    >
+                      <option value="All Subjects">All {publishedSubjects.length} Subjects</option>
+                      {publishedSubjects.map((s) => (
+                        <option key={s.id} value={s.name}>{s.name}</option>
+                      ))}
+                    </select>
+                    <select className="filter-select" value={topicFilter} onChange={(e) => setTopicFilter(e.target.value)}>
+                      <option value="All Sub-Subjects">All Sub-Subjects</option>
+                      {topicsForSelected.map((t) => {
+                        const name = typeof t === 'string' ? t : t.name;
+                        return <option key={name} value={name}>{name}</option>;
+                      })}
+                    </select>
+                  </>
+                )}
+
+                {practiceTrack === 'state' && (
                   <select className="filter-select" value={stateFilter} onChange={(e) => setStateFilter(e.target.value)}>
-                    {INDIAN_STATES_AND_UTS.map((st) => (
-                      <option key={st} value={st}>{st}</option>
+                    <option value="All States & UTs">All 28 States &amp; 8 UTs</option>
+                    <optgroup label="28 Indian States">
+                      {INDIAN_STATES.map((st) => (
+                        <option key={st} value={st}>{st}</option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="8 Union Territories">
+                      {INDIAN_UNION_TERRITORIES.map((ut) => (
+                        <option key={ut} value={ut}>{ut}</option>
+                      ))}
+                    </optgroup>
+                  </select>
+                )}
+
+                {practiceTrack === 'exam' && (
+                  <select className="filter-select" value={examFilter} onChange={(e) => setExamFilter(e.target.value)}>
+                    {INDIAN_EXAMS.map((ex) => (
+                      <option key={ex.id} value={ex.label}>{ex.label}</option>
                     ))}
                   </select>
                 )}
+
                 <select className="filter-select" value={difficultyFilter} onChange={(e) => setDifficultyFilter(e.target.value)}>
                   <option value="All">All Difficulties</option>
                   {PORTAL_DIFFICULTIES.map((d) => (
@@ -784,7 +987,7 @@ export default function PracticeHubPage() {
                 </select>
               </div>
 
-              {topicsForSelected.length > 0 && (
+              {practiceTrack === 'subject' && selectedSubjectObj && topicsForSelected.length > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginBottom: 16 }}>
                   {topicsForSelected.map((t) => {
                     const tName = typeof t === 'string' ? t : t.name;
@@ -793,7 +996,7 @@ export default function PracticeHubPage() {
                       <button
                         key={tName}
                         type="button"
-                        onClick={() => setTopicFilter(isActive ? 'All Topics' : tName)}
+                        onClick={() => setTopicFilter(isActive ? 'All Sub-Subjects' : tName)}
                         className={`cat-chip ${isActive ? 'active' : ''}`}
                       >
                         {tName}
@@ -808,7 +1011,8 @@ export default function PracticeHubPage() {
                   <div className="quiz-meta">
                     <div className="quiz-badges">
                       <span className="q-pill subj">{activeQ.mainCategory} › {activeQ.subCategory}</span>
-                      <span className="q-pill diff">{activeQ.difficulty}</span>
+                      {activeQ.stateTag && <span className="q-pill exam">{activeQ.stateTag}</span>}
+                      {activeQ.exam && <span className="q-pill diff">{activeQ.exam}</span>}
                       <span className="q-pill exam">Q {currentIdx + 1} / {filteredQuestions.length}</span>
                     </div>
                     <button
@@ -869,6 +1073,7 @@ export default function PracticeHubPage() {
                       className="btn btn-secondary"
                       disabled={currentIdx <= 0}
                       onClick={() => {
+                        if (practiceAutoRef.current) clearTimeout(practiceAutoRef.current);
                         setCurrentIdx((i) => Math.max(0, i - 1));
                         setSelectedOpt(null);
                         setFeedback(null);
@@ -876,22 +1081,13 @@ export default function PracticeHubPage() {
                     >
                       <ArrowLeft size={15} /> Previous
                     </button>
-                    <button
-                      type="button"
-                      className="btn btn-primary"
-                      disabled={currentIdx + 1 >= filteredQuestions.length}
-                      onClick={() => {
-                        setCurrentIdx((i) => Math.min(filteredQuestions.length - 1, i + 1));
-                        setSelectedOpt(null);
-                        setFeedback(null);
-                      }}
-                    >
-                      Next <ArrowRight size={15} />
-                    </button>
+                    <span className="pill">
+                      {selectedOpt !== null ? 'Loading next MCQ...' : 'Select an option to auto-advance'}
+                    </span>
                   </div>
                 </div>
               ) : (
-                <p style={{ color: 'var(--muted)' }}>No MCQs match this filter. Try another subject or clear your search.</p>
+                <p style={{ color: 'var(--muted)' }}>No MCQs match this filter. Try another subject, state, or exam.</p>
               )}
             </div>
           </div>

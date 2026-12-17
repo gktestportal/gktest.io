@@ -11,6 +11,7 @@ import { winCelebrationTemplate } from '@/lib/emailTemplates';
 import { trackQuizAttempt, trackQuizComplete } from '@/lib/analyticsStore';
 import { ADMIN_SESSION_KEY, getCurrentUserRole, isPrivilegedRole, ROLE_CHANGED_EVENT } from '@/config/navigation';
 import { DEFAULT_UNIFIED_SUBJECTS, INITIAL_PREMIUM_QUESTIONS, normalizeSubjectName } from '@/data/premiumResources';
+import { STATE_AND_EXAM_QUESTIONS } from '@/data/stateAndExamQuestions';
 import {
   deletePortalSubject,
   fetchAccessContext,
@@ -188,7 +189,11 @@ export function QuizProvider({ children }) {
     };
   });
 
-  const starterExtra = INITIAL_PREMIUM_QUESTIONS.map((q) => ({ ...q, accessTier: 'both', approvalStatus: 'approved' }));
+  const starterExtra = [...INITIAL_PREMIUM_QUESTIONS, ...STATE_AND_EXAM_QUESTIONS].map((q) => ({
+    ...q,
+    accessTier: 'both',
+    approvalStatus: 'approved',
+  }));
 
   const mergedQuestions = [...normalizedCustom, ...starterFree, ...starterExtra]
     .filter((q) => !hiddenIds.has(q.id))
@@ -391,7 +396,10 @@ export function QuizProvider({ children }) {
         return { ...prev, customQuestions: nextCustom };
       }
       // Editing a built-in starter question: clone into customQuestions & hide original ID
-      const orig = INITIAL_QUESTIONS.find((q) => q.id === id) || INITIAL_PREMIUM_QUESTIONS.find((q) => q.id === id);
+      const orig =
+        INITIAL_QUESTIONS.find((q) => q.id === id) ||
+        INITIAL_PREMIUM_QUESTIONS.find((q) => q.id === id) ||
+        STATE_AND_EXAM_QUESTIONS.find((q) => q.id === id);
       if (!orig) return prev;
       hideOriginalId = id;
       savedCopy = {
@@ -424,7 +432,9 @@ export function QuizProvider({ children }) {
       ...prev,
       customQuestions: prev.customQuestions.filter((q) => q.id !== id),
       deletedQuestionIds:
-        INITIAL_QUESTIONS.some((q) => q.id === id) || INITIAL_PREMIUM_QUESTIONS.some((q) => q.id === id)
+        INITIAL_QUESTIONS.some((q) => q.id === id) ||
+        INITIAL_PREMIUM_QUESTIONS.some((q) => q.id === id) ||
+        STATE_AND_EXAM_QUESTIONS.some((q) => q.id === id)
           ? [...(prev.deletedQuestionIds || []), id]
           : prev.deletedQuestionIds || [],
     }));
