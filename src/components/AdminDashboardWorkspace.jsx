@@ -53,6 +53,7 @@ import {
   testProviderConnection,
 } from '@/lib/aiProviders';
 import { buildSitemapXml, collectSiteUrls, pingSearchEngines, SITE_URL } from '@/lib/seoSitemap';
+import { fetchAndComputeAnalytics } from '@/lib/analyticsStore';
 import { getResendConfig, saveResendConfig, sendResendEmail } from '@/lib/resendEmail';
 import {
   contactConfirmationTemplate,
@@ -130,8 +131,10 @@ const defaultGenSettings = {
 export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPublicView }) {
   const {
     allQuestions,
+    allAdminQuestions,
     freeQuestions,
     customQuestions,
+    attemptHistory,
     portalSubjects,
     pendingReviewQuestions,
     addCustomQuestion,
@@ -212,6 +215,8 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
   const [correctIndex, setCorrectIndex] = useState(0);
   const [explanation, setExplanation] = useState('');
   const [savedMsg, setSavedMsg] = useState('');
+  const [serverStats, setServerStats] = useState(null);
+  const [attemptReport, setAttemptReport] = useState(null);
 
   useEffect(() => {
     try {
@@ -276,18 +281,70 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
 
   const sitemapUrlsCount = useMemo(() => collectSiteUrls(allQuestions).length, [allQuestions]);
 
+  useEffect(() => {
+    if (!authed || !isPrivilegedRole(userRole)) return;
+    fetch('/api/admin/question-stats', {
+      headers: { 'X-Admin-Auth': 'gktest-admin-urmilasamal100@gmail.com' },
+      cache: 'no-store',
+    })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (data && data.d1Connected) setServerStats(data);
+      })
+      .catch(() => {});
+
+    fetchAndComputeAnalytics({ rangeKey: 'all', isAdmin: true })
+      .then((rep) => {
+        if (rep) setAttemptReport(rep);
+      })
+      .catch(() => {});
+  }, [authed, userRole, allQuestions.length]);
+
   const stats = useMemo(() => {
+    const bank = allAdminQuestions || allQuestions;
     const aiCount = customQuestions.filter((q) => q.source === 'ai' || q.generatedBy).length;
     const manualCount = customQuestions.filter((q) => !q.generatedBy && q.source !== 'ai').length;
+    const draftCount = bank.filter((q) => q.approvalStatus === 'draft').length;
     const freeTotalCount = allQuestions.filter((q) => q.accessTier === 'free' || q.accessTier === 'both').length;
     const premTotalCount = allQuestions.filter((q) => q.accessTier === 'premium' || q.accessTier === 'both').length;
     const configuredProviders = AI_PROVIDERS.filter((p) => Boolean(aiConfigs[p.id]?.apiKey?.trim())).length;
-    const byCategory = MAIN_CATEGORIES.map((cat) => ({
+    const byCategory = (portalSubjects.length ? portalSubjects.map((s) => s.name) : MAIN_CATEGORIES).map((cat) => ({
       name: cat,
-      count: allQuestions.filter((q) => q.mainCategory === cat).length,
+      count: bank.filter((q) => q.mainCategory === cat || q.subject === cat).length,
     }));
+
+    const topicCounter = {};
+    const diffCounter = { 'Simple / Easy': 0, 'Medium / Moderate': 0, 'Hard / Difficult': 0, 'Very Difficult / Advanced': 0 };
+    for (const q of bank) {
+      const cat = q.mainCategory || q.subject || 'General Knowledge';
+      const topic = q.subCategory || q.subject || 'Static GK';
+      const key = `${cat} › ${topic}`;
+      topicCounter[key] = (topicCounter[key] || 0) + 1;
+
+      const d = q.difficulty || 'Simple';
+      if (d === 'Easy' || d === 'Simple') diffCounter['Simple / Easy']++;
+      else if (d === 'Moderate' || d === 'Medium') diffCounter['Medium / Moderate']++;
+      else if (d === 'Difficult' || d === 'Hard') diffCounter['Hard / Difficult']++;
+      else diffCounter['Very Difficult / Advanced']++;
+    }
+    const byTopic = Object.entries(topicCounter)
+      .map(([name, count]) => ({ name, count }))
+      .sort((a, b) => b.count - a.count);
+    const byDifficulty = Object.entries(diffCounter).map(([name, count]) => ({ name, count }));
+
+    // Combine server attempt report + local session attempt history cleanly
+    const srvAtt = serverStats?.studentAttempts;
+    const localTotal = Array.isArray(attemptHistory) ? attemptHistory.length : 0;
+    const localCorrect = (attemptHistory || []).filter((a) => a.isCorrect).length;
+    const totalAttempts = srvAtt && srvAtt.totalAttempts > 0 ? srvAtt.totalAttempts : Math.max(attemptReport?.overview?.totalAttempts || 0, localTotal);
+    const correctAttempts = srvAtt && srvAtt.totalAttempts > 0 ? srvAtt.correctAttempts : Math.max(attemptReport?.overview?.correctAttempts || 0, localCorrect);
+    const wrongAttempts = Math.max(0, totalAttempts - correctAttempts);
+    const attemptAccuracy = totalAttempts > 0 ? Number(((correctAttempts / totalAttempts) * 100).toFixed(2)) : 0;
+
     return {
-      total: allQuestions.length,
+      total: bank.length,
+      publishedCount: allQuestions.length,
+      draftCount,
       customTotal: customQuestions.length,
       freeTotalCount,
       premTotalCount,
@@ -295,8 +352,16 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
       manualCount,
       configuredProviders,
       byCategory,
+      byTopic,
+      byDifficulty,
+      totalAttempts,
+      correctAttempts,
+      wrongAttempts,
+      attemptAccuracy,
+      mostPractisedSubjects: serverStats?.mostPractisedSubjects?.length ? serverStats.mostPractisedSubjects : (attemptReport?.mostAttemptedSubjects || []),
+      mostPractisedTopics: serverStats?.mostPractisedTopics || [],
     };
-  }, [allQuestions, customQuestions, aiConfigs]);
+  }, [allAdminQuestions, allQuestions, customQuestions, aiConfigs, portalSubjects, attemptHistory, serverStats, attemptReport]);
 
   function applyManualPresetForTab(tabId, broadcast = true) {
     const cleanTab =
@@ -1009,12 +1074,84 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                   </div>
                 </div>
 
-                {/* Category Distribution Breakdown */}
-                <div className="quiz-card">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 14 }}>
-                    <BarChart3 size={20} color="#1d4ed8" />
-                    <h2 style={{ fontSize: '1.1rem', color: '#0f2744' }}>Category Question Breakdown</h2>
+                {/* Category, Difficulty, Topic & Private Student Attempt Breakdown (Admin-Only) */}
+                <div className="quiz-card" style={{ marginBottom: 22 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <BarChart3 size={20} color="#1d4ed8" />
+                      <h2 style={{ fontSize: '1.1rem', color: '#0f2744', margin: 0 }}>Private Question Bank &amp; Student Attempt Statistics</h2>
+                    </div>
+                    <span className="q-pill subj">Admin-Only • Hidden From Public</span>
                   </div>
+
+                  {/* Private Attempt KPI Strip */}
+                  <div className="admin-kpi-grid" style={{ marginBottom: 18 }}>
+                    <div className="admin-kpi-card">
+                      <div className="admin-kpi-lbl">Published / Drafts</div>
+                      <div className="admin-kpi-val">{stats.publishedCount} <span style={{ fontSize: '0.95rem', color: '#64748b' }}>/ {stats.draftCount}d</span></div>
+                    </div>
+                    <div className="admin-kpi-card">
+                      <div className="admin-kpi-lbl">Total Student Attempts</div>
+                      <div className="admin-kpi-val">{stats.totalAttempts}</div>
+                    </div>
+                    <div className="admin-kpi-card">
+                      <div className="admin-kpi-lbl">Correct Attempts</div>
+                      <div className="admin-kpi-val" style={{ color: '#059669' }}>{stats.correctAttempts}</div>
+                    </div>
+                    <div className="admin-kpi-card">
+                      <div className="admin-kpi-lbl">Wrong Attempts</div>
+                      <div className="admin-kpi-val" style={{ color: '#dc2626' }}>{stats.wrongAttempts}</div>
+                    </div>
+                    <div className="admin-kpi-card">
+                      <div className="admin-kpi-lbl">Attempt Accuracy</div>
+                      <div className="admin-kpi-val" style={{ color: '#2563eb' }}>{stats.attemptAccuracy}%</div>
+                    </div>
+                  </div>
+
+                  {/* Questions by Difficulty + Most Practised Subjects/Topics */}
+                  <div className="admin-form-grid" style={{ marginBottom: 20 }}>
+                    <div style={{ padding: 14, borderRadius: 12, border: '1px solid var(--border)', background: 'var(--surface-soft)' }}>
+                      <h3 style={{ fontSize: '0.95rem', color: '#0f2744', marginBottom: 10 }}>Questions by Difficulty</h3>
+                      <div style={{ display: 'grid', gap: 6, fontSize: '0.84rem' }}>
+                        {stats.byDifficulty.map((d) => (
+                          <div key={d.name} style={{ display: 'flex', justifyContent: 'space-between' }}>
+                            <span>{d.name}</span>
+                            <strong>{d.count} MCQs</strong>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <div style={{ padding: 14, borderRadius: 12, border: '1px solid var(--border)', background: 'var(--surface-soft)' }}>
+                      <h3 style={{ fontSize: '0.95rem', color: '#0f2744', marginBottom: 10 }}>Most Practised Subjects</h3>
+                      {stats.mostPractisedSubjects.length === 0 ? (
+                        <div style={{ fontSize: '0.82rem', color: '#64748b' }}>No student attempts recorded yet.</div>
+                      ) : (
+                        <div style={{ display: 'grid', gap: 6, fontSize: '0.84rem' }}>
+                          {stats.mostPractisedSubjects.slice(0, 5).map((s) => (
+                            <div key={s.name || s.subject} style={{ display: 'flex', justifyContent: 'space-between' }}>
+                              <span>{s.name || s.subject}</span>
+                              <strong>{s.attempts || s.count} attempts</strong>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+
+                    <div style={{ padding: 14, borderRadius: 12, border: '1px solid var(--border)', background: 'var(--surface-soft)' }}>
+                      <h3 style={{ fontSize: '0.95rem', color: '#0f2744', marginBottom: 10 }}>Topic Question Counts (Top 12)</h3>
+                      <div style={{ display: 'grid', gap: 5, fontSize: '0.8rem', maxHeight: 150, overflowY: 'auto' }}>
+                        {stats.byTopic.slice(0, 12).map((t) => (
+                          <div key={t.name} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.name}</span>
+                            <strong style={{ flexShrink: 0 }}>{t.count} MCQs</strong>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+
+                  <h3 style={{ fontSize: '0.98rem', color: '#0f2744', marginBottom: 10 }}>Questions by Subject ({stats.byCategory.length})</h3>
                   <div style={{ display: 'grid', gap: 10 }}>
                     {stats.byCategory.map((cat) => {
                       const pct = stats.total > 0 ? Math.round((cat.count / stats.total) * 100) : 0;

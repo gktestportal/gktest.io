@@ -29,6 +29,11 @@ import {
 } from '@/data/premiumResources';
 import { useQuiz } from '@/context/QuizContext';
 import { fetchPortalResources } from '@/lib/portalStore';
+import {
+  buildCycleQuestionList,
+  computeCycleProgressPercent,
+  formatAccuracyPercent,
+} from '@/lib/practiceCycle';
 
 export default function PracticeHubPage() {
   const {
@@ -36,6 +41,7 @@ export default function PracticeHubPage() {
     publishedSubjects,
     accessContext,
     points,
+    studentStats,
     solvedIds,
     correctIds,
     streak,
@@ -53,6 +59,10 @@ export default function PracticeHubPage() {
   const [stateFilter, setStateFilter] = useState('All States & UTs');
   const [examFilter, setExamFilter] = useState('All Indian Exams');
   const [searchQuery, setSearchQuery] = useState('');
+  const [practiceCycle, setPracticeCycle] = useState(1);
+  const [cycleQuestions, setCycleQuestions] = useState([]);
+  const [cycleDone, setCycleDone] = useState(false);
+  const [cycleAttempts, setCycleAttempts] = useState([]);
   const [currentIdx, setCurrentIdx] = useState(0);
   const [selectedOpt, setSelectedOpt] = useState(null);
   const [feedback, setFeedback] = useState(null);
@@ -185,13 +195,32 @@ export default function PracticeHubPage() {
 
   useEffect(() => {
     if (practiceAutoRef.current) clearTimeout(practiceAutoRef.current);
+    setPracticeCycle(1);
+    setCycleQuestions(buildCycleQuestionList(filteredQuestions, 1));
+    setCycleDone(false);
+    setCycleAttempts([]);
     setCurrentIdx(0);
     setSelectedOpt(null);
     setFeedback(null);
-  }, [practiceTrack, subjectFilter, topicFilter, stateFilter, examFilter, searchQuery]);
+  }, [practiceTrack, subjectFilter, topicFilter, stateFilter, examFilter, searchQuery, filteredQuestions]);
 
-  const activeQ = filteredQuestions[currentIdx] || null;
-  const accuracy = solvedIds.length > 0 ? Math.round((correctIds.length / solvedIds.length) * 100) : 0;
+  const activeCycleList = cycleQuestions.length > 0 ? cycleQuestions : filteredQuestions;
+  const activeQ = !cycleDone ? activeCycleList[currentIdx] || null : null;
+  const cycleProgressPercent = computeCycleProgressPercent(cycleAttempts.length, activeCycleList.length);
+  const cycleCorrectCount = cycleAttempts.filter((a) => a.isCorrect).length;
+  const cycleWrongCount = Math.max(0, cycleAttempts.length - cycleCorrectCount);
+
+  function startNextPracticeCycle() {
+    if (practiceAutoRef.current) clearTimeout(practiceAutoRef.current);
+    const next = practiceCycle + 1;
+    setPracticeCycle(next);
+    setCycleQuestions(buildCycleQuestionList(filteredQuestions, next));
+    setCycleDone(false);
+    setCycleAttempts([]);
+    setCurrentIdx(0);
+    setSelectedOpt(null);
+    setFeedback(null);
+  }
 
   function formatTimer(totalSecs) {
     const mins = Math.floor(Math.max(0, totalSecs) / 60);
@@ -200,20 +229,23 @@ export default function PracticeHubPage() {
   }
 
   function handleSelectAnswer(optIndex) {
-    if (!activeQ || selectedOpt !== null) return;
+    if (!activeQ || selectedOpt !== null || cycleDone) return;
     setSelectedOpt(optIndex);
-    const res = answerQuestion(activeQ, optIndex);
+    const res = answerQuestion(activeQ, optIndex, { cycle: practiceCycle });
     setFeedback(res);
+    setCycleAttempts((prev) => [...prev, { questionId: activeQ.id, isCorrect: res.isCorrect }]);
 
     if (practiceAutoRef.current) clearTimeout(practiceAutoRef.current);
-    const total = filteredQuestions.length;
-    if (total > 1) {
-      practiceAutoRef.current = setTimeout(() => {
-        setCurrentIdx((i) => (i + 1) % total);
-        setSelectedOpt(null);
-        setFeedback(null);
-      }, 1200);
-    }
+    const total = activeCycleList.length;
+    practiceAutoRef.current = setTimeout(() => {
+      if (currentIdx + 1 >= total) {
+        setCycleDone(true);
+      } else {
+        setCurrentIdx((i) => i + 1);
+      }
+      setSelectedOpt(null);
+      setFeedback(null);
+    }, 1200);
   }
 
   function startMock(mockObj) {
@@ -367,11 +399,11 @@ export default function PracticeHubPage() {
             </div>
             <div className="xp-stats-row">
               <div>
-                <div className="xp-stat-val">{allQuestions.length}</div>
-                <div className="xp-stat-lbl">Open MCQs</div>
+                <div className="xp-stat-val">{studentStats.attempted}</div>
+                <div className="xp-stat-lbl">Attempted</div>
               </div>
               <div>
-                <div className="xp-stat-val">{accuracy}%</div>
+                <div className="xp-stat-val">{studentStats.accuracy}%</div>
                 <div className="xp-stat-lbl">Accuracy</div>
               </div>
               <div>
@@ -388,7 +420,7 @@ export default function PracticeHubPage() {
         <div className="mode-tabs" role="tablist">
           {[
             { id: 'mocks', label: `Mock Tests (${resources.mockTests.length})`, icon: Clock },
-            { id: 'practice', label: `Practice (${allQuestions.length})`, icon: Zap },
+            { id: 'practice', label: `Practice (Cycle ${practiceCycle})`, icon: Zap },
             { id: 'subjects', label: `Subjects (${publishedSubjects.length})`, icon: BookOpen },
             { id: 'materials', label: `Study Notes (${resources.materials.length})`, icon: Newspaper },
             { id: 'progress', label: `Saved (${bookmarkedIds.length})`, icon: Target },
@@ -981,7 +1013,7 @@ export default function PracticeHubPage() {
                   className={`cat-chip ${subjectFilter === 'All Subjects' ? 'active' : ''}`}
                   onClick={() => selectSubjectAndPractice('All Subjects')}
                 >
-                  All Subjects ({allQuestions.length})
+                  All Subjects
                 </button>
                 {publishedSubjects.map((s) => (
                   <button
@@ -1108,14 +1140,30 @@ export default function PracticeHubPage() {
                 </div>
               )}
 
-              {activeQ ? (
+              {cycleDone && activeCycleList.length > 0 ? (
+                <div style={{ textAlign: 'center', padding: '32px 16px' }}>
+                  <div style={{ fontSize: '2.2rem', marginBottom: 8 }}>🎉</div>
+                  <h3 style={{ color: 'var(--text-strong)', margin: '0 0 8px', fontSize: '1.45rem' }}>
+                    Practice Completed!
+                  </h3>
+                  <p style={{ color: 'var(--muted)', marginBottom: 18 }}>
+                    Cycle {practiceCycle} complete ({cycleAttempts.length} attempted • {cycleCorrectCount} correct • {cycleWrongCount} wrong • {formatAccuracyPercent(cycleCorrectCount, cycleAttempts.length)}% accuracy).
+                  </p>
+                  <button type="button" className="btn btn-primary" onClick={startNextPracticeCycle}>
+                    <RotateCcw size={15} /> Practice Again (Cycle {practiceCycle + 1})
+                  </button>
+                </div>
+              ) : activeQ ? (
                 <div>
+                  <div className="q-progress-track" aria-hidden="true">
+                    <div className="q-progress-fill" style={{ width: `${cycleProgressPercent}%` }} />
+                  </div>
                   <div className="quiz-meta">
                     <div className="quiz-badges">
                       <span className="q-pill subj">{activeQ.mainCategory} › {activeQ.subCategory}</span>
                       {activeQ.stateTag && <span className="q-pill exam">{activeQ.stateTag}</span>}
                       {activeQ.exam && <span className="q-pill diff">{activeQ.exam}</span>}
-                      <span className="q-pill exam">Q {currentIdx + 1} / {filteredQuestions.length}</span>
+                      <span className="q-pill exam">Cycle {practiceCycle} • Q {currentIdx + 1}</span>
                     </div>
                     <button
                       type="button"
@@ -1199,7 +1247,6 @@ export default function PracticeHubPage() {
         {activeTab === 'subjects' && (
           <div className="mock-grid">
             {publishedSubjects.map((subj) => {
-              const qCount = allQuestions.filter((q) => q.mainCategory === subj.name).length;
               return (
                 <div key={subj.id} className="mock-card">
                   <div>
@@ -1216,7 +1263,7 @@ export default function PracticeHubPage() {
                     </div>
                   </div>
                   <button type="button" className="btn btn-primary" onClick={() => selectSubjectAndPractice(subj.name)}>
-                    <Zap size={14} /> Practice ({qCount})
+                    <Zap size={14} /> Practice Subject
                   </button>
                 </div>
               );
@@ -1245,18 +1292,22 @@ export default function PracticeHubPage() {
         {activeTab === 'progress' && (
           <div className="quiz-card">
             <h2 style={{ margin: '0 0 16px', color: 'var(--text-strong)' }}>Saved MCQs &amp; Performance</h2>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 12, marginBottom: 22 }}>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12, marginBottom: 22 }}>
               <div className="quiz-card" style={{ padding: 14 }}>
-                <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>Solved</div>
-                <strong style={{ fontSize: '1.4rem' }}>{solvedIds.length}</strong>
+                <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>Attempted</div>
+                <strong style={{ fontSize: '1.4rem' }}>{studentStats.attempted}</strong>
               </div>
               <div className="quiz-card" style={{ padding: 14 }}>
                 <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>Correct</div>
-                <strong style={{ fontSize: '1.4rem', color: '#10b981' }}>{correctIds.length}</strong>
+                <strong style={{ fontSize: '1.4rem', color: '#10b981' }}>{studentStats.correct}</strong>
+              </div>
+              <div className="quiz-card" style={{ padding: 14 }}>
+                <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>Wrong</div>
+                <strong style={{ fontSize: '1.4rem', color: '#ef4444' }}>{studentStats.wrong}</strong>
               </div>
               <div className="quiz-card" style={{ padding: 14 }}>
                 <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>Accuracy</div>
-                <strong style={{ fontSize: '1.4rem' }}>{accuracy}%</strong>
+                <strong style={{ fontSize: '1.4rem' }}>{studentStats.accuracy}%</strong>
               </div>
               <div className="quiz-card" style={{ padding: 14 }}>
                 <div style={{ fontSize: '0.78rem', color: 'var(--muted)' }}>Saved</div>

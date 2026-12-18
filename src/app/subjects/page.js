@@ -112,7 +112,7 @@ export default function SubjectsPage() {
                       <span>{cat.icon || '📘'}</span>
                       <span>{cat.name}</span>
                     </h2>
-                    <span className="q-pill subj">{cat.questionCount} MCQs</span>
+                    <span className="q-pill subj">{cat.subcategories.length} Topics</span>
                   </div>
 
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -125,7 +125,6 @@ export default function SubjectsPage() {
                       >
                         <BookOpen size={13} />
                         <span>{sub}</span>
-                        <span style={{ opacity: 0.72 }}>({cat.subCounts[sub] || 0})</span>
                       </Link>
                     ))}
                   </div>

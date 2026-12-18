@@ -896,6 +896,89 @@ export default {
       }
     }
 
+    // 4A-3. Strictly Admin-Protected Private Question Bank & Attempt Statistics
+    if (url.pathname === '/api/admin/question-stats' && request.method === 'GET') {
+      if (!isAdminAuthorized(request, env)) {
+        return jsonRes({ error: 'Unauthorized: Administrator privileges required for question bank statistics.' }, 401);
+      }
+      if (!env.DB) {
+        return jsonRes({ d1Connected: false, totalQuestions: 0, bySubject: [], byTopic: [], byDifficulty: [], studentAttempts: { totalAttempts: 0, correctAttempts: 0, wrongAttempts: 0, accuracy: 0 }, mostPractisedSubjects: [], mostPractisedTopics: [] });
+      }
+      try {
+        await ensureD1Tables(env.DB);
+        const qRows = await env.DB.prepare(
+          `SELECT main_category, sub_category, subject, difficulty, approval_status FROM questions`
+        ).all();
+        const attRows = await env.DB.prepare(
+          `SELECT main_category, subject, is_correct FROM analytics_events WHERE event_type = 'quiz_attempt' LIMIT 20000`
+        ).all();
+
+        const questionsList = qRows.results || [];
+        const subjectMap = {};
+        const topicMap = {};
+        const diffMap = {};
+        let publishedCount = 0;
+        let draftCount = 0;
+
+        for (const r of questionsList) {
+          const subj = r.main_category === 'Odisha Special GK' ? 'State Special GK' : (r.main_category || 'General Knowledge');
+          const topic = r.sub_category || r.subject || 'Static GK';
+          const diff = r.difficulty || 'Medium';
+          if (r.approval_status === 'draft') draftCount++;
+          else publishedCount++;
+
+          if (!subjectMap[subj]) subjectMap[subj] = { name: subj, count: 0, published: 0, draft: 0 };
+          subjectMap[subj].count++;
+          if (r.approval_status === 'draft') subjectMap[subj].draft++;
+          else subjectMap[subj].published++;
+
+          const tKey = `${subj}:::${topic}`;
+          if (!topicMap[tKey]) topicMap[tKey] = { topic, subject: subj, count: 0 };
+          topicMap[tKey].count++;
+
+          diffMap[diff] = (diffMap[diff] || 0) + 1;
+        }
+
+        const attemptList = attRows.results || [];
+        let totalAttempts = 0;
+        let correctAttempts = 0;
+        const pracSubjMap = {};
+        const pracTopicMap = {};
+        for (const a of attemptList) {
+          totalAttempts++;
+          const ok = Number(a.is_correct) === 1;
+          if (ok) correctAttempts++;
+          const subj = a.main_category || 'General Knowledge';
+          const topic = a.subject || 'Static GK';
+          if (!pracSubjMap[subj]) pracSubjMap[subj] = { name: subj, attempts: 0, correct: 0 };
+          pracSubjMap[subj].attempts++;
+          if (ok) pracSubjMap[subj].correct++;
+
+          if (!pracTopicMap[topic]) pracTopicMap[topic] = { name: topic, subject: subj, attempts: 0, correct: 0 };
+          pracTopicMap[topic].attempts++;
+          if (ok) pracTopicMap[topic].correct++;
+        }
+
+        const wrongAttempts = Math.max(0, totalAttempts - correctAttempts);
+        const accuracy = totalAttempts > 0 ? Number(((correctAttempts / totalAttempts) * 100).toFixed(2)) : 0;
+
+        return jsonRes({
+          d1Connected: true,
+          totalQuestions: questionsList.length,
+          publishedCount,
+          draftCount,
+          bySubject: Object.values(subjectMap).sort((a, b) => b.count - a.count),
+          byTopic: Object.values(topicMap).sort((a, b) => b.count - a.count),
+          byDifficulty: Object.entries(diffMap).map(([difficulty, count]) => ({ difficulty, count })),
+          studentAttempts: { totalAttempts, correctAttempts, wrongAttempts, accuracy },
+          mostPractisedSubjects: Object.values(pracSubjMap).sort((a, b) => b.attempts - a.attempts).slice(0, 10),
+          mostPractisedTopics: Object.values(pracTopicMap).sort((a, b) => b.attempts - a.attempts).slice(0, 12),
+        });
+      } catch (err) {
+        return jsonRes({ error: err.message }, 500);
+      }
+    }
+
     // 4B. Student Authentication & Subscription Context Endpoints
     if (url.pathname === '/api/student/register' && request.method === 'POST') {
       try {

@@ -31,6 +31,11 @@ import {
 } from '@/data/premiumResources';
 import { useQuiz } from '@/context/QuizContext';
 import { trackQuizStart } from '@/lib/analyticsStore';
+import {
+  buildCycleQuestionList,
+  computeCycleProgressPercent,
+  formatAccuracyPercent,
+} from '@/lib/practiceCycle';
 
 function PracticeQuerySync({ previewMode, onApplyParams }) {
   const searchParams = useSearchParams();
@@ -56,6 +61,8 @@ export default function PublicHomeView({ previewMode = false }) {
     allQuestions,
     publishedSubjects,
     points,
+    attemptHistory,
+    studentStats,
     solvedIds,
     correctIds,
     streak,
@@ -77,6 +84,10 @@ export default function PublicHomeView({ previewMode = false }) {
   const [stateRegion, setStateRegion] = useState('All (36)');
   const [stateDirectoryQuery, setStateDirectoryQuery] = useState('');
   const [showExplorerGrid, setShowExplorerGrid] = useState(true);
+  const [cycleNumber, setCycleNumber] = useState(1);
+  const [cycleQuestions, setCycleQuestions] = useState([]);
+  const [cycleCompleted, setCycleCompleted] = useState(false);
+  const [cycleResults, setCycleResults] = useState([]);
   const [currentIdx, setCurrentIdx] = useState(0);
   const [selectedOpt, setSelectedOpt] = useState(null);
   const [feedback, setFeedback] = useState(null);
@@ -145,12 +156,17 @@ export default function PublicHomeView({ previewMode = false }) {
     });
   }, [publicPool, mode, trackMode, mainCategory, subCategory, stateFilter, examFilter, search, bookmarkedIds]);
 
+  // Initialize or reset cycle whenever active filter / question set changes
   useEffect(() => {
     if (autoNextTimerRef.current) clearTimeout(autoNextTimerRef.current);
+    setCycleNumber(1);
+    setCycleQuestions(buildCycleQuestionList(filteredQuestions, 1));
+    setCycleCompleted(false);
+    setCycleResults([]);
     setCurrentIdx(0);
     setSelectedOpt(null);
     setFeedback(null);
-  }, [mode, trackMode, mainCategory, subCategory, stateFilter, examFilter, search]);
+  }, [mode, trackMode, mainCategory, subCategory, stateFilter, examFilter, search, filteredQuestions]);
 
   useEffect(() => {
     if (!sprintActive) return;
@@ -170,30 +186,49 @@ export default function PublicHomeView({ previewMode = false }) {
     }
   }, [sprintDone, sprintBonus, sprintCorrect, sprintIdx, completeSprint]);
 
-  const currentQ = filteredQuestions[currentIdx] || null;
-  const accuracy = solvedIds.length > 0 ? Math.round((correctIds.length / solvedIds.length) * 100) : 0;
+  const activeList = cycleQuestions.length > 0 ? cycleQuestions : filteredQuestions;
+  const currentQ = !cycleCompleted ? activeList[currentIdx] || null : null;
+  const cycleProgressPercent = computeCycleProgressPercent(cycleResults.length, activeList.length);
+  const cycleCorrectCount = cycleResults.filter((r) => r.isCorrect).length;
+  const cycleWrongCount = Math.max(0, cycleResults.length - cycleCorrectCount);
+  const cycleAccuracy = formatAccuracyPercent(cycleCorrectCount, cycleResults.length);
+
+  function startNextCycle() {
+    if (autoNextTimerRef.current) clearTimeout(autoNextTimerRef.current);
+    const nextCycle = cycleNumber + 1;
+    setCycleNumber(nextCycle);
+    setCycleQuestions(buildCycleQuestionList(filteredQuestions, nextCycle));
+    setCycleCompleted(false);
+    setCycleResults([]);
+    setCurrentIdx(0);
+    setSelectedOpt(null);
+    setFeedback(null);
+  }
 
   function handleOptionClick(optIndex) {
-    if (!currentQ || selectedOpt !== null) return;
+    if (!currentQ || selectedOpt !== null || cycleCompleted) return;
     setSelectedOpt(optIndex);
-    const res = answerQuestion(currentQ, optIndex);
+    const res = answerQuestion(currentQ, optIndex, { cycle: cycleNumber });
     setFeedback(res);
+    setCycleResults((prev) => [...prev, { questionId: currentQ.id, isCorrect: res.isCorrect }]);
 
     if (autoNextTimerRef.current) clearTimeout(autoNextTimerRef.current);
-    const total = filteredQuestions.length;
-    if (total > 1) {
-      autoNextTimerRef.current = setTimeout(() => {
-        setCurrentIdx((i) => (i + 1) % total);
-        setSelectedOpt(null);
-        setFeedback(null);
-      }, 1200);
-    }
+    const total = activeList.length;
+    autoNextTimerRef.current = setTimeout(() => {
+      if (currentIdx + 1 >= total) {
+        setCycleCompleted(true);
+      } else {
+        setCurrentIdx((i) => i + 1);
+      }
+      setSelectedOpt(null);
+      setFeedback(null);
+    }, 1200);
   }
 
   function prevQuestion() {
-    if (filteredQuestions.length === 0) return;
+    if (activeList.length === 0 || currentIdx <= 0) return;
     if (autoNextTimerRef.current) clearTimeout(autoNextTimerRef.current);
-    setCurrentIdx((i) => (i - 1 + filteredQuestions.length) % filteredQuestions.length);
+    setCurrentIdx((i) => Math.max(0, i - 1));
     setSelectedOpt(null);
     setFeedback(null);
   }
@@ -210,26 +245,22 @@ export default function PublicHomeView({ previewMode = false }) {
 
   const sprintPool = filteredQuestions.length > 0 ? filteredQuestions : publicPool;
 
-  const subjectCounts = useMemo(() => {
+  const studentSubjectAttempts = useMemo(() => {
     const map = {};
-    for (const s of publishedSubjects) {
-      map[s.name] = publicPool.filter((q) => q.mainCategory === s.name || q.subject === s.name).length;
+    for (const a of attemptHistory || []) {
+      const cat = a.mainCategory || 'General Knowledge';
+      map[cat] = (map[cat] || 0) + 1;
     }
     return map;
-  }, [publishedSubjects, publicPool]);
+  }, [attemptHistory]);
 
   const allStateEntries = useMemo(() => {
     const list = [...INDIAN_STATES, ...INDIAN_UNION_TERRITORIES];
     return list.map((name) => {
       const meta = INDIAN_STATE_METADATA[name] || { type: 'State', region: 'India', capital: 'India' };
-      const count = filterQuestionsByTrack({
-        questions: publicPool,
-        trackMode: 'state',
-        stateName: name,
-      }).length;
-      return { name, ...meta, count };
+      return { name, ...meta };
     });
-  }, [publicPool]);
+  }, []);
 
   const visibleStateCards = useMemo(() => {
     const q = stateDirectoryQuery.trim().toLowerCase();
@@ -241,15 +272,8 @@ export default function PublicHomeView({ previewMode = false }) {
   }, [allStateEntries, stateRegion, stateDirectoryQuery]);
 
   const examCards = useMemo(() => {
-    return INDIAN_EXAMS.filter((ex) => ex.id !== 'all').map((ex) => ({
-      ...ex,
-      count: filterQuestionsByTrack({
-        questions: publicPool,
-        trackMode: 'exam',
-        examName: ex.label,
-      }).length,
-    }));
-  }, [publicPool]);
+    return INDIAN_EXAMS.filter((ex) => ex.id !== 'all');
+  }, []);
 
   function scrollToArena() {
     if (typeof document !== 'undefined') {
@@ -406,11 +430,11 @@ export default function PublicHomeView({ previewMode = false }) {
 
             <div className="xp-stats-row">
               <div>
-                <div className="xp-stat-val">{publicPool.length}</div>
-                <div className="xp-stat-lbl">Open MCQs</div>
+                <div className="xp-stat-val">{studentStats.attempted}</div>
+                <div className="xp-stat-lbl">Attempted</div>
               </div>
               <div>
-                <div className="xp-stat-val">{accuracy}%</div>
+                <div className="xp-stat-val">{studentStats.accuracy}%</div>
                 <div className="xp-stat-lbl">Accuracy</div>
               </div>
               <div>
@@ -515,7 +539,11 @@ export default function PublicHomeView({ previewMode = false }) {
                       <div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
                           <span style={{ fontSize: '1.35rem' }}>{subj.icon || catIcons[subj.name] || '📘'}</span>
-                          <span className="q-pill exam">{subjectCounts[subj.name] || 0} MCQs</span>
+                          <span className="q-pill exam">
+                            {studentSubjectAttempts[subj.name]
+                              ? `${studentSubjectAttempts[subj.name]} Attempted`
+                              : 'Unlimited Practice'}
+                          </span>
                         </div>
                         <h3 style={{ margin: '0 0 4px', fontSize: '0.98rem', color: 'var(--text-strong)' }}>{subj.name}</h3>
                         <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--muted)', lineHeight: 1.45 }}>
@@ -595,7 +623,7 @@ export default function PublicHomeView({ previewMode = false }) {
                             <span className="q-pill subj">
                               {st.type === 'UT' ? 'Union Territory' : st.region}
                             </span>
-                            <span className="q-pill exam">{st.count} MCQs</span>
+                            <span className="q-pill exam">State GK</span>
                           </div>
                           <h3 style={{ margin: '0 0 4px', fontSize: '1rem', color: 'var(--text-strong)' }}>{st.name}</h3>
                           <p style={{ margin: 0, fontSize: '0.8rem', color: 'var(--muted)' }}>
@@ -645,7 +673,7 @@ export default function PublicHomeView({ previewMode = false }) {
                       <div>
                         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginBottom: 8 }}>
                           <span className="q-pill subj">{ex.badge}</span>
-                          <span className="q-pill exam">{ex.count} MCQs</span>
+                          <span className="q-pill exam">{ex.shortName}</span>
                         </div>
                         <h3 style={{ margin: '0 0 6px', fontSize: '1.04rem', color: 'var(--text-strong)' }}>{ex.label}</h3>
                         <p style={{ margin: 0, fontSize: '0.82rem', color: 'var(--muted)', lineHeight: 1.45 }}>
@@ -712,7 +740,7 @@ export default function PublicHomeView({ previewMode = false }) {
 
               <div className="mode-tabs" role="tablist" style={{ marginBottom: 0 }}>
                 <button type="button" className={`mode-btn ${mode === 'practice' ? 'active' : ''}`} onClick={() => setMode('practice')}>
-                  <CheckCircle2 size={15} /> Practice ({filteredQuestions.length})
+                  <CheckCircle2 size={15} /> Practice (Cycle {cycleNumber})
                 </button>
                 <button type="button" className={`mode-btn ${mode === 'sprint' ? 'active' : ''}`} onClick={() => setMode('sprint')}>
                   <Timer size={15} /> Rapid Sprint
@@ -722,6 +750,43 @@ export default function PublicHomeView({ previewMode = false }) {
                 </button>
               </div>
             </div>
+
+            {/* STUDENT PERSONAL PRACTICE STATISTICS STRIP (No DB Question Bank Counts) */}
+            {mode !== 'sprint' && (
+              <div
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))',
+                  gap: 10,
+                  marginBottom: 14,
+                  padding: '10px 12px',
+                  borderRadius: 12,
+                  background: 'var(--card)',
+                  border: '1px solid var(--border)',
+                }}
+              >
+                <div>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase' }}>Attempted</div>
+                  <div style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--text-strong)' }}>{studentStats.attempted}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#059669', textTransform: 'uppercase' }}>Correct</div>
+                  <div style={{ fontSize: '1.15rem', fontWeight: 800, color: '#059669' }}>{studentStats.correct}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#dc2626', textTransform: 'uppercase' }}>Wrong</div>
+                  <div style={{ fontSize: '1.15rem', fontWeight: 800, color: '#dc2626' }}>{studentStats.wrong}</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: 'var(--blue-accent)', textTransform: 'uppercase' }}>Accuracy</div>
+                  <div style={{ fontSize: '1.15rem', fontWeight: 800, color: 'var(--blue-accent)' }}>{studentStats.accuracy}%</div>
+                </div>
+                <div>
+                  <div style={{ fontSize: '0.72rem', fontWeight: 700, color: '#d97706', textTransform: 'uppercase' }}>Cycle Progress</div>
+                  <div style={{ fontSize: '1.15rem', fontWeight: 800, color: '#d97706' }}>{cycleProgressPercent}%</div>
+                </div>
+              </div>
+            )}
 
             {mode !== 'sprint' && (
               <form
@@ -803,7 +868,55 @@ export default function PublicHomeView({ previewMode = false }) {
 
           {mode !== 'sprint' && (
             <>
-              {currentQ ? (
+              {cycleCompleted && activeList.length > 0 ? (
+                <div className="quiz-card" style={{ textAlign: 'center', padding: '42px 24px', borderTop: '4px solid #10b981' }}>
+                  <div style={{ fontSize: '2.5rem', marginBottom: 8 }}>🎉</div>
+                  <span className="q-pill subj" style={{ marginBottom: 10, display: 'inline-block' }}>
+                    Cycle {cycleNumber} Finished
+                  </span>
+                  <h3 style={{ fontSize: '1.55rem', color: 'var(--text-strong)', margin: '4px 0 8px' }}>
+                    Practice Completed!
+                  </h3>
+                  <p style={{ color: 'var(--muted)', maxWidth: 480, margin: '0 auto 20px' }}>
+                    You completed every question in this practice round. Start a fresh randomized round to reinforce your accuracy and streaks!
+                  </p>
+
+                  <div
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(115px, 1fr))',
+                      gap: 10,
+                      maxWidth: 520,
+                      margin: '0 auto 22px',
+                      padding: 14,
+                      borderRadius: 12,
+                      background: 'var(--surface-soft)',
+                      border: '1px solid var(--border)',
+                    }}
+                  >
+                    <div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--muted)', fontWeight: 700 }}>CYCLE ATTEMPTS</div>
+                      <strong style={{ fontSize: '1.2rem' }}>{cycleResults.length}</strong>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '0.72rem', color: '#059669', fontWeight: 700 }}>CORRECT</div>
+                      <strong style={{ fontSize: '1.2rem', color: '#059669' }}>{cycleCorrectCount}</strong>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '0.72rem', color: '#dc2626', fontWeight: 700 }}>WRONG</div>
+                      <strong style={{ fontSize: '1.2rem', color: '#dc2626' }}>{cycleWrongCount}</strong>
+                    </div>
+                    <div>
+                      <div style={{ fontSize: '0.72rem', color: 'var(--blue-accent)', fontWeight: 700 }}>CYCLE ACCURACY</div>
+                      <strong style={{ fontSize: '1.2rem', color: 'var(--blue-accent)' }}>{cycleAccuracy}%</strong>
+                    </div>
+                  </div>
+
+                  <button type="button" className="btn btn-primary" style={{ padding: '11px 22px', fontSize: '0.96rem' }} onClick={startNextCycle}>
+                    <RotateCcw size={16} /> Practice Again (Cycle {cycleNumber + 1})
+                  </button>
+                </div>
+              ) : currentQ ? (
                 <div
                   className="quiz-card"
                   style={{
@@ -813,7 +926,7 @@ export default function PublicHomeView({ previewMode = false }) {
                   }}
                 >
                   <div className="q-progress-track" aria-hidden="true">
-                    <div className="q-progress-fill" style={{ width: `${Math.round(((currentIdx + 1) / filteredQuestions.length) * 100)}%` }} />
+                    <div className="q-progress-fill" style={{ width: `${cycleProgressPercent}%` }} />
                   </div>
                   <div className="quiz-meta">
                     <div className="quiz-badges">
@@ -823,7 +936,7 @@ export default function PublicHomeView({ previewMode = false }) {
                       {currentQ.stateTag && <span className="q-pill exam">{currentQ.stateTag}</span>}
                       {currentQ.exam && <span className="q-pill exam">{currentQ.exam}</span>}
                       <span className="q-pill exam">
-                        Q {currentIdx + 1} / {filteredQuestions.length}
+                        Cycle {cycleNumber} • Q {currentIdx + 1}
                       </span>
                     </div>
 

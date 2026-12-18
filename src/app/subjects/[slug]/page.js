@@ -81,7 +81,7 @@ export default async function SubjectDetailPage({ params }) {
 
         <div className="quiz-card">
           <h2 style={{ fontSize: '1.25rem', color: 'var(--text-strong)', marginBottom: 14 }}>
-            Featured {catName} MCQs ({relatedQuestions.length})
+            Sample {catName} MCQs
           </h2>
           {relatedQuestions.length === 0 ? (
             <p style={{ color: 'var(--muted)' }}>

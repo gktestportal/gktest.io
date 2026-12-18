@@ -318,10 +318,10 @@ export function trackQuizStart({ mainCategory, subject, totalQuestions = 1 }) {
   dispatchGa4Event('quiz_start', { category: mainCategory, subject });
 }
 
-export function trackQuizAttempt({ question, isCorrect, scoreDelta }) {
+export function trackQuizAttempt({ question, isCorrect, scoreDelta, cycle = 1 }) {
   if (typeof window === 'undefined' || !question) return;
   const visitorId = getVisitorId();
-  const tsBucket = Math.floor(Date.now() / 2000);
+  const uniqueSuffix = `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
   recordAnalyticsEvent({
     eventType: 'quiz_attempt',
     questionId: question.id,
@@ -330,11 +330,12 @@ export function trackQuizAttempt({ question, isCorrect, scoreDelta }) {
     difficulty: question.difficulty || 'Medium',
     isCorrect,
     scoreDelta,
-    dedupeKey: `qa-${visitorId}-${question.id}-${tsBucket}`,
+    dedupeKey: `qa-${visitorId}-${question.id}-c${cycle}-${uniqueSuffix}`,
   });
   dispatchGa4Event('quiz_attempt', {
     question_id: question.id,
     category: question.mainCategory,
+    cycle,
     is_correct: isCorrect,
   });
 }

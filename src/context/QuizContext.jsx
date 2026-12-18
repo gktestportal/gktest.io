@@ -9,6 +9,7 @@ import {
 import { sendResendEmail } from '@/lib/resendEmail';
 import { winCelebrationTemplate } from '@/lib/emailTemplates';
 import { trackQuizAttempt, trackQuizComplete } from '@/lib/analyticsStore';
+import { computeStudentStats } from '@/lib/practiceCycle';
 import { ADMIN_SESSION_KEY, getCurrentUserRole, isPrivilegedRole, ROLE_CHANGED_EVENT } from '@/config/navigation';
 import { DEFAULT_UNIFIED_SUBJECTS, INITIAL_PREMIUM_QUESTIONS, normalizeSubjectName } from '@/data/premiumResources';
 import { STATE_AND_EXAM_QUESTIONS } from '@/data/stateAndExamQuestions';
@@ -32,6 +33,7 @@ const defaultProgress = {
   points: 0,
   solvedIds: [],
   correctIds: [],
+  attemptHistory: [],
   streak: 0,
   bestStreak: 0,
   bookmarkedIds: [],
@@ -233,11 +235,24 @@ export function QuizProvider({ children }) {
     ? mergedQuestions.filter((q) => q.approvalStatus === 'pending')
     : [];
   const levelInfo = getLevelInfo(state.points);
+  const studentStats = computeStudentStats(state.attemptHistory, state.solvedIds, state.correctIds);
 
-  function answerQuestion(question, selectedIndex) {
+  function answerQuestion(question, selectedIndex, meta = {}) {
     const isCorrect = selectedIndex === question.correctIndex;
     const base = DIFFICULTY_POINTS[question.difficulty] || 10;
+    const cycleNumber = Number(meta?.cycle || 1);
     let earnedPoints = 0;
+
+    const attemptRecord = {
+      id: `att_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`,
+      cycle: cycleNumber,
+      questionId: question.id,
+      mainCategory: question.mainCategory || question.subject || 'General Knowledge',
+      subCategory: question.subCategory || question.subject || 'Static GK',
+      selectedOption: selectedIndex,
+      isCorrect,
+      timestamp: new Date().toISOString(),
+    };
 
     setState((prev) => {
       const prevLevel = getLevelInfo(prev.points).current.level;
@@ -272,9 +287,13 @@ export function QuizProvider({ children }) {
         } catch (_) {}
       }
 
+      const existingHistory = Array.isArray(prev.attemptHistory) ? prev.attemptHistory : [];
+      const nextHistory = [...existingHistory, attemptRecord].slice(-5000);
+
       return {
         ...prev,
         points: nextPoints,
+        attemptHistory: nextHistory,
         solvedIds: prev.solvedIds.includes(question.id)
           ? prev.solvedIds
           : [...prev.solvedIds, question.id],
@@ -291,9 +310,10 @@ export function QuizProvider({ children }) {
       question,
       isCorrect,
       scoreDelta: isCorrect ? base : 0,
+      cycle: cycleNumber,
     });
 
-    return { isCorrect, earnedPoints };
+    return { isCorrect, earnedPoints, attemptRecord };
   }
 
   function completeSprint(correctCount, answeredCount = 8) {
@@ -663,6 +683,7 @@ export function QuizProvider({ children }) {
         allAdminQuestions,
         draftQuestions,
         importHistory,
+        studentStats,
         freeQuestions,
         premiumQuestions,
         pendingReviewQuestions,
