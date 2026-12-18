@@ -618,12 +618,19 @@ export default {
         await ensureD1Tables(env.DB);
         const targetPath = url.searchParams.get('path');
         const queryOnly = url.searchParams.get('queryOnly') === '1';
-        if (queryOnly) {
+        const mode = url.searchParams.get('mode') || '';
+        if (mode === 'reset_pages') {
+          await env.DB.prepare(`DELETE FROM analytics_events WHERE event_type = 'page_view'`).run();
+        } else if (mode === 'recreate_pages') {
+          await env.DB.prepare(
+            `DELETE FROM analytics_events WHERE event_type = 'page_view' AND (path LIKE '%?%' OR path LIKE '/admin%' OR path IS NULL OR path = '')`
+          ).run();
+        } else if (queryOnly) {
           await env.DB.prepare(`DELETE FROM analytics_events WHERE path LIKE '%?%'`).run();
         } else if (targetPath) {
           await env.DB.prepare(`DELETE FROM analytics_events WHERE path = ?`).bind(targetPath).run();
         }
-        return new Response(JSON.stringify({ d1Connected: true, deleted: true }), {
+        return new Response(JSON.stringify({ d1Connected: true, deleted: true, mode: mode || 'path' }), {
           headers: { 'Content-Type': 'application/json' },
         });
       } catch (err) {

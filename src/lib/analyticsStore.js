@@ -427,6 +427,108 @@ export function getDateRangeBounds(preset, customFrom = '', customTo = '') {
   };
 }
 
+function getLocalDateKey(d) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function normalizeTrackedPath(rawPath = '') {
+  const base = String(rawPath || '').split('?')[0].split('#')[0].trim();
+  if (!base || base.startsWith('/admin')) return null;
+  const cleaned = base.replace(/\/{2,}/g, '/');
+  return cleaned.startsWith('/') ? cleaned : `/${cleaned}`;
+}
+
+export function formatHourSlot(h) {
+  const hh = String(h).padStart(2, '0');
+  const nextHh = String((h + 1) % 24).padStart(2, '0');
+  const ampm = h === 0 ? '12 AM' : h < 12 ? `${h} AM` : h === 12 ? '12 PM' : `${h - 12} PM`;
+  return {
+    shortLabel: ampm,
+    rangeLabel: `${hh}:00–${nextHh}:00`,
+  };
+}
+
+export function computeHourlyDailyTraffic(events = [], targetDateStr = '') {
+  const resolvedDateStr = targetDateStr || getLocalDateKey(new Date());
+  const buckets = Array.from({ length: 24 }, (_, h) => {
+    const slot = formatHourSlot(h);
+    return {
+      hour: h,
+      shortLabel: slot.shortLabel,
+      rangeLabel: slot.rangeLabel,
+      visitorsSet: new Set(),
+      pageViews: 0,
+    };
+  });
+
+  for (const e of events || []) {
+    if (!e?.createdAt) continue;
+    const d = new Date(e.createdAt);
+    if (Number.isNaN(d.getTime())) continue;
+    if (getLocalDateKey(d) !== resolvedDateStr) continue;
+    const h = d.getHours();
+    if (h < 0 || h > 23) continue;
+    if (e.visitorId) buckets[h].visitorsSet.add(e.visitorId);
+    if (e.eventType === 'page_view') buckets[h].pageViews += 1;
+  }
+
+  const cumulativeVisitorsSet = new Set();
+  let runningViews = 0;
+  let prevCumVisitors = 0;
+  let peakHour = buckets[0];
+  let latestActiveHour = null;
+  let latestHourIncrease = 0;
+
+  const hours = buckets.map((b) => {
+    for (const vid of b.visitorsSet) cumulativeVisitorsSet.add(vid);
+    runningViews += b.pageViews;
+    const cumVisitors = cumulativeVisitorsSet.size;
+    const newUniqueInHour = Math.max(0, cumVisitors - prevCumVisitors);
+    const hourlyVisitors = b.visitorsSet.size;
+
+    if (hourlyVisitors > peakHour.visitorsSet.size) {
+      peakHour = b;
+    }
+    if (hourlyVisitors > 0 || b.pageViews > 0) {
+      latestActiveHour = b;
+      latestHourIncrease = newUniqueInHour;
+    }
+    prevCumVisitors = cumVisitors;
+
+    return {
+      hour: b.hour,
+      shortLabel: b.shortLabel,
+      rangeLabel: b.rangeLabel,
+      visitors: hourlyVisitors,
+      pageViews: b.pageViews,
+      newVisitors: newUniqueInHour,
+      cumulativeVisitors: cumVisitors,
+      cumulativeViews: runningViews,
+    };
+  });
+
+  const totalVisitorsDay = cumulativeVisitorsSet.size;
+  return {
+    dateStr: resolvedDateStr,
+    hours,
+    totalVisitorsDay,
+    totalViewsDay: runningViews,
+    peakHourLabel: totalVisitorsDay > 0 ? `${peakHour.rangeLabel} (${peakHour.shortLabel})` : '—',
+    peakVisitors: peakHour.visitorsSet.size,
+    latestActiveHourLabel: latestActiveHour ? `${latestActiveHour.rangeLabel} (${latestActiveHour.shortLabel})` : '—',
+    latestHourIncrease,
+    increasingStatus:
+      totalVisitorsDay === 0
+        ? 'No traffic yet for this date'
+        : latestHourIncrease > 0
+        ? `+${latestHourIncrease} new visitor${latestHourIncrease === 1 ? '' : 's'} in latest active hour (Increasing ↑)`
+        : `Repeat visits active • ${totalVisitorsDay} total unique visitors today`,
+  };
+}
+
 function getBucketKey(isoDate, granularity) {
   const d = new Date(isoDate);
   if (Number.isNaN(d.getTime())) return 'Unknown';
@@ -448,11 +550,20 @@ export async function fetchAndComputeAnalytics({
   customFrom = '',
   customTo = '',
   granularity = 'daily',
+  hourlyDate = '',
   adminEmail = '',
 }) {
   const { from, to, label } = getDateRangeBounds(preset, customFrom, customTo);
   const fromIso = from.toISOString();
   const toIso = to.toISOString();
+
+  const resolvedHourlyDate = hourlyDate || getLocalDateKey(new Date());
+  const dayStart = new Date(`${resolvedHourlyDate}T00:00:00`);
+  const dayEnd = new Date(`${resolvedHourlyDate}T23:59:59.999`);
+  const dayStartIso = Number.isNaN(dayStart.getTime()) ? fromIso : dayStart.toISOString();
+  const dayEndIso = Number.isNaN(dayEnd.getTime()) ? toIso : dayEnd.toISOString();
+  const fetchFromIso = dayStartIso < fromIso ? dayStartIso : fromIso;
+  const fetchToIso = dayEndIso > toIso ? dayEndIso : toIso;
 
   let d1Connected = false;
   let remoteEvents = [];
@@ -461,7 +572,7 @@ export async function fetchAndComputeAnalytics({
 
   try {
     const res = await fetch(
-      `/api/analytics/events?from=${encodeURIComponent(fromIso)}&to=${encodeURIComponent(toIso)}`,
+      `/api/analytics/events?from=${encodeURIComponent(fetchFromIso)}&to=${encodeURIComponent(fetchToIso)}`,
       { headers: { 'X-Admin-Auth': `gktest-admin-${adminEmail}` } }
     );
     if (res.ok) {
@@ -477,19 +588,20 @@ export async function fetchAndComputeAnalytics({
   const localAll = getLocalEvents();
   const localRegsAll = safeJsonParse(localStorage.getItem(STUDENTS_KEY), []);
 
-  // Merge D1 + local store deduplicated strictly by dedupeKey
-  const byKey = new Map();
+  // Merge D1 + local store deduplicated strictly by dedupeKey for combined window & range window
+  const combinedKeyMap = new Map();
   for (const e of localAll) {
-    if (e && e.createdAt >= fromIso && e.createdAt <= toIso) {
-      byKey.set(e.dedupeKey, e);
+    if (e && e.dedupeKey && e.createdAt >= fetchFromIso && e.createdAt <= fetchToIso) {
+      combinedKeyMap.set(e.dedupeKey, e);
     }
   }
   for (const e of remoteEvents) {
     if (e && e.dedupeKey) {
-      byKey.set(e.dedupeKey, { ...e, isCorrect: e.isCorrect === 1 || e.isCorrect === true });
+      combinedKeyMap.set(e.dedupeKey, { ...e, isCorrect: e.isCorrect === 1 || e.isCorrect === true });
     }
   }
-  const events = Array.from(byKey.values()).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const allWindowEvents = Array.from(combinedKeyMap.values()).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+  const events = allWindowEvents.filter((e) => e.createdAt >= fromIso && e.createdAt <= toIso);
 
   // Real-time active visitors (activity in last 5 minutes across all local/remote recent events)
   const fiveMinsAgo = Date.now() - 5 * 60 * 1000;
@@ -604,8 +716,23 @@ export async function fetchAndComputeAnalytics({
   }));
   const devices = tallyMap(uniqueMetaList, (m) => m.device);
   const countries = tallyMap(uniqueMetaList, (m) => m.country);
-  const cleanPageViews = pageViews.filter((e) => e.path && !String(e.path).includes('?'));
-  const topPages = tallyMap(cleanPageViews, (e) => e.path).slice(0, 10);
+  const pageMap = new Map();
+  for (const e of pageViews) {
+    const cleanPath = normalizeTrackedPath(e.path);
+    if (!cleanPath) continue;
+    if (!pageMap.has(cleanPath)) {
+      pageMap.set(cleanPath, { name: cleanPath, count: 0, visitorsSet: new Set() });
+    }
+    const entry = pageMap.get(cleanPath);
+    entry.count += 1;
+    if (e.visitorId) entry.visitorsSet.add(e.visitorId);
+  }
+  const topPages = Array.from(pageMap.values())
+    .map((p) => ({ name: p.name, count: p.count, uniqueVisitors: p.visitorsSet.size }))
+    .sort((a, b) => b.count - a.count)
+    .slice(0, 12);
+
+  const hourlyDailyTraffic = computeHourlyDailyTraffic(allWindowEvents, resolvedHourlyDate);
 
   // Subject & Category performance
   const subjectMap = new Map();
@@ -711,6 +838,7 @@ export async function fetchAndComputeAnalytics({
     devices,
     countries,
     topPages,
+    hourlyDailyTraffic,
     subjectStats,
     popularCategories,
     difficultyStats,
@@ -723,7 +851,10 @@ export async function deleteTrackedPagePath(targetPath, adminEmail = '') {
   if (typeof window === 'undefined' || !targetPath) return { deleted: false };
   try {
     const existing = getLocalEvents();
-    const filtered = existing.filter((e) => String(e.path || '') !== String(targetPath));
+    const filtered = existing.filter((e) => {
+      if (e.eventType !== 'page_view') return true;
+      return normalizeTrackedPath(e.path) !== targetPath && String(e.path || '') !== String(targetPath);
+    });
     saveLocalEvents(filtered);
   } catch (_) {}
 
@@ -735,6 +866,51 @@ export async function deleteTrackedPagePath(targetPath, adminEmail = '') {
     if (res.ok) return await res.json();
   } catch (_) {}
   return { deleted: true };
+}
+
+export async function resetAllVisitedPages(adminEmail = '') {
+  if (typeof window === 'undefined') return { deleted: false };
+  try {
+    const existing = getLocalEvents();
+    saveLocalEvents(existing.filter((e) => e.eventType !== 'page_view'));
+  } catch (_) {}
+
+  try {
+    const res = await fetch(`/api/analytics/events?mode=reset_pages`, {
+      method: 'DELETE',
+      headers: adminEmail ? { 'X-Admin-Auth': `gktest-admin-${adminEmail}` } : {},
+    });
+    if (res.ok) return await res.json();
+  } catch (_) {}
+  return { deleted: true };
+}
+
+export async function recreateMostVisitedPages(adminEmail = '') {
+  if (typeof window === 'undefined') return { recreated: false };
+  try {
+    const existing = getLocalEvents();
+    const rebuilt = [];
+    for (const e of existing) {
+      if (e.eventType !== 'page_view') {
+        rebuilt.push(e);
+        continue;
+      }
+      const cleanPath = normalizeTrackedPath(e.path);
+      if (cleanPath) {
+        rebuilt.push({ ...e, path: cleanPath });
+      }
+    }
+    saveLocalEvents(rebuilt);
+  } catch (_) {}
+
+  try {
+    const res = await fetch(`/api/analytics/events?mode=recreate_pages`, {
+      method: 'DELETE',
+      headers: adminEmail ? { 'X-Admin-Auth': `gktest-admin-${adminEmail}` } : {},
+    });
+    if (res.ok) return await res.json();
+  } catch (_) {}
+  return { recreated: true };
 }
 
 export function exportAnalyticsCsv(summary) {
@@ -759,6 +935,16 @@ export function exportAnalyticsCsv(summary) {
     [],
     ['Time Bucket', 'Visitors', 'Page Views', 'Registrations', 'Quiz Attempts', 'Correct', 'Incorrect'],
     ...summary.timeSeries.map((r) => [r.label, r.visitors, r.pageViews, r.registrations, r.attempts, r.correct, r.incorrect]),
+    [],
+    ['Hourly Daily Traffic', summary.hourlyDailyTraffic?.dateStr || 'Today'],
+    ['Hour Slot', 'Hourly Visitors', 'Hourly Page Views', 'New Visitors Added', 'Cumulative Day Visitors'],
+    ...(summary.hourlyDailyTraffic?.hours || []).map((hr) => [
+      hr.rangeLabel,
+      hr.visitors,
+      hr.pageViews,
+      hr.newVisitors,
+      hr.cumulativeVisitors,
+    ]),
     [],
     ['Subject', 'Main Category', 'Attempts', 'Correct', 'Incorrect', 'Avg Score (%)'],
     ...summary.subjectStats.map((s) => [s.name, s.category, s.attempts, s.correct, s.incorrect, `${s.avgScore}%`]),

@@ -27,8 +27,21 @@ import {
   exportAnalyticsCsv,
   fetchAndComputeAnalytics,
   getGa4Config,
+  recreateMostVisitedPages,
+  resetAllVisitedPages,
   saveGa4Config,
 } from '@/lib/analyticsStore';
+
+function getTodayLocalStr() {
+  const now = new Date();
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+
+function getYesterdayLocalStr() {
+  const now = new Date();
+  now.setDate(now.getDate() - 1);
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
 
 function buildSmoothWavePaths(pts, baselineY, minY) {
   if (!pts || pts.length === 0) return { linePath: '', areaPath: '' };
@@ -334,11 +347,153 @@ function CategoryWaveChart({ items, total, color = '#1d4ed8', emptyMsg, height =
   );
 }
 
+function HourlyTrafficChart({ hourlyData }) {
+  const [hoverHour, setHoverHour] = useState(null);
+  const hours = hourlyData?.hours || [];
+  if (hours.length === 0) return null;
+
+  const w = 680;
+  const h = 235;
+  const padL = 36;
+  const padR = 16;
+  const padT = 26;
+  const padB = 28;
+  const plotW = w - padL - padR;
+  const plotH = h - padT - padB;
+  const baselineY = padT + plotH;
+
+  const maxCum = Math.max(1, ...hours.map((x) => x.cumulativeVisitors || 0));
+  const maxHr = Math.max(1, ...hours.map((x) => x.visitors || 0));
+  const barW = Math.max(8, plotW / 24 - 6);
+
+  const cumPts = hours.map((hr, idx) => {
+    const x = padL + (idx + 0.5) * (plotW / 24);
+    const y = baselineY - (hr.cumulativeVisitors / maxCum) * plotH;
+    const barH = (hr.visitors / maxHr) * (plotH * 0.72);
+    return { ...hr, x, y, barH };
+  });
+
+  const { linePath, areaPath } = buildSmoothWavePaths(cumPts, baselineY, padT);
+
+  return (
+    <div>
+      <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', marginBottom: 8, fontSize: '0.78rem', fontWeight: 700 }}>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#2563eb' }}>
+          <span style={{ width: 10, height: 10, borderRadius: 2, background: '#3b82f6' }} /> Hourly Visitors (Number-Wise Bars)
+        </span>
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, color: '#059669' }}>
+          <span style={{ width: 10, height: 10, borderRadius: 99, background: '#10b981' }} /> Whole-Day Increasing Cumulative Visitors
+        </span>
+      </div>
+
+      <svg viewBox={`0 0 ${w} ${h}`} style={{ width: '100%', height: 'auto', overflow: 'visible' }} role="img" aria-label="Hourly Daily Traffic and Cumulative Increasing Visitors Chart">
+        <defs>
+          <linearGradient id="hourly-cum-grad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stopColor="#10b981" stopOpacity="0.22" />
+            <stop offset="100%" stopColor="#10b981" stopOpacity="0.02" />
+          </linearGradient>
+        </defs>
+
+        {[0, 0.25, 0.5, 0.75, 1].map((t) => {
+          const y = baselineY - t * plotH;
+          const lbl = Math.round(maxCum * t);
+          return (
+            <g key={t}>
+              <line x1={padL} y1={y} x2={w - padR} y2={y} stroke="#e2e8f0" strokeDasharray={t === 0 ? undefined : '3 3'} />
+              <text x={padL - 6} y={y + 3} textAnchor="end" fontSize="10" fill="#64748b">{lbl}</text>
+            </g>
+          );
+        })}
+
+        {/* Cumulative Whole-Day Increasing Area + Wave */}
+        <path d={areaPath} fill="url(#hourly-cum-grad)" />
+        <path d={linePath} fill="none" stroke="#10b981" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+
+        {/* Hourly Visitor Bars with Direct Numbers */}
+        {cumPts.map((pt) => {
+          const isHov = hoverHour === pt.hour;
+          return (
+            <g
+              key={pt.hour}
+              onMouseEnter={() => setHoverHour(pt.hour)}
+              onMouseLeave={() => setHoverHour(null)}
+              style={{ cursor: 'pointer' }}
+            >
+              <rect
+                x={pt.x - barW / 2}
+                y={baselineY - Math.max(pt.barH, pt.visitors > 0 ? 4 : 0)}
+                width={barW}
+                height={Math.max(pt.barH, pt.visitors > 0 ? 4 : 0)}
+                rx={3}
+                fill={isHov ? '#1d4ed8' : '#3b82f6'}
+                opacity={pt.visitors > 0 ? 0.85 : 0.2}
+              />
+              {pt.visitors > 0 && (
+                <text
+                  x={pt.x}
+                  y={baselineY - Math.max(pt.barH, 4) - 4}
+                  textAnchor="middle"
+                  fontSize="9.5"
+                  fontWeight="800"
+                  fill="#1e3a8a"
+                >
+                  {pt.visitors}
+                </text>
+              )}
+              <circle
+                cx={pt.x}
+                cy={pt.y}
+                r={isHov ? 4.8 : 2.8}
+                fill="#10b981"
+                stroke="#ffffff"
+                strokeWidth="1.2"
+              />
+              {pt.hour % 3 === 0 && (
+                <text x={pt.x} y={h - 6} textAnchor="middle" fontSize="9.5" fill="#64748b">
+                  {pt.hour === 0 ? '12a' : pt.hour < 12 ? `${pt.hour}a` : pt.hour === 12 ? '12p' : `${pt.hour - 12}p`}
+                </text>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+
+      {hoverHour !== null && cumPts[hoverHour] && (
+        <div
+          style={{
+            marginTop: 8,
+            padding: '7px 11px',
+            borderRadius: 8,
+            background: '#0f2744',
+            color: '#ffffff',
+            fontSize: '0.8rem',
+            display: 'flex',
+            justifyContent: 'space-between',
+            flexWrap: 'wrap',
+            gap: 10,
+          }}
+        >
+          <strong>Hour {cumPts[hoverHour].rangeLabel} ({cumPts[hoverHour].shortLabel})</strong>
+          <span>
+            Visitors: <strong style={{ color: '#fbbf24' }}>{cumPts[hoverHour].visitors}</strong> &bull; Views:{' '}
+            <strong>{cumPts[hoverHour].pageViews}</strong> &bull; Whole-Day Cumulative:{' '}
+            <strong style={{ color: '#6ee7b7' }}>{cumPts[hoverHour].cumulativeVisitors} ↑</strong>
+          </span>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function AdminAnalyticsPanel({ adminEmail, allQuestions = [] }) {
   const [preset, setPreset] = useState('7d');
   const [customFrom, setCustomFrom] = useState('');
   const [customTo, setCustomTo] = useState('');
   const [granularity, setGranularity] = useState('daily');
+  const [hourlyDate, setHourlyDate] = useState(getTodayLocalStr);
+  const [showAll24Hours, setShowAll24Hours] = useState(false);
+  const [confirmResetPages, setConfirmResetPages] = useState(false);
+  const [pagesStatusMsg, setPagesStatusMsg] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [summary, setSummary] = useState(null);
@@ -355,6 +510,7 @@ export default function AdminAnalyticsPanel({ adminEmail, allQuestions = [] }) {
         customFrom,
         customTo,
         granularity,
+        hourlyDate,
         adminEmail,
       });
       setSummary(data);
@@ -363,7 +519,7 @@ export default function AdminAnalyticsPanel({ adminEmail, allQuestions = [] }) {
     } finally {
       setLoading(false);
     }
-  }, [preset, customFrom, customTo, granularity, adminEmail]);
+  }, [preset, customFrom, customTo, granularity, hourlyDate, adminEmail]);
 
   useEffect(() => {
     const cfg = getGa4Config();
@@ -384,6 +540,23 @@ export default function AdminAnalyticsPanel({ adminEmail, allQuestions = [] }) {
 
   async function handleDeleteVisitedPage(pathToDelete) {
     await deleteTrackedPagePath(pathToDelete, adminEmail);
+    setPagesStatusMsg(`Removed "${pathToDelete}" from Most Visited Pages.`);
+    setTimeout(() => setPagesStatusMsg(''), 3000);
+    await loadAnalytics();
+  }
+
+  async function handleRecreateVisitedPages() {
+    await recreateMostVisitedPages(adminEmail);
+    setPagesStatusMsg('Most Visited Pages rebuilt cleanly from canonical page paths.');
+    setTimeout(() => setPagesStatusMsg(''), 3500);
+    await loadAnalytics();
+  }
+
+  async function handleResetAllVisitedPages() {
+    await resetAllVisitedPages(adminEmail);
+    setConfirmResetPages(false);
+    setPagesStatusMsg('All page visit history deleted. Clean fresh tracking is now active.');
+    setTimeout(() => setPagesStatusMsg(''), 3500);
     await loadAnalytics();
   }
 
@@ -519,7 +692,136 @@ export default function AdminAnalyticsPanel({ adminEmail, allQuestions = [] }) {
             </div>
           </div>
 
-          {/* 2. VISUAL WAVE REPORTS: TRAFFIC & REGISTRATIONS */}
+          {/* 2. DAILY PER-HOUR TRAFFIC ANALYTICS & WHOLE-DAY INCREASING STATUS */}
+          {summary.hourlyDailyTraffic && (() => {
+            const hdt = summary.hourlyDailyTraffic;
+            const tableHours = showAll24Hours
+              ? hdt.hours
+              : hdt.hours.filter((hr) => hr.visitors > 0 || hr.pageViews > 0);
+            return (
+              <div className="quiz-card" style={{ borderTop: '4px solid #2563eb' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
+                  <div>
+                    <div style={{ fontSize: '0.74rem', fontWeight: 800, color: '#2563eb', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
+                      Hourly Visitor Counter • {hdt.dateStr}
+                    </div>
+                    <h2 style={{ fontSize: '1.18rem', color: '#0f2744', margin: '2px 0 0', display: 'flex', alignItems: 'center', gap: 8 }}>
+                      <Clock size={18} color="#2563eb" /> Daily Traffic Per Hour &amp; Whole-Day Increasing Status
+                    </h2>
+                  </div>
+
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <button
+                      type="button"
+                      className={`btn ${hourlyDate === getTodayLocalStr() ? 'btn-primary' : 'btn-secondary'}`}
+                      style={{ padding: '6px 12px', fontSize: '0.8rem' }}
+                      onClick={() => setHourlyDate(getTodayLocalStr())}
+                    >
+                      Today
+                    </button>
+                    <button
+                      type="button"
+                      className={`btn ${hourlyDate === getYesterdayLocalStr() ? 'btn-primary' : 'btn-secondary'}`}
+                      style={{ padding: '6px 12px', fontSize: '0.8rem' }}
+                      onClick={() => setHourlyDate(getYesterdayLocalStr())}
+                    >
+                      Yesterday
+                    </button>
+                    <input
+                      type="date"
+                      className="filter-input"
+                      style={{ padding: '6px 10px', fontSize: '0.82rem', width: 'auto' }}
+                      value={hourlyDate}
+                      onChange={(e) => setHourlyDate(e.target.value || getTodayLocalStr())}
+                      aria-label="Select date for hourly traffic"
+                    />
+                  </div>
+                </div>
+
+                {/* Summary Strip + Whole-Day Increasing Indicator */}
+                <div className="admin-kpi-grid" style={{ marginBottom: 14 }}>
+                  <div className="admin-kpi-card">
+                    <div className="admin-kpi-lbl">Whole-Day Visitors</div>
+                    <div className="admin-kpi-val">{hdt.totalVisitorsDay}</div>
+                  </div>
+                  <div className="admin-kpi-card">
+                    <div className="admin-kpi-lbl">Whole-Day Page Views</div>
+                    <div className="admin-kpi-val">{hdt.totalViewsDay}</div>
+                  </div>
+                  <div className="admin-kpi-card">
+                    <div className="admin-kpi-lbl">Peak Hour Traffic</div>
+                    <div className="admin-kpi-val" style={{ fontSize: '1.18rem', color: '#2563eb' }}>
+                      {hdt.peakVisitors} <span style={{ fontSize: '0.78rem', color: '#64748b' }}>({hdt.peakHourLabel})</span>
+                    </div>
+                  </div>
+                  <div className="admin-kpi-card" style={{ borderTop: '3px solid #10b981' }}>
+                    <div className="admin-kpi-lbl">Whole-Day Increasing Status</div>
+                    <div style={{ fontSize: '0.86rem', fontWeight: 800, color: '#059669', marginTop: 6 }}>
+                      {hdt.increasingStatus}
+                    </div>
+                  </div>
+                </div>
+
+                <HourlyTrafficChart hourlyData={hdt} />
+
+                {/* Per-Hour Numeric Breakdown Table */}
+                <div style={{ marginTop: 16 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8, flexWrap: 'wrap', gap: 8 }}>
+                    <strong style={{ fontSize: '0.9rem', color: '#0f2744' }}>
+                      Hour-by-Hour Visitor Numbers ({showAll24Hours ? 'All 24 Hours' : 'Active Hours'})
+                    </strong>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ padding: '5px 10px', fontSize: '0.76rem' }}
+                      onClick={() => setShowAll24Hours((v) => !v)}
+                    >
+                      {showAll24Hours ? 'Show Active Hours Only' : 'Show All 24 Hours (00:00–23:00)'}
+                    </button>
+                  </div>
+
+                  {tableHours.length === 0 ? (
+                    <div style={{ padding: 14, borderRadius: 10, background: 'var(--surface-soft)', color: '#64748b', fontSize: '0.84rem' }}>
+                      No hourly visitor hits recorded for {hdt.dateStr} yet. Toggle &ldquo;Show All 24 Hours&rdquo; to inspect empty slots.
+                    </div>
+                  ) : (
+                    <div style={{ overflowX: 'auto' }}>
+                      <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.83rem' }}>
+                        <thead>
+                          <tr style={{ textAlign: 'left', borderBottom: '2px solid var(--border)', color: '#475569' }}>
+                            <th style={{ padding: '8px 6px' }}>Hour Slot</th>
+                            <th style={{ padding: '8px 6px' }}>Visitors (Number)</th>
+                            <th style={{ padding: '8px 6px' }}>Page Views</th>
+                            <th style={{ padding: '8px 6px' }}>Hourly Increase</th>
+                            <th style={{ padding: '8px 6px' }}>Whole-Day Increasing Total</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {tableHours.map((hr) => (
+                            <tr key={hr.hour} style={{ borderBottom: '1px solid var(--border)' }}>
+                              <td style={{ padding: '7px 6px', fontWeight: 700, color: 'var(--text-strong)' }}>
+                                {hr.rangeLabel} <span style={{ color: '#64748b', fontWeight: 600 }}>({hr.shortLabel})</span>
+                              </td>
+                              <td style={{ padding: '7px 6px', fontWeight: 800, color: '#2563eb' }}>{hr.visitors}</td>
+                              <td style={{ padding: '7px 6px' }}>{hr.pageViews}</td>
+                              <td style={{ padding: '7px 6px', color: hr.newVisitors > 0 ? '#059669' : '#64748b', fontWeight: 700 }}>
+                                {hr.newVisitors > 0 ? `+${hr.newVisitors} ↑` : '0'}
+                              </td>
+                              <td style={{ padding: '7px 6px', fontWeight: 800, color: '#0f2744' }}>
+                                {hr.cumulativeVisitors} cumulative
+                              </td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </div>
+            );
+          })()}
+
+          {/* 3. VISUAL WAVE REPORTS: TRAFFIC & REGISTRATIONS */}
           <div className="options-grid" style={{ gap: 20 }}>
             <div className="quiz-card">
               <h2 style={{ fontSize: '1.1rem', color: '#0f2744', marginBottom: 12, display: 'flex', alignItems: 'center', gap: 8 }}>
@@ -646,17 +948,106 @@ export default function AdminAnalyticsPanel({ adminEmail, allQuestions = [] }) {
               />
             </div>
 
-            <div className="quiz-card">
-              <h2 style={{ fontSize: '1.05rem', color: '#0f2744', marginBottom: 12 }}>
-                Most Visited Pages
-              </h2>
-              <CategoryWaveChart
-                items={summary.topPages}
-                total={ov.totalPageViews}
-                color="#0f2744"
-                emptyMsg="No page views recorded yet."
-                onDeleteItem={handleDeleteVisitedPage}
-              />
+            <div className="quiz-card" style={{ borderTop: '4px solid #0f2744' }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+                <h2 style={{ fontSize: '1.05rem', color: '#0f2744', margin: 0 }}>
+                  Most Visited Pages ({summary.topPages.length})
+                </h2>
+                <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ padding: '5px 10px', fontSize: '0.75rem' }}
+                    onClick={handleRecreateVisitedPages}
+                    title="Strip query/admin noise and rebuild canonical page stats"
+                  >
+                    <RefreshCw size={12} /> Clean &amp; Recreate
+                  </button>
+                  {confirmResetPages ? (
+                    <>
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        style={{ padding: '5px 10px', fontSize: '0.75rem', background: '#dc2626' }}
+                        onClick={handleResetAllVisitedPages}
+                      >
+                        Confirm Delete All
+                      </button>
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{ padding: '5px 10px', fontSize: '0.75rem' }}
+                        onClick={() => setConfirmResetPages(false)}
+                      >
+                        Cancel
+                      </button>
+                    </>
+                  ) : (
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ padding: '5px 10px', fontSize: '0.75rem', color: '#dc2626' }}
+                      onClick={() => setConfirmResetPages(true)}
+                    >
+                      <Trash2 size={12} /> Delete All &amp; Reset
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {pagesStatusMsg && (
+                <div style={{ background: '#ecfdf5', color: '#065f46', padding: '7px 10px', borderRadius: 8, fontSize: '0.8rem', fontWeight: 700, marginBottom: 10 }}>
+                  {pagesStatusMsg}
+                </div>
+              )}
+
+              {summary.topPages.length === 0 ? (
+                <div style={{ padding: 24, textAlign: 'center', color: '#64748b', fontSize: '0.86rem', background: 'var(--surface-soft)', borderRadius: 10 }}>
+                  No page views recorded in this range yet. Visit public pages to start collecting clean page analytics.
+                </div>
+              ) : (
+                <div style={{ display: 'grid', gap: 8 }}>
+                  {summary.topPages.map((pg, idx) => {
+                    const pct = ov.totalPageViews > 0 ? Math.round((pg.count / ov.totalPageViews) * 100) : 0;
+                    return (
+                      <div
+                        key={pg.name}
+                        style={{
+                          padding: '9px 12px',
+                          borderRadius: 10,
+                          border: '1px solid var(--border)',
+                          background: 'var(--surface-soft)',
+                          display: 'grid',
+                          gap: 6,
+                        }}
+                      >
+                        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, color: '#0f2744', fontSize: '0.86rem' }}>
+                            <span style={{ color: '#2563eb' }}>#{idx + 1}</span>
+                            <span>{pg.name}</span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontSize: '0.8rem', fontWeight: 700 }}>
+                            <span style={{ color: '#2563eb' }}>{pg.uniqueVisitors ?? pg.count} visitors</span>
+                            <span style={{ color: '#475569' }}>{pg.count} views ({pct}%)</span>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteVisitedPage(pg.name)}
+                              title={`Delete ${pg.name}`}
+                              aria-label={`Delete ${pg.name}`}
+                              style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#dc2626', padding: 2, display: 'inline-flex' }}
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        </div>
+                        <div style={{ height: 6, background: '#e2e8f0', borderRadius: 9999, overflow: 'hidden' }}>
+                          <div style={{ width: `${Math.max(4, pct)}%`, height: '100%', background: 'linear-gradient(90deg, #0f2744, #2563eb)' }} />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           </div>
 
