@@ -30,6 +30,7 @@ import {
   ShieldCheck,
   Sparkles,
   Trash2,
+  Upload,
   Users,
   X,
   XCircle,
@@ -63,6 +64,8 @@ import {
 import { useQuiz } from '@/context/QuizContext';
 import AdminAnalyticsPanel from '@/components/AdminAnalyticsPanel';
 import AdminPortalsManager from '@/components/AdminPortalsManager';
+import AdminBulkImport from '@/components/AdminBulkImport';
+import AdminManageQuestions from '@/components/AdminManageQuestions';
 import PublicHomeView from '@/components/PublicHomeView';
 import {
   INDIAN_EXAMS,
@@ -100,6 +103,8 @@ const SIDEBAR_ICONS = {
   logout: LogOut,
   mapPin: MapPin,
   graduationCap: GraduationCap,
+  upload: Upload,
+  database: Database,
 };
 
 function buildDefaultAiConfig() {
@@ -866,7 +871,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                             borderTop: '1px solid rgba(255,255,255,0.1)',
                           }}
                         >
-                          {item.subGroup} (Add MCQ)
+                          {item.subGroup}
                         </div>
                       )}
                       <button
@@ -985,6 +990,12 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                     </button>
                     <button type="button" className="btn btn-primary" style={{ background: '#7c3aed' }} onClick={() => applyManualPresetForTab('manual-exam')}>
                       <GraduationCap size={15} /> Exam-wise MCQ
+                    </button>
+                    <button type="button" className="btn btn-gold" onClick={() => applyManualPresetForTab('bulk-import')}>
+                      <Upload size={15} /> Bulk Question Import
+                    </button>
+                    <button type="button" className="btn btn-secondary" onClick={() => applyManualPresetForTab('manage-questions')}>
+                      <Database size={15} /> Manage All Questions ({stats.total})
                     </button>
                     <button type="button" className="btn btn-secondary" onClick={() => setActiveTab('portals')}>
                       <BookOpen size={15} /> Subjects
@@ -1604,6 +1615,19 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                   )}
                 </div>
               </>
+            )}
+
+            {/* TAB 3B: BULK QUESTION IMPORT WORKSPACE */}
+            {activeTab === 'bulk-import' && (
+              <AdminBulkImport onOpenManageAll={() => applyManualPresetForTab('manage-questions')} />
+            )}
+
+            {/* TAB 3C: MANAGE ALL QUESTIONS WORKSPACE (SINGLE + BULK + DRAFTS + STARTER) */}
+            {activeTab === 'manage-questions' && (
+              <AdminManageQuestions
+                onOpenBulkImport={() => applyManualPresetForTab('bulk-import')}
+                onOpenSingleAdd={() => applyManualPresetForTab('manual-subject')}
+              />
             )}
 
             {/* TAB 4: AI API PROVIDERS */}

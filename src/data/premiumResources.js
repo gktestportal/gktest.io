@@ -294,7 +294,8 @@ export function filterQuestionsByTrack({
         subSubject !== 'All Sub-Categories' &&
         subSubject !== 'All Topics' &&
         q.subCategory !== subSubject &&
-        q.subject !== subSubject
+        q.subject !== subSubject &&
+        !(Array.isArray(q.topics) && q.topics.includes(subSubject))
       ) {
         return false;
       }

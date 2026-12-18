@@ -26,6 +26,7 @@ import {
 } from '@/lib/portalStore';
 
 const STORAGE_KEY = 'gk_india_academy_progress_v1';
+const IMPORT_HISTORY_KEY = 'gk_india_academy_import_history_v1';
 
 const defaultProgress = {
   points: 0,
@@ -77,6 +78,7 @@ export function QuizProvider({ children }) {
   const [state, setState] = useState(defaultProgress);
   const [hydrated, setHydrated] = useState(false);
   const [levelUpModal, setLevelUpModal] = useState(null);
+  const [importHistory, setImportHistory] = useState([]);
   const [portalSubjects, setPortalSubjects] = useState(DEFAULT_UNIFIED_SUBJECTS);
   const [accessContext, setAccessContext] = useState({
     authenticated: false,
@@ -124,6 +126,23 @@ export function QuizProvider({ children }) {
         });
       })
       .catch(() => {});
+
+    if (isAdmin) {
+      fetch('/api/import-batches', { headers: { 'X-Admin-Auth': ADMIN_AUTH_HEADER }, cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data?.ok && Array.isArray(data.batches) && data.batches.length > 0) {
+            setImportHistory((prev) => {
+              const map = new Map(prev.map((b) => [b.id, b]));
+              for (const dbBatch of data.batches) map.set(dbBatch.id, dbBatch);
+              const merged = Array.from(map.values()).sort((a, b) => (b.createdAt || '').localeCompare(a.createdAt || ''));
+              try { localStorage.setItem(IMPORT_HISTORY_KEY, JSON.stringify(merged.slice(0, 100))); } catch (_) {}
+              return merged;
+            });
+          }
+        })
+        .catch(() => {});
+    }
   }
 
   useEffect(() => {
@@ -132,6 +151,11 @@ export function QuizProvider({ children }) {
       if (raw) {
         const parsed = JSON.parse(raw);
         setState({ ...defaultProgress, ...parsed });
+      }
+      const rawHistory = localStorage.getItem(IMPORT_HISTORY_KEY);
+      if (rawHistory) {
+        const parsedHist = JSON.parse(rawHistory);
+        if (Array.isArray(parsedHist)) setImportHistory(parsedHist);
       }
     } catch (_) {}
     setPortalSubjects(getLocalPortalSubjects(isPrivilegedRole(getCurrentUserRole())));
@@ -201,6 +225,8 @@ export function QuizProvider({ children }) {
 
   // All approved questions & subjects are open to every visitor
   const allQuestions = mergedQuestions.filter((q) => q.approvalStatus === 'approved');
+  const allAdminQuestions = canSeePending ? mergedQuestions : allQuestions;
+  const draftQuestions = canSeePending ? mergedQuestions.filter((q) => q.approvalStatus === 'draft') : [];
   const freeQuestions = allQuestions;
   const premiumQuestions = allQuestions;
   const pendingReviewQuestions = canSeePending
@@ -326,6 +352,7 @@ export function QuizProvider({ children }) {
     if (!isPrivilegedRole(getCurrentUserRole())) return null;
     const newQ = {
       ...q,
+      entryMethod: q.entryMethod || (q.source === 'bulk' ? 'bulk' : q.source === 'ai' ? 'ai' : 'single'),
       accessTier: normalizeAccessTier(q.accessTier),
       approvalStatus: q.approvalStatus || 'approved',
       source: q.source || 'admin',
@@ -373,7 +400,153 @@ export function QuizProvider({ children }) {
     return stamped;
   }
 
-  function approveQuestionDraft(id, accessTier = 'premium') {
+  function upsertImportBatch(batchRecord) {
+    setImportHistory((prev) => {
+      const next = [batchRecord, ...prev.filter((b) => b.id !== batchRecord.id)].slice(0, 100);
+      try {
+        localStorage.setItem(IMPORT_HISTORY_KEY, JSON.stringify(next));
+      } catch (_) {}
+      return next;
+    });
+    fetch('/api/import-batches', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Auth': ADMIN_AUTH_HEADER },
+      body: JSON.stringify(batchRecord),
+    }).catch(() => {});
+  }
+
+  async function publishQuestionsInBatches({
+    questions = [],
+    batchMeta = {},
+    mode = 'publish', // 'publish' | 'draft'
+    existingBatchId = null,
+    chunkSize = 25,
+    onProgress,
+  }) {
+    if (!isPrivilegedRole(getCurrentUserRole())) {
+      throw new Error('Unauthorized: Admin login required for bulk import.');
+    }
+    const batchId = existingBatchId || `batch_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+    const nowIso = new Date().toISOString();
+    const targetApproval = mode === 'draft' ? 'draft' : 'approved';
+
+    const prepared = questions.map((q, idx) => ({
+      id: q.id || `bulk-${batchId}-${idx}`,
+      batchId,
+      entryMethod: 'bulk',
+      source: 'bulk',
+      submittedBy: 'Admin (Bulk)',
+      mainCategory: q.mainCategory || batchMeta.mainCategory || 'General Knowledge',
+      subCategory: q.subCategory || batchMeta.subCategory || q.mainCategory || 'Static GK',
+      subject: q.subject || q.subCategory || batchMeta.subCategory || batchMeta.mainCategory || 'Static GK',
+      topics: Array.isArray(q.topics) ? q.topics : Array.isArray(batchMeta.topics) ? batchMeta.topics : [],
+      stateTag: q.stateTag !== undefined ? q.stateTag : batchMeta.stateTag || '',
+      exam: q.exam !== undefined ? q.exam : batchMeta.exam || 'General Practice',
+      difficulty: q.difficulty || 'Medium',
+      ageGroup: 'All Ages',
+      educationLevel: 'Competitive Exams',
+      accessTier: 'both',
+      approvalStatus: q.forceDraft ? 'draft' : targetApproval,
+      question: String(q.question || '').trim(),
+      options: [0, 1, 2, 3].map((i) => String(q.options?.[i] || '').trim()),
+      correctIndex: q.correctIndex === null || q.correctIndex === undefined ? 0 : Number(q.correctIndex),
+      explanation: String(q.explanation || '').trim(),
+      createdAt: q.createdAt || nowIso,
+      updatedAt: nowIso,
+    }));
+
+    const savedQuestions = [];
+    const failedQuestions = [];
+    const totalChunks = Math.max(1, Math.ceil(prepared.length / chunkSize));
+
+    for (let c = 0; c < prepared.length; c += chunkSize) {
+      const chunk = prepared.slice(c, c + chunkSize);
+      const chunkIndex = Math.floor(c / chunkSize) + 1;
+      if (onProgress) {
+        onProgress({ chunkIndex, totalChunks, processed: c, total: prepared.length });
+      }
+      try {
+        const res = await fetch('/api/questions', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'X-Admin-Auth': ADMIN_AUTH_HEADER },
+          body: JSON.stringify({ questions: chunk }),
+        });
+        if (res.status === 401 || res.status === 403) {
+          throw new Error('Unauthorized admin session.');
+        }
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+          for (const item of chunk) {
+            failedQuestions.push({ ...item, reason: data?.error || `HTTP ${res.status}` });
+          }
+        } else if (data && Array.isArray(data.failedItems) && data.failedItems.length > 0) {
+          const failedIdSet = new Set(data.failedItems.map((f) => f.id));
+          for (const item of chunk) {
+            if (failedIdSet.has(item.id)) {
+              const reason = data.failedItems.find((f) => f.id === item.id)?.reason || 'Server validation failed';
+              failedQuestions.push({ ...item, reason });
+            } else {
+              savedQuestions.push(item);
+            }
+          }
+        } else {
+          // Covers D1 success or offline client-only mode seamlessly
+          for (const item of chunk) savedQuestions.push(item);
+        }
+      } catch (err) {
+        // Network error — keep any previous chunks intact, queue chunk items as failed for Retry
+        for (const item of chunk) {
+          failedQuestions.push({ ...item, reason: err.message || 'Network/batch error' });
+        }
+      }
+      // Yield to browser event loop between chunks so large 500+ imports stay smooth
+      await new Promise((r) => setTimeout(r, 15));
+    }
+
+    if (onProgress) {
+      onProgress({ chunkIndex: totalChunks, totalChunks, processed: prepared.length, total: prepared.length });
+    }
+
+    if (savedQuestions.length > 0) {
+      setState((prev) => {
+        const map = new Map(prev.customQuestions.map((q) => [q.id, q]));
+        for (const sq of savedQuestions) map.set(sq.id, sq);
+        return { ...prev, customQuestions: Array.from(map.values()) };
+      });
+    }
+
+    const publishedCount = savedQuestions.filter((q) => q.approvalStatus === 'approved').length;
+    const draftCount = savedQuestions.filter((q) => q.approvalStatus === 'draft').length;
+    const failedCount = failedQuestions.length;
+
+    const batchRecord = {
+      id: batchId,
+      title: batchMeta.title || `Bulk Import (${new Date().toLocaleDateString()})`,
+      categoryMode: batchMeta.categoryMode || 'subject',
+      selectedCategories: batchMeta.selectedCategories || {},
+      totalQuestions: batchMeta.totalDetected || prepared.length,
+      publishedCount,
+      draftCount,
+      failedCount,
+      needsReviewCount: Number(batchMeta.needsReviewCount || 0),
+      status:
+        failedCount > 0 && savedQuestions.length > 0
+          ? 'partial'
+          : failedCount > 0 && savedQuestions.length === 0
+          ? 'failed'
+          : mode === 'draft'
+          ? 'draft'
+          : 'completed',
+      failedItems: failedQuestions,
+      createdAt: batchMeta.createdAt || nowIso,
+      updatedAt: new Date().toISOString(),
+    };
+    upsertImportBatch(batchRecord);
+
+    return { batchRecord, savedQuestions, failedQuestions };
+  }
+
+  function approveQuestionDraft(id, accessTier = 'both') {
     updateCustomQuestion(id, { approvalStatus: 'approved', accessTier });
   }
 
@@ -487,6 +660,9 @@ export function QuizProvider({ children }) {
       value={{
         ...state,
         allQuestions,
+        allAdminQuestions,
+        draftQuestions,
+        importHistory,
         freeQuestions,
         premiumQuestions,
         pendingReviewQuestions,
@@ -505,6 +681,7 @@ export function QuizProvider({ children }) {
         toggleBookmark,
         addCustomQuestion,
         addCustomQuestionsBatch,
+        publishQuestionsInBatches,
         approveQuestionDraft,
         rejectQuestionDraft,
         updateCustomQuestion,

@@ -8,6 +8,7 @@ import {
   BookOpen,
   Bot,
   Crown,
+  Database,
   Eye,
   FilePlus2,
   Globe,
@@ -21,6 +22,7 @@ import {
   Menu,
   ShieldCheck,
   Trophy,
+  Upload,
   X,
 } from 'lucide-react';
 import {
@@ -50,6 +52,8 @@ const ICON_MAP = {
   logout: LogOut,
   mapPin: MapPin,
   graduationCap: GraduationCap,
+  upload: Upload,
+  database: Database,
 };
 
 export default function SiteWorkspaceShell({ children }) {
@@ -204,7 +208,7 @@ export default function SiteWorkspaceShell({ children }) {
                           borderTop: '1px solid rgba(255,255,255,0.1)',
                         }}
                       >
-                        {item.subGroup} (Add MCQ)
+                        {item.subGroup}
                       </div>
                     )}
                     <button

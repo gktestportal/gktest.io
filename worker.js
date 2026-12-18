@@ -76,7 +76,10 @@ async function ensureD1Tables(db) {
       updated_at TEXT NOT NULL,
       access_tier TEXT DEFAULT 'free',
       approval_status TEXT DEFAULT 'approved',
-      state_tag TEXT DEFAULT ''
+      state_tag TEXT DEFAULT '',
+      batch_id TEXT DEFAULT '',
+      entry_method TEXT DEFAULT 'single',
+      topics_json TEXT DEFAULT '[]'
     )`),
     db.prepare(`CREATE TABLE IF NOT EXISTS hidden_questions (
       id TEXT PRIMARY KEY,
@@ -170,6 +173,21 @@ async function ensureD1Tables(db) {
       sort_order INTEGER DEFAULT 0,
       updated_at TEXT NOT NULL
     )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS import_batches (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      category_mode TEXT NOT NULL DEFAULT 'subject',
+      selected_categories_json TEXT NOT NULL DEFAULT '{}',
+      total_questions INTEGER DEFAULT 0,
+      published_count INTEGER DEFAULT 0,
+      draft_count INTEGER DEFAULT 0,
+      failed_count INTEGER DEFAULT 0,
+      needs_review_count INTEGER DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'completed',
+      failed_items_json TEXT DEFAULT '[]',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )`),
   ]);
 
   // Safe additive column migration & subject rename preservation
@@ -181,6 +199,15 @@ async function ensureD1Tables(db) {
   } catch (_) {}
   try {
     await db.prepare(`ALTER TABLE questions ADD COLUMN state_tag TEXT DEFAULT ''`).run();
+  } catch (_) {}
+  try {
+    await db.prepare(`ALTER TABLE questions ADD COLUMN batch_id TEXT DEFAULT ''`).run();
+  } catch (_) {}
+  try {
+    await db.prepare(`ALTER TABLE questions ADD COLUMN entry_method TEXT DEFAULT 'single'`).run();
+  } catch (_) {}
+  try {
+    await db.prepare(`ALTER TABLE questions ADD COLUMN topics_json TEXT DEFAULT '[]'`).run();
   } catch (_) {}
   try {
     await db.prepare(`UPDATE questions SET main_category = 'State Special GK' WHERE main_category = 'Odisha Special GK'`).run();
@@ -673,6 +700,16 @@ export default {
                 accessTier: effectiveTier,
                 approvalStatus: r.approval_status || 'approved',
                 stateTag: r.state_tag || '',
+                batchId: r.batch_id || '',
+                entryMethod: r.entry_method || (r.source === 'bulk' ? 'bulk' : r.source === 'ai' ? 'ai' : 'single'),
+                topics: (() => {
+                  try {
+                    const parsed = JSON.parse(r.topics_json || '[]');
+                    return Array.isArray(parsed) ? parsed : [];
+                  } catch (_) {
+                    return [];
+                  }
+                })(),
                 createdAt: r.created_at,
                 _inDraftSubject: rules.draftSubjects.has(normMain),
               };
@@ -704,47 +741,76 @@ export default {
       try {
         await ensureD1Tables(env.DB);
         if (request.method === 'POST' || request.method === 'PUT') {
+          const clean = (v) => String(v || '').replace(/<script[\s\S]*?>[\s\S]*?<\/script>/gi, '').replace(/<[^>]+>/g, ' ').trim();
           const body = await request.json();
           const items = Array.isArray(body.questions) ? body.questions : [body];
           const now = new Date().toISOString();
+          const savedIds = [];
+          const failedItems = [];
           for (const q of items) {
-            if (!q || !q.id || !q.question) continue;
-            await env.DB.prepare(
-              `INSERT OR REPLACE INTO questions (
-                id, main_category, sub_category, subject, difficulty, age_group,
-                education_level, exam, question, options_json, correct_index,
-                explanation, source, generated_by, created_at, updated_at, access_tier, approval_status, state_tag
-              ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-            )
-              .bind(
-                String(q.id),
-                String(q.mainCategory || 'General Knowledge'),
-                String(q.subCategory || q.subject || 'Static GK'),
-                String(q.subject || q.subCategory || 'Static GK'),
-                String(q.difficulty || 'Medium'),
-                String(q.ageGroup || 'All Ages'),
-                String(q.educationLevel || 'Competitive Exams'),
-                String(q.exam || 'All Exams'),
-                String(q.question),
-                JSON.stringify(Array.isArray(q.options) ? q.options : []),
-                Number(q.correctIndex || 0),
-                String(q.explanation || ''),
-                String(q.source || 'admin'),
-                q.generatedBy ? String(q.generatedBy) : null,
-                String(q.createdAt || now),
-                now,
-                q.accessTier === 'both' ? 'both' : q.accessTier === 'premium' ? 'premium' : 'free',
-                q.approvalStatus || 'approved',
-                q.stateTag ? String(q.stateTag) : ''
+            try {
+              const qText = clean(q?.question);
+              const qId = String(q?.id || '').trim();
+              if (!qId || !qText) {
+                failedItems.push({ id: qId || 'unknown', reason: 'Missing question ID or text' });
+                continue;
+              }
+              const opts = Array.isArray(q.options) ? q.options.map((o) => clean(o)) : [];
+              const targetStatus = q.approvalStatus === 'draft' ? 'draft' : q.approvalStatus === 'pending' ? 'pending' : 'approved';
+              const cIdx = Number(q.correctIndex);
+              if (targetStatus === 'approved' && (opts.length !== 4 || opts.some((o) => !o) || !Number.isInteger(cIdx) || cIdx < 0 || cIdx > 3)) {
+                failedItems.push({ id: qId, question: qText, reason: 'Published MCQ must have 4 valid options and a valid answer (A-D)' });
+                continue;
+              }
+              const safeOpts = [0, 1, 2, 3].map((idx) => opts[idx] || '');
+              const safeCorrect = Number.isInteger(cIdx) && cIdx >= 0 && cIdx <= 3 ? cIdx : 0;
+              const topicsList = Array.isArray(q.topics) ? q.topics.map((t) => clean(t)).filter(Boolean) : [];
+              const entryMethod = q.entryMethod || (q.source === 'bulk' ? 'bulk' : q.source === 'ai' ? 'ai' : 'single');
+
+              await env.DB.prepare(
+                `INSERT OR REPLACE INTO questions (
+                  id, main_category, sub_category, subject, difficulty, age_group,
+                  education_level, exam, question, options_json, correct_index,
+                  explanation, source, generated_by, created_at, updated_at, access_tier, approval_status, state_tag,
+                  batch_id, entry_method, topics_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
               )
-              .run();
-            if (q.hideOriginalId) {
-              await env.DB.prepare(`INSERT OR IGNORE INTO hidden_questions (id, hidden_at) VALUES (?, ?)`)
-                .bind(String(q.hideOriginalId), now)
+                .bind(
+                  qId,
+                  clean(q.mainCategory || 'General Knowledge') || 'General Knowledge',
+                  clean(q.subCategory || q.subject || 'Static GK') || 'Static GK',
+                  clean(q.subject || q.subCategory || 'Static GK') || 'Static GK',
+                  clean(q.difficulty || 'Medium') || 'Medium',
+                  clean(q.ageGroup || 'All Ages') || 'All Ages',
+                  clean(q.educationLevel || 'Competitive Exams') || 'Competitive Exams',
+                  clean(q.exam || 'All Exams') || 'All Exams',
+                  qText,
+                  JSON.stringify(safeOpts),
+                  safeCorrect,
+                  clean(q.explanation || ''),
+                  clean(q.source || 'admin') || 'admin',
+                  q.generatedBy ? clean(q.generatedBy) : null,
+                  String(q.createdAt || now),
+                  now,
+                  q.accessTier === 'both' ? 'both' : q.accessTier === 'premium' ? 'premium' : 'free',
+                  targetStatus,
+                  q.stateTag ? clean(q.stateTag) : '',
+                  q.batchId ? clean(q.batchId) : '',
+                  entryMethod,
+                  JSON.stringify(topicsList)
+                )
                 .run();
+              if (q.hideOriginalId) {
+                await env.DB.prepare(`INSERT OR IGNORE INTO hidden_questions (id, hidden_at) VALUES (?, ?)`)
+                  .bind(String(q.hideOriginalId), now)
+                  .run();
+              }
+              savedIds.push(qId);
+            } catch (itemErr) {
+              failedItems.push({ id: q?.id || 'unknown', question: q?.question || '', reason: itemErr.message || 'Insert failed' });
             }
           }
-          return jsonRes({ ok: true, storedIn: 'd1' });
+          return jsonRes({ ok: failedItems.length === 0, storedIn: 'd1', savedIds, failedItems });
         }
 
         if (request.method === 'DELETE') {
@@ -756,6 +822,74 @@ export default {
               .run();
           }
           return jsonRes({ ok: true, storedIn: 'd1' });
+        }
+      } catch (err) {
+        return jsonRes({ error: err.message }, 500);
+      }
+    }
+
+    // 4A-2. Import Batches History API (strictly admin-protected)
+    if (url.pathname === '/api/import-batches') {
+      if (!isAdminAuthorized(request, env)) {
+        return jsonRes({ error: 'Unauthorized: Admin privileges required.' }, 401);
+      }
+      if (!env.DB) {
+        return jsonRes({ ok: true, d1Connected: false, batches: [] });
+      }
+      try {
+        await ensureD1Tables(env.DB);
+        if (request.method === 'GET') {
+          const rows = await env.DB.prepare(`SELECT * FROM import_batches ORDER BY created_at DESC LIMIT 100`).all();
+          const batches = (rows.results || []).map((r) => ({
+            id: r.id,
+            title: r.title,
+            categoryMode: r.category_mode,
+            selectedCategories: (() => {
+              try { return JSON.parse(r.selected_categories_json || '{}'); } catch (_) { return {}; }
+            })(),
+            totalQuestions: Number(r.total_questions || 0),
+            publishedCount: Number(r.published_count || 0),
+            draftCount: Number(r.draft_count || 0),
+            failedCount: Number(r.failed_count || 0),
+            needsReviewCount: Number(r.needs_review_count || 0),
+            status: r.status || 'completed',
+            failedItems: (() => {
+              try { return JSON.parse(r.failed_items_json || '[]'); } catch (_) { return []; }
+            })(),
+            createdAt: r.created_at,
+            updatedAt: r.updated_at,
+          }));
+          return jsonRes({ ok: true, d1Connected: true, batches });
+        }
+
+        if (request.method === 'POST' || request.method === 'PUT') {
+          const b = await request.json();
+          const now = new Date().toISOString();
+          const id = String(b.id || `batch_${Date.now().toString(36)}`);
+          await env.DB.prepare(
+            `INSERT OR REPLACE INTO import_batches (
+              id, title, category_mode, selected_categories_json, total_questions,
+              published_count, draft_count, failed_count, needs_review_count,
+              status, failed_items_json, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          )
+            .bind(
+              id,
+              String(b.title || 'Untitled Import Batch'),
+              String(b.categoryMode || 'subject'),
+              JSON.stringify(b.selectedCategories || {}),
+              Number(b.totalQuestions || 0),
+              Number(b.publishedCount || 0),
+              Number(b.draftCount || 0),
+              Number(b.failedCount || 0),
+              Number(b.needsReviewCount || 0),
+              String(b.status || 'completed'),
+              JSON.stringify(Array.isArray(b.failedItems) ? b.failedItems : []),
+              String(b.createdAt || now),
+              now
+            )
+            .run();
+          return jsonRes({ ok: true, id, storedIn: 'd1' });
         }
       } catch (err) {
         return jsonRes({ error: err.message }, 500);
