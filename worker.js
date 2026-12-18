@@ -986,6 +986,50 @@ export default {
       }
     }
 
+    // 4A-4. Admin SEO IndexNow Submit & Crawlability Diagnostic
+    if (url.pathname === '/api/admin/seo-submit' && request.method === 'POST') {
+      if (!isAdminAuthorized(request, env)) {
+        return jsonRes({ error: 'Unauthorized: Administrator privileges required.' }, 401);
+      }
+      try {
+        const body = await request.json().catch(() => ({}));
+        const submittedUrls = Array.isArray(body.urls) && body.urls.length
+          ? body.urls.slice(0, 100)
+          : ['https://gktest.io/', 'https://gktest.io/practice/', 'https://gktest.io/portal/free/', 'https://gktest.io/subjects/', 'https://gktest.io/levels/'];
+
+        let indexNowStatus = 0;
+        let indexNowOk = false;
+        let indexNowNote = '';
+        try {
+          const inRes = await fetch('https://api.indexnow.org/indexnow', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json; charset=utf-8' },
+            body: JSON.stringify({
+              host: 'gktest.io',
+              key: 'a8f4d9e2c1b7403695f2e8a1c3d4b5e6',
+              keyLocation: 'https://gktest.io/a8f4d9e2c1b7403695f2e8a1c3d4b5e6.txt',
+              urlList: submittedUrls,
+            }),
+          });
+          indexNowStatus = inRes.status;
+          indexNowOk = inRes.status >= 200 && inRes.status < 300;
+          indexNowNote = indexNowOk
+            ? `Accepted by IndexNow (HTTP ${inRes.status}) for ${submittedUrls.length} URL(s).`
+            : `IndexNow returned HTTP ${inRes.status}`;
+        } catch (err) {
+          indexNowNote = err.message || 'IndexNow request failed';
+        }
+
+        return jsonRes({
+          ok: true,
+          indexNow: { ok: indexNowOk, status: indexNowStatus, note: indexNowNote },
+          submittedCount: submittedUrls.length,
+        });
+      } catch (err) {
+        return jsonRes({ error: err.message }, 500);
+      }
+    }
+
     // 4B. Student Authentication & Subscription Context Endpoints
     if (url.pathname === '/api/student/register' && request.method === 'POST') {
       try {

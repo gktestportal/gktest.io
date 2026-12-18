@@ -19,9 +19,39 @@ const outfit = Outfit({
 });
 
 export const metadata = {
-  title: 'GK India Academy — Interactive GK MCQs, Points & Level-Up Practice',
+  metadataBase: new URL('https://gktest.io'),
+  title: 'GKTest Academy (GK India Academy) — General Knowledge, Current Affairs & Government Exam Preparation',
   description:
-    'Test your General Knowledge with exam-oriented MCQs, earn points, unlock higher levels, and prepare smart for UPSC, SSC, Railway, Banking, and State PSC exams.',
+    'Prepare smart for UPSC, SSC, Railway, Banking, Teaching & State PSC exams with free Subject-wise, State-wise (36), and Exam-wise GK MCQs, mock tests, and XP levels.',
+  alternates: {
+    canonical: '/',
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      'max-snippet': -1,
+      'max-image-preview': 'large',
+      'max-video-preview': -1,
+    },
+  },
+  openGraph: {
+    type: 'website',
+    locale: 'en_IN',
+    url: 'https://gktest.io/',
+    siteName: 'GKTest Academy',
+    title: 'GKTest Academy — General Knowledge, Current Affairs & Government Exam Preparation',
+    description:
+      'Interactive General Knowledge MCQs, State-wise & Exam-wise practice, and timed mock tests for Indian competitive exam aspirants.',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'GKTest Academy — General Knowledge & Competitive Exam MCQs',
+    description:
+      'Practice Subject-wise, State-wise (36), and Exam-wise GK MCQs with instant explanations on gktest.io.',
+  },
   icons: {
     icon: '/favicon.svg',
   },
@@ -30,10 +60,40 @@ export const metadata = {
   },
 };
 
+const SITE_JSON_LD = {
+  '@context': 'https://schema.org',
+  '@graph': [
+    {
+      '@type': 'EducationalOrganization',
+      '@id': 'https://gktest.io/#organization',
+      name: 'GKTest Academy',
+      alternateName: 'GK India Academy',
+      url: 'https://gktest.io/',
+      sameAs: ['https://www.youtube.com/@GKIndia-Academy'],
+    },
+    {
+      '@type': 'WebSite',
+      '@id': 'https://gktest.io/#website',
+      url: 'https://gktest.io/',
+      name: 'GKTest Academy',
+      publisher: { '@id': 'https://gktest.io/#organization' },
+      potentialAction: {
+        '@type': 'SearchAction',
+        target: 'https://gktest.io/practice/?search={search_term_string}',
+        'query-input': 'required name=search_term_string',
+      },
+    },
+  ],
+};
+
 export default function RootLayout({ children }) {
   return (
     <html lang="en" className={`${plusJakarta.variable} ${outfit.variable}`}>
       <body>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: JSON.stringify(SITE_JSON_LD) }}
+        />
         <QuizProvider>
           <AnalyticsTracker />
           <Navbar />

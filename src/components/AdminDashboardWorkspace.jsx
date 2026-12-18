@@ -598,7 +598,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
     setPinging(true);
     try {
       const urls = collectSiteUrls(allQuestions, SITE_URL).map((u) => u.loc);
-      const res = await pingSearchEngines(`${SITE_URL}/sitemap.xml`, urls.slice(0, 5));
+      const res = await pingSearchEngines(`${SITE_URL}/sitemap.xml`, urls.slice(0, 50));
       setPingResults(res);
     } finally {
       setPinging(false);
@@ -1871,22 +1871,35 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
 
             {/* TAB 5: SEO SITEMAP & SEARCH ENGINE PING */}
             {activeTab === 'seo' && (
-              <div className="quiz-card">
+                <div className="quiz-card">
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 8 }}>
                   <Globe size={20} color="#0284c7" />
                   <h1 style={{ fontSize: '1.35rem', color: '#0f2744' }}>
-                    SEO Sitemap XML ({sitemapUrlsCount} Indexed URLs) &amp; Search Engine Ping
+                    SEO Sitemap XML ({sitemapUrlsCount} Indexed URLs) &amp; Google Indexing Center
                   </h1>
                 </div>
                 <p style={{ fontSize: '0.88rem', color: '#475569', marginBottom: 14 }}>
-                  Your site automatically serves <code>/sitemap.xml</code> and <code>/robots.txt</code>. After publishing AI or community questions, download the updated <code>sitemap.xml</code> or ping search engines directly.
+                  Your site serves canonical <code>&lt;link rel=&quot;canonical&quot;&gt;</code> tags, JSON-LD schema, <code>/robots.txt</code>, <code>/sitemap.xml</code>, IndexNow key, and Google Search Console verification (meta tag + HTML file).
                 </p>
+
+                <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 12, padding: 14, marginBottom: 16, fontSize: '0.84rem', color: '#1e3a8a' }}>
+                  <strong>Note on Google Indexing:</strong> Google discontinued anonymous sitemap ping URLs globally. After deploying updates, use the button below to notify IndexNow (Bing/DuckDuckGo/Yandex) AND open Google Search Console to click <strong>Sitemaps → Submit <code>sitemap.xml</code></strong> or <strong>URL Inspection → Request Indexing</strong>.
+                </div>
+
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: pingResults.length ? 12 : 0 }}>
-                  <button type="button" className="btn btn-secondary" onClick={handleDownloadSitemap}>
-                    <Download size={15} /> Download Updated sitemap.xml
-                  </button>
                   <button type="button" className="btn btn-primary" onClick={handlePingSearchEngines} disabled={pinging}>
-                    <Send size={15} /> {pinging ? 'Pinging...' : 'Ping Google, Bing & IndexNow'}
+                    <Send size={15} /> {pinging ? 'Submitting...' : 'Submit URLs via IndexNow'}
+                  </button>
+                  <a
+                    href="https://search.google.com/search-console?resource_id=https%3A%2F%2Fgktest.io%2F"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="btn btn-gold"
+                  >
+                    <Globe size={15} /> Open Google Search Console
+                  </a>
+                  <button type="button" className="btn btn-secondary" onClick={handleDownloadSitemap}>
+                    <Download size={15} /> Download sitemap.xml
                   </button>
                 </div>
                 {pingResults.length > 0 && (
