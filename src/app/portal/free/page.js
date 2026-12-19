@@ -63,9 +63,8 @@ export default function PracticeHubPage() {
   const [cycleQuestions, setCycleQuestions] = useState([]);
   const [cycleDone, setCycleDone] = useState(false);
   const [cycleAttempts, setCycleAttempts] = useState([]);
+  const [practiceAnswersMap, setPracticeAnswersMap] = useState({});
   const [currentIdx, setCurrentIdx] = useState(0);
-  const [selectedOpt, setSelectedOpt] = useState(null);
-  const [feedback, setFeedback] = useState(null);
   const [resources, setResources] = useState({ materials: [], mockTests: [] });
 
   // Custom Mock Builder state (3 Types: Subject Wise, State Wise, Exam Wise)
@@ -86,12 +85,12 @@ export default function PracticeHubPage() {
   const [mockDurationSec, setMockDurationSec] = useState(0);
   const [mockFinished, setMockFinished] = useState(false);
 
-  const practiceAutoRef = useRef(null);
+  const practiceActiveCardRef = useRef(null);
+  const practiceDoneCardRef = useRef(null);
   const mockAutoRef = useRef(null);
 
   useEffect(() => {
     return () => {
-      if (practiceAutoRef.current) clearTimeout(practiceAutoRef.current);
       if (mockAutoRef.current) clearTimeout(mockAutoRef.current);
     };
   }, []);
@@ -199,37 +198,45 @@ export default function PracticeHubPage() {
 
   useEffect(() => {
     const sigChanged = lastPracticeSigRef.current !== practiceFilterSig;
-    if (!sigChanged && (selectedOpt !== null || cycleAttempts.length > 0)) {
+    if (!sigChanged && cycleAttempts.length > 0) {
       return;
     }
     lastPracticeSigRef.current = practiceFilterSig;
-    if (practiceAutoRef.current) clearTimeout(practiceAutoRef.current);
     setPracticeCycle(1);
     setCycleQuestions(buildCycleQuestionList(filteredQuestions, 1));
     setCycleDone(false);
     setCycleAttempts([]);
+    setPracticeAnswersMap({});
     setCurrentIdx(0);
-    setSelectedOpt(null);
-    setFeedback(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [practiceFilterSig, practiceIdsKey]);
 
+  useEffect(() => {
+    if (activeTab !== 'practice' || cycleAttempts.length === 0) return;
+    const raf = requestAnimationFrame(() => {
+      if (cycleDone) {
+        practiceDoneCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else {
+        practiceActiveCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [activeTab, currentIdx, cycleDone, cycleAttempts.length]);
+
   const activeCycleList = cycleQuestions.length > 0 ? cycleQuestions : filteredQuestions;
-  const activeQ = !cycleDone ? activeCycleList[currentIdx] || null : null;
+  const visiblePracticeList = activeCycleList.slice(0, cycleDone ? activeCycleList.length : currentIdx + 1);
   const cycleProgressPercent = computeCycleProgressPercent(cycleAttempts.length, activeCycleList.length);
   const cycleCorrectCount = cycleAttempts.filter((a) => a.isCorrect).length;
   const cycleWrongCount = Math.max(0, cycleAttempts.length - cycleCorrectCount);
 
   function startNextPracticeCycle() {
-    if (practiceAutoRef.current) clearTimeout(practiceAutoRef.current);
     const next = practiceCycle + 1;
     setPracticeCycle(next);
     setCycleQuestions(buildCycleQuestionList(filteredQuestions, next));
     setCycleDone(false);
     setCycleAttempts([]);
+    setPracticeAnswersMap({});
     setCurrentIdx(0);
-    setSelectedOpt(null);
-    setFeedback(null);
   }
 
   function formatTimer(totalSecs) {
@@ -238,24 +245,25 @@ export default function PracticeHubPage() {
     return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
   }
 
-  function handleSelectAnswer(optIndex) {
-    if (!activeQ || selectedOpt !== null || cycleDone) return;
-    setSelectedOpt(optIndex);
-    const res = answerQuestion(activeQ, optIndex, { cycle: practiceCycle });
-    setFeedback(res);
-    setCycleAttempts((prev) => [...prev, { questionId: activeQ.id, isCorrect: res.isCorrect }]);
+  function handleSelectAnswer(qIndex, qObj, optIndex) {
+    if (!qObj || practiceAnswersMap[qIndex] || cycleDone) return;
+    const res = answerQuestion(qObj, optIndex, { cycle: practiceCycle });
+    setPracticeAnswersMap((prev) => ({
+      ...prev,
+      [qIndex]: {
+        optIndex,
+        isCorrect: res.isCorrect,
+        earnedPoints: res.earnedPoints,
+      },
+    }));
+    setCycleAttempts((prev) => [...prev, { questionId: qObj.id, isCorrect: res.isCorrect }]);
 
-    if (practiceAutoRef.current) clearTimeout(practiceAutoRef.current);
     const total = activeCycleList.length;
-    practiceAutoRef.current = setTimeout(() => {
-      if (currentIdx + 1 >= total) {
-        setCycleDone(true);
-      } else {
-        setCurrentIdx((i) => i + 1);
-      }
-      setSelectedOpt(null);
-      setFeedback(null);
-    }, 1200);
+    if (qIndex + 1 >= total) {
+      setCycleDone(true);
+    } else if (qIndex + 1 > currentIdx) {
+      setCurrentIdx(qIndex + 1);
+    }
   }
 
   function startMock(mockObj) {
@@ -1150,104 +1158,104 @@ export default function PracticeHubPage() {
                 </div>
               )}
 
-              {cycleDone && activeCycleList.length > 0 ? (
-                <div style={{ textAlign: 'center', padding: '32px 16px' }}>
-                  <div style={{ fontSize: '2.2rem', marginBottom: 8 }}>🎉</div>
-                  <h3 style={{ color: 'var(--text-strong)', margin: '0 0 8px', fontSize: '1.45rem' }}>
-                    Practice Completed!
-                  </h3>
-                  <p style={{ color: 'var(--muted)', marginBottom: 18 }}>
-                    Cycle {practiceCycle} complete ({cycleAttempts.length} attempted • {cycleCorrectCount} correct • {cycleWrongCount} wrong • {formatAccuracyPercent(cycleCorrectCount, cycleAttempts.length)}% accuracy).
-                  </p>
-                  <button type="button" className="btn btn-primary" onClick={startNextPracticeCycle}>
-                    <RotateCcw size={15} /> Practice Again (Cycle {practiceCycle + 1})
-                  </button>
-                </div>
-              ) : activeQ ? (
-                <div>
-                  <div className="q-progress-track" aria-hidden="true">
-                    <div className="q-progress-fill" style={{ width: `${cycleProgressPercent}%` }} />
-                  </div>
-                  <div className="quiz-meta">
-                    <div className="quiz-badges">
-                      <span className="q-pill subj">{activeQ.mainCategory} › {activeQ.subCategory}</span>
-                      {activeQ.stateTag && <span className="q-pill exam">{activeQ.stateTag}</span>}
-                      {activeQ.exam && <span className="q-pill diff">{activeQ.exam}</span>}
-                      <span className="q-pill exam">Cycle {practiceCycle} • Q {currentIdx + 1}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => toggleBookmark(activeQ.id)}
-                      className="btn btn-secondary"
-                      style={{ padding: '6px 12px', fontSize: '0.82rem' }}
-                    >
-                      <Bookmark size={14} fill={bookmarkedIds.includes(activeQ.id) ? '#f59e0b' : 'none'} />
-                      {bookmarkedIds.includes(activeQ.id) ? 'Saved' : 'Save'}
-                    </button>
-                  </div>
+              {activeCycleList.length === 0 ? (
+                <p style={{ color: 'var(--muted)' }}>No MCQs match this filter. Try another subject, state, or exam.</p>
+              ) : (
+                <div style={{ display: 'grid', gap: 18 }}>
+                  {visiblePracticeList.map((qItem, qIdx) => {
+                    const ans = practiceAnswersMap[qIdx];
+                    const isCurrent = !cycleDone && qIdx === currentIdx;
+                    return (
+                      <div
+                        key={`${qItem.id}-${qIdx}`}
+                        ref={isCurrent ? practiceActiveCardRef : undefined}
+                        style={{
+                          paddingBottom: 16,
+                          borderBottom: '1px solid var(--border)',
+                        }}
+                      >
+                        {isCurrent && (
+                          <div className="q-progress-track" aria-hidden="true">
+                            <div className="q-progress-fill" style={{ width: `${cycleProgressPercent}%` }} />
+                          </div>
+                        )}
+                        <div className="quiz-meta">
+                          <div className="quiz-badges">
+                            <span className="q-pill subj">{qItem.mainCategory} › {qItem.subCategory}</span>
+                            {qItem.stateTag && <span className="q-pill exam">{qItem.stateTag}</span>}
+                            {qItem.exam && <span className="q-pill diff">{qItem.exam}</span>}
+                            <span className="q-pill exam">Cycle {practiceCycle} • Q {qIdx + 1}</span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => toggleBookmark(qItem.id)}
+                            className="btn btn-secondary"
+                            style={{ padding: '6px 12px', fontSize: '0.82rem' }}
+                          >
+                            <Bookmark size={14} fill={bookmarkedIds.includes(qItem.id) ? '#f59e0b' : 'none'} />
+                            {bookmarkedIds.includes(qItem.id) ? 'Saved' : 'Save'}
+                          </button>
+                        </div>
 
-                  <div className="q-text">{activeQ.question}</div>
+                        <div className="q-text">{qItem.question}</div>
 
-                  <div className="options-grid">
-                    {(activeQ.options || []).map((opt, idx) => {
-                      let cls = 'opt-btn';
-                      if (selectedOpt !== null) {
-                        if (idx === activeQ.correctIndex) cls += ' correct';
-                        else if (idx === selectedOpt) cls += ' wrong';
-                      }
-                      return (
-                        <button
-                          key={idx}
-                          type="button"
-                          className={cls}
-                          disabled={selectedOpt !== null}
-                          onClick={() => handleSelectAnswer(idx)}
-                        >
-                          <span className="opt-key">{['A', 'B', 'C', 'D'][idx]}</span>
-                          <span>{opt}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
+                        <div className="options-grid">
+                          {(qItem.options || []).map((opt, optIdx) => {
+                            let cls = 'opt-btn';
+                            if (ans) {
+                              if (optIdx === qItem.correctIndex) cls += ' correct';
+                              else if (optIdx === ans.optIndex) cls += ' wrong';
+                            }
+                            return (
+                              <button
+                                key={optIdx}
+                                type="button"
+                                className={cls}
+                                disabled={Boolean(ans)}
+                                onClick={() => handleSelectAnswer(qIdx, qItem, optIdx)}
+                              >
+                                <span className="opt-key">{['A', 'B', 'C', 'D'][optIdx]}</span>
+                                <span>{opt}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
 
-                  {feedback && (
-                    <div
-                      className="explanation-box"
-                      style={{
-                        background: feedback.isCorrect ? 'var(--green-soft)' : 'var(--red-soft)',
-                        borderLeftColor: feedback.isCorrect ? '#10b981' : '#ef4444',
-                      }}
-                    >
-                      <div style={{ fontWeight: 800, marginBottom: 4 }}>
-                        {feedback.isCorrect
-                          ? `Correct! +${feedback.earnedPoints || DIFFICULTY_POINTS[activeQ.difficulty] || 10} XP`
-                          : `Incorrect — Answer: ${['A', 'B', 'C', 'D'][activeQ.correctIndex]}.`}
+                        {ans && (
+                          <div
+                            className="explanation-box"
+                            style={{
+                              background: ans.isCorrect ? 'var(--green-soft)' : 'var(--red-soft)',
+                              borderLeftColor: ans.isCorrect ? '#10b981' : '#ef4444',
+                            }}
+                          >
+                            <div style={{ fontWeight: 800, marginBottom: 4 }}>
+                              {ans.isCorrect
+                                ? `Correct! +${ans.earnedPoints || DIFFICULTY_POINTS[qItem.difficulty] || 10} XP`
+                                : `Incorrect — Answer: ${['A', 'B', 'C', 'D'][qItem.correctIndex]}.`}
+                            </div>
+                            <div>{qItem.explanation}</div>
+                          </div>
+                        )}
                       </div>
-                      <div>{activeQ.explanation}</div>
+                    );
+                  })}
+
+                  {cycleDone && (
+                    <div ref={practiceDoneCardRef} style={{ textAlign: 'center', padding: '24px 16px' }}>
+                      <div style={{ fontSize: '2.2rem', marginBottom: 8 }}>🎉</div>
+                      <h3 style={{ color: 'var(--text-strong)', margin: '0 0 8px', fontSize: '1.45rem' }}>
+                        Practice Completed!
+                      </h3>
+                      <p style={{ color: 'var(--muted)', marginBottom: 18 }}>
+                        Cycle {practiceCycle} complete ({cycleAttempts.length} attempted • {cycleCorrectCount} correct • {cycleWrongCount} wrong • {formatAccuracyPercent(cycleCorrectCount, cycleAttempts.length)}% accuracy).
+                      </p>
+                      <button type="button" className="btn btn-primary" onClick={startNextPracticeCycle}>
+                        <RotateCcw size={15} /> Practice Again (Cycle {practiceCycle + 1})
+                      </button>
                     </div>
                   )}
-
-                  <div className="quiz-footer">
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      disabled={currentIdx <= 0}
-                      onClick={() => {
-                        if (practiceAutoRef.current) clearTimeout(practiceAutoRef.current);
-                        setCurrentIdx((i) => Math.max(0, i - 1));
-                        setSelectedOpt(null);
-                        setFeedback(null);
-                      }}
-                    >
-                      <ArrowLeft size={15} /> Previous
-                    </button>
-                    <span className="pill">
-                      {selectedOpt !== null ? 'Loading next MCQ...' : 'Select an option to auto-advance'}
-                    </span>
-                  </div>
                 </div>
-              ) : (
-                <p style={{ color: 'var(--muted)' }}>No MCQs match this filter. Try another subject, state, or exam.</p>
               )}
             </div>
           </div>

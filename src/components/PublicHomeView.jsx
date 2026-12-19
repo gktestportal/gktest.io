@@ -88,16 +88,10 @@ export default function PublicHomeView({ previewMode = false }) {
   const [cycleQuestions, setCycleQuestions] = useState([]);
   const [cycleCompleted, setCycleCompleted] = useState(false);
   const [cycleResults, setCycleResults] = useState([]);
+  const [cycleAnswersMap, setCycleAnswersMap] = useState({});
   const [currentIdx, setCurrentIdx] = useState(0);
-  const [selectedOpt, setSelectedOpt] = useState(null);
-  const [feedback, setFeedback] = useState(null);
-  const autoNextTimerRef = useRef(null);
-
-  useEffect(() => {
-    return () => {
-      if (autoNextTimerRef.current) clearTimeout(autoNextTimerRef.current);
-    };
-  }, []);
+  const activeCardRef = useRef(null);
+  const completedCardRef = useRef(null);
 
   const handleApplyQueryParams = React.useCallback(({ track, cat, topic, state, exam, qSearch }) => {
     if (track === 'state' || state) {
@@ -163,20 +157,31 @@ export default function PublicHomeView({ previewMode = false }) {
   // Reset cycle ONLY when active filter/mode changes, or initialize when D1 initially hydrates before any solve
   useEffect(() => {
     const sigChanged = lastFilterSigRef.current !== filterSignature;
-    if (!sigChanged && (selectedOpt !== null || cycleResults.length > 0)) {
+    if (!sigChanged && cycleResults.length > 0) {
       return;
     }
     lastFilterSigRef.current = filterSignature;
-    if (autoNextTimerRef.current) clearTimeout(autoNextTimerRef.current);
     setCycleNumber(1);
     setCycleQuestions(buildCycleQuestionList(filteredQuestions, 1));
     setCycleCompleted(false);
     setCycleResults([]);
+    setCycleAnswersMap({});
     setCurrentIdx(0);
-    setSelectedOpt(null);
-    setFeedback(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filterSignature, filteredIdsKey]);
+
+  // Smooth auto-scroll directly to the newly revealed next question (or completion card) without any timing delay
+  useEffect(() => {
+    if (mode === 'sprint' || cycleResults.length === 0) return;
+    const raf = requestAnimationFrame(() => {
+      if (cycleCompleted) {
+        completedCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else {
+        activeCardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [currentIdx, cycleCompleted, cycleResults.length, mode]);
 
   useEffect(() => {
     if (!sprintActive) return;
@@ -197,6 +202,7 @@ export default function PublicHomeView({ previewMode = false }) {
   }, [sprintDone, sprintBonus, sprintCorrect, sprintIdx, completeSprint]);
 
   const activeList = cycleQuestions.length > 0 ? cycleQuestions : filteredQuestions;
+  const visibleQuestions = activeList.slice(0, cycleCompleted ? activeList.length : currentIdx + 1);
   const currentQ = !cycleCompleted ? activeList[currentIdx] || null : null;
   const cycleProgressPercent = computeCycleProgressPercent(cycleResults.length, activeList.length);
   const cycleCorrectCount = cycleResults.filter((r) => r.isCorrect).length;
@@ -204,43 +210,35 @@ export default function PublicHomeView({ previewMode = false }) {
   const cycleAccuracy = formatAccuracyPercent(cycleCorrectCount, cycleResults.length);
 
   function startNextCycle() {
-    if (autoNextTimerRef.current) clearTimeout(autoNextTimerRef.current);
     const nextCycle = cycleNumber + 1;
     setCycleNumber(nextCycle);
     setCycleQuestions(buildCycleQuestionList(filteredQuestions, nextCycle));
     setCycleCompleted(false);
     setCycleResults([]);
+    setCycleAnswersMap({});
     setCurrentIdx(0);
-    setSelectedOpt(null);
-    setFeedback(null);
+    requestAnimationFrame(() => scrollToArena());
   }
 
-  function handleOptionClick(optIndex) {
-    if (!currentQ || selectedOpt !== null || cycleCompleted) return;
-    setSelectedOpt(optIndex);
-    const res = answerQuestion(currentQ, optIndex, { cycle: cycleNumber });
-    setFeedback(res);
-    setCycleResults((prev) => [...prev, { questionId: currentQ.id, isCorrect: res.isCorrect }]);
+  function handleOptionClick(qIndex, qObj, optIndex) {
+    if (!qObj || cycleAnswersMap[qIndex] || cycleCompleted) return;
+    const res = answerQuestion(qObj, optIndex, { cycle: cycleNumber });
+    setCycleAnswersMap((prev) => ({
+      ...prev,
+      [qIndex]: {
+        optIndex,
+        isCorrect: res.isCorrect,
+        earnedPoints: res.earnedPoints,
+      },
+    }));
+    setCycleResults((prev) => [...prev, { questionId: qObj.id, isCorrect: res.isCorrect }]);
 
-    if (autoNextTimerRef.current) clearTimeout(autoNextTimerRef.current);
     const total = activeList.length;
-    autoNextTimerRef.current = setTimeout(() => {
-      if (currentIdx + 1 >= total) {
-        setCycleCompleted(true);
-      } else {
-        setCurrentIdx((i) => i + 1);
-      }
-      setSelectedOpt(null);
-      setFeedback(null);
-    }, 1200);
-  }
-
-  function prevQuestion() {
-    if (activeList.length === 0 || currentIdx <= 0) return;
-    if (autoNextTimerRef.current) clearTimeout(autoNextTimerRef.current);
-    setCurrentIdx((i) => Math.max(0, i - 1));
-    setSelectedOpt(null);
-    setFeedback(null);
+    if (qIndex + 1 >= total) {
+      setCycleCompleted(true);
+    } else if (qIndex + 1 > currentIdx) {
+      setCurrentIdx(qIndex + 1);
+    }
   }
 
   function startSprint() {
@@ -878,162 +876,7 @@ export default function PublicHomeView({ previewMode = false }) {
 
           {mode !== 'sprint' && (
             <>
-              {cycleCompleted && activeList.length > 0 ? (
-                <div className="quiz-card" style={{ textAlign: 'center', padding: '42px 24px', borderTop: '4px solid #10b981' }}>
-                  <div style={{ fontSize: '2.5rem', marginBottom: 8 }}>🎉</div>
-                  <span className="q-pill subj" style={{ marginBottom: 10, display: 'inline-block' }}>
-                    Cycle {cycleNumber} Finished
-                  </span>
-                  <h3 style={{ fontSize: '1.55rem', color: 'var(--text-strong)', margin: '4px 0 8px' }}>
-                    Practice Completed!
-                  </h3>
-                  <p style={{ color: 'var(--muted)', maxWidth: 480, margin: '0 auto 20px' }}>
-                    You completed every question in this practice round. Start a fresh randomized round to reinforce your accuracy and streaks!
-                  </p>
-
-                  <div
-                    style={{
-                      display: 'grid',
-                      gridTemplateColumns: 'repeat(auto-fit, minmax(115px, 1fr))',
-                      gap: 10,
-                      maxWidth: 520,
-                      margin: '0 auto 22px',
-                      padding: 14,
-                      borderRadius: 12,
-                      background: 'var(--surface-soft)',
-                      border: '1px solid var(--border)',
-                    }}
-                  >
-                    <div>
-                      <div style={{ fontSize: '0.72rem', color: 'var(--muted)', fontWeight: 700 }}>CYCLE ATTEMPTS</div>
-                      <strong style={{ fontSize: '1.2rem' }}>{cycleResults.length}</strong>
-                    </div>
-                    <div>
-                      <div style={{ fontSize: '0.72rem', color: '#059669', fontWeight: 700 }}>CORRECT</div>
-                      <strong style={{ fontSize: '1.2rem', color: '#059669' }}>{cycleCorrectCount}</strong>
-                    </div>
-                    <div>
-                      <div style={{ fontSize: '0.72rem', color: '#dc2626', fontWeight: 700 }}>WRONG</div>
-                      <strong style={{ fontSize: '1.2rem', color: '#dc2626' }}>{cycleWrongCount}</strong>
-                    </div>
-                    <div>
-                      <div style={{ fontSize: '0.72rem', color: 'var(--blue-accent)', fontWeight: 700 }}>CYCLE ACCURACY</div>
-                      <strong style={{ fontSize: '1.2rem', color: 'var(--blue-accent)' }}>{cycleAccuracy}%</strong>
-                    </div>
-                  </div>
-
-                  <button type="button" className="btn btn-primary" style={{ padding: '11px 22px', fontSize: '0.96rem' }} onClick={startNextCycle}>
-                    <RotateCcw size={16} /> Practice Again (Cycle {cycleNumber + 1})
-                  </button>
-                </div>
-              ) : currentQ ? (
-                <div
-                  className="quiz-card"
-                  style={{
-                    borderTop: `4px solid ${
-                      trackMode === 'state' ? '#0284c7' : trackMode === 'exam' ? '#7c3aed' : 'var(--blue-accent)'
-                    }`,
-                  }}
-                >
-                  <div className="q-progress-track" aria-hidden="true">
-                    <div className="q-progress-fill" style={{ width: `${cycleProgressPercent}%` }} />
-                  </div>
-                  <div className="quiz-meta">
-                    <div className="quiz-badges">
-                      <span className="q-pill subj">
-                        {currentQ.mainCategory ? `${currentQ.mainCategory} › ${currentQ.subCategory || currentQ.subject}` : currentQ.subject}
-                      </span>
-                      {currentQ.stateTag && <span className="q-pill exam">{currentQ.stateTag}</span>}
-                      {currentQ.exam && <span className="q-pill exam">{currentQ.exam}</span>}
-                      <span className="q-pill exam">
-                        Cycle {cycleNumber} • Q {currentIdx + 1}
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      className="btn btn-secondary"
-                      style={{ padding: '6px 12px', fontSize: '0.82rem' }}
-                      onClick={() => toggleBookmark(currentQ.id)}
-                    >
-                      <Bookmark
-                        size={15}
-                        fill={bookmarkedIds.includes(currentQ.id) ? '#f59e0b' : 'none'}
-                        color={bookmarkedIds.includes(currentQ.id) ? '#d97706' : 'currentColor'}
-                      />
-                      <span>{bookmarkedIds.includes(currentQ.id) ? 'Saved' : 'Save'}</span>
-                    </button>
-                  </div>
-
-                  <div className="q-text">{currentQ.question}</div>
-
-                  <div className="options-grid">
-                    {currentQ.options.map((opt, idx) => {
-                      let cls = 'opt-btn';
-                      if (selectedOpt !== null) {
-                        if (idx === currentQ.correctIndex) cls += ' correct';
-                        else if (idx === selectedOpt) cls += ' wrong';
-                      }
-                      return (
-                        <button
-                          key={idx}
-                          type="button"
-                          className={cls}
-                          disabled={selectedOpt !== null}
-                          onClick={() => handleOptionClick(idx)}
-                        >
-                          <span className="opt-key">{keys[idx]}</span>
-                          <span>{opt}</span>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  {feedback && (
-                    <div
-                      className="explanation-box"
-                      style={{
-                        background: feedback.isCorrect ? 'var(--green-soft)' : 'var(--red-soft)',
-                        borderLeftColor: feedback.isCorrect ? '#10b981' : '#ef4444',
-                        color: 'var(--text)',
-                      }}
-                    >
-                      <div style={{ fontWeight: 800, marginBottom: 4 }}>
-                        {feedback.isCorrect
-                          ? `Correct! ${feedback.earnedPoints > 0 ? `+${feedback.earnedPoints} Points earned!` : '(Already solved for points)'}${streak >= 3 ? ` 🔥 ${streak} Streak!` : ''}`
-                          : `Incorrect — Correct Answer is ${keys[currentQ.correctIndex]}.`}
-                      </div>
-                      <div>{currentQ.explanation}</div>
-                    </div>
-                  )}
-
-                  <div className="quiz-footer">
-                    <button type="button" className="btn btn-secondary" onClick={prevQuestion}>
-                      <ArrowLeft size={16} /> Previous
-                    </button>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                      <Link
-                        href={
-                          trackMode === 'state' && stateFilter !== 'All States & UTs'
-                            ? `/portal/free/?track=state&state=${encodeURIComponent(stateFilter)}`
-                            : trackMode === 'exam' && examFilter !== 'All Indian Exams'
-                            ? `/portal/free/?track=exam&exam=${encodeURIComponent(examFilter)}`
-                            : mainCategory !== 'All Subjects'
-                            ? `/portal/free/?subject=${encodeURIComponent(mainCategory)}`
-                            : '/portal/free/'
-                        }
-                        className="btn btn-secondary"
-                        style={{ padding: '7px 12px', fontSize: '0.8rem' }}
-                      >
-                        <Timer size={14} /> Timed Mock →
-                      </Link>
-                      <span className="pill">
-                        {selectedOpt !== null ? 'Loading next MCQ...' : 'Select an option to auto-advance'}
-                      </span>
-                    </div>
-                  </div>
-                </div>
-              ) : (
+              {activeList.length === 0 ? (
                 <div className="quiz-card" style={{ textAlign: 'center', padding: 48 }}>
                   <h3 style={{ color: '#0f2744', marginBottom: 8 }}>No MCQs Matched Your Filter</h3>
                   <p style={{ color: '#64748b', marginBottom: 18 }}>
@@ -1055,6 +898,152 @@ export default function PublicHomeView({ previewMode = false }) {
                   >
                     <RotateCcw size={16} /> Show All
                   </button>
+                </div>
+              ) : (
+                <div style={{ display: 'grid', gap: 16 }}>
+                  {visibleQuestions.map((qItem, qIdx) => {
+                    const ans = cycleAnswersMap[qIdx];
+                    const isCurrent = !cycleCompleted && qIdx === currentIdx;
+                    const borderColor = trackMode === 'state' ? '#0284c7' : trackMode === 'exam' ? '#7c3aed' : 'var(--blue-accent)';
+                    return (
+                      <div
+                        key={`${qItem.id}-${qIdx}`}
+                        ref={isCurrent ? activeCardRef : undefined}
+                        className="quiz-card"
+                        style={{
+                          borderTop: `4px solid ${ans ? (ans.isCorrect ? '#10b981' : '#ef4444') : borderColor}`,
+                        }}
+                      >
+                        {isCurrent && (
+                          <div className="q-progress-track" aria-hidden="true">
+                            <div className="q-progress-fill" style={{ width: `${cycleProgressPercent}%` }} />
+                          </div>
+                        )}
+                        <div className="quiz-meta">
+                          <div className="quiz-badges">
+                            <span className="q-pill subj">
+                              {qItem.mainCategory ? `${qItem.mainCategory} › ${qItem.subCategory || qItem.subject}` : qItem.subject}
+                            </span>
+                            {qItem.stateTag && <span className="q-pill exam">{qItem.stateTag}</span>}
+                            {qItem.exam && <span className="q-pill exam">{qItem.exam}</span>}
+                            <span className="q-pill exam">
+                              Cycle {cycleNumber} • Q {qIdx + 1}
+                            </span>
+                          </div>
+
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            style={{ padding: '6px 12px', fontSize: '0.82rem' }}
+                            onClick={() => toggleBookmark(qItem.id)}
+                          >
+                            <Bookmark
+                              size={15}
+                              fill={bookmarkedIds.includes(qItem.id) ? '#f59e0b' : 'none'}
+                              color={bookmarkedIds.includes(qItem.id) ? '#d97706' : 'currentColor'}
+                            />
+                            <span>{bookmarkedIds.includes(qItem.id) ? 'Saved' : 'Save'}</span>
+                          </button>
+                        </div>
+
+                        <div className="q-text">{qItem.question}</div>
+
+                        <div className="options-grid">
+                          {(qItem.options || []).map((opt, optIdx) => {
+                            let cls = 'opt-btn';
+                            if (ans) {
+                              if (optIdx === qItem.correctIndex) cls += ' correct';
+                              else if (optIdx === ans.optIndex) cls += ' wrong';
+                            }
+                            return (
+                              <button
+                                key={optIdx}
+                                type="button"
+                                className={cls}
+                                disabled={Boolean(ans)}
+                                onClick={() => handleOptionClick(qIdx, qItem, optIdx)}
+                              >
+                                <span className="opt-key">{keys[optIdx]}</span>
+                                <span>{opt}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+
+                        {ans && (
+                          <div
+                            className="explanation-box"
+                            style={{
+                              background: ans.isCorrect ? 'var(--green-soft)' : 'var(--red-soft)',
+                              borderLeftColor: ans.isCorrect ? '#10b981' : '#ef4444',
+                              color: 'var(--text)',
+                            }}
+                          >
+                            <div style={{ fontWeight: 800, marginBottom: 4 }}>
+                              {ans.isCorrect
+                                ? `Correct! ${ans.earnedPoints > 0 ? `+${ans.earnedPoints} Points earned!` : '(Already solved for points)'}`
+                                : `Incorrect — Correct Answer is ${keys[qItem.correctIndex]}.`}
+                            </div>
+                            <div>{qItem.explanation}</div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+
+                  {cycleCompleted && (
+                    <div
+                      ref={completedCardRef}
+                      className="quiz-card"
+                      style={{ textAlign: 'center', padding: '42px 24px', borderTop: '4px solid #10b981' }}
+                    >
+                      <div style={{ fontSize: '2.5rem', marginBottom: 8 }}>🎉</div>
+                      <span className="q-pill subj" style={{ marginBottom: 10, display: 'inline-block' }}>
+                        Cycle {cycleNumber} Finished
+                      </span>
+                      <h3 style={{ fontSize: '1.55rem', color: 'var(--text-strong)', margin: '4px 0 8px' }}>
+                        Practice Completed!
+                      </h3>
+                      <p style={{ color: 'var(--muted)', maxWidth: 480, margin: '0 auto 20px' }}>
+                        You completed every question in this practice round. Start a fresh randomized round to reinforce your accuracy and streaks!
+                      </p>
+
+                      <div
+                        style={{
+                          display: 'grid',
+                          gridTemplateColumns: 'repeat(auto-fit, minmax(115px, 1fr))',
+                          gap: 10,
+                          maxWidth: 520,
+                          margin: '0 auto 22px',
+                          padding: 14,
+                          borderRadius: 12,
+                          background: 'var(--surface-soft)',
+                          border: '1px solid var(--border)',
+                        }}
+                      >
+                        <div>
+                          <div style={{ fontSize: '0.72rem', color: 'var(--muted)', fontWeight: 700 }}>CYCLE ATTEMPTS</div>
+                          <strong style={{ fontSize: '1.2rem' }}>{cycleResults.length}</strong>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: '0.72rem', color: '#059669', fontWeight: 700 }}>CORRECT</div>
+                          <strong style={{ fontSize: '1.2rem', color: '#059669' }}>{cycleCorrectCount}</strong>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: '0.72rem', color: '#dc2626', fontWeight: 700 }}>WRONG</div>
+                          <strong style={{ fontSize: '1.2rem', color: '#dc2626' }}>{cycleWrongCount}</strong>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: '0.72rem', color: 'var(--blue-accent)', fontWeight: 700 }}>CYCLE ACCURACY</div>
+                          <strong style={{ fontSize: '1.2rem', color: 'var(--blue-accent)' }}>{cycleAccuracy}%</strong>
+                        </div>
+                      </div>
+
+                      <button type="button" className="btn btn-primary" style={{ padding: '11px 22px', fontSize: '0.96rem' }} onClick={startNextCycle}>
+                        <RotateCcw size={16} /> Practice Again (Cycle {cycleNumber + 1})
+                      </button>
+                    </div>
+                  )}
                 </div>
               )}
             </>
