@@ -52,9 +52,11 @@ export default function AdminBulkImport({ onOpenManageAll }) {
     portalSubjects,
     importHistory,
     publishQuestionsInBatches,
+    deleteImportBatchAndQuestions,
   } = useQuiz();
 
   const [subView, setSubView] = useState('editor'); // 'editor' | 'preview' | 'history'
+  const [confirmDeleteBatchId, setConfirmDeleteBatchId] = useState(null);
   const [batchTitle, setBatchTitle] = useState('');
   const [categoryMode, setCategoryMode] = useState('subject'); // 'subject' | 'state' | 'exam' | 'multiple'
 
@@ -1358,16 +1360,52 @@ export default function AdminBulkImport({ onOpenManageAll }) {
                     </div>
                   </div>
 
-                  {b.failedCount > 0 && Array.isArray(b.failedItems) && b.failedItems.length > 0 && (
-                    <button
-                      type="button"
-                      className="btn btn-gold"
-                      disabled={isPublishing}
-                      onClick={() => handleRetryFailedBatch(b)}
-                    >
-                      <RefreshCw size={14} /> Retry Failed ({b.failedCount})
-                    </button>
-                  )}
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                    {b.failedCount > 0 && Array.isArray(b.failedItems) && b.failedItems.length > 0 && (
+                      <button
+                        type="button"
+                        className="btn btn-gold"
+                        disabled={isPublishing}
+                        onClick={() => handleRetryFailedBatch(b)}
+                      >
+                        <RefreshCw size={14} /> Retry Failed ({b.failedCount})
+                      </button>
+                    )}
+
+                    {confirmDeleteBatchId === b.id ? (
+                      <>
+                        <button
+                          type="button"
+                          className="btn btn-primary"
+                          style={{ background: '#dc2626', padding: '7px 12px', fontSize: '0.8rem' }}
+                          onClick={() => {
+                            const removed = deleteImportBatchAndQuestions(b.id);
+                            setConfirmDeleteBatchId(null);
+                            setAutoCheckBanner(`Deleted batch "${b.title}" (${removed} posted question(s) removed).`);
+                          }}
+                        >
+                          Confirm Delete Batch
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          style={{ padding: '7px 10px', fontSize: '0.8rem' }}
+                          onClick={() => setConfirmDeleteBatchId(null)}
+                        >
+                          Cancel
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        style={{ color: '#dc2626', padding: '7px 12px', fontSize: '0.8rem' }}
+                        onClick={() => setConfirmDeleteBatchId(b.id)}
+                      >
+                        <Trash2 size={14} /> Delete Batch Questions
+                      </button>
+                    )}
+                  </div>
                 </div>
               ))}
             </div>

@@ -657,6 +657,60 @@ export function QuizProvider({ children }) {
     }).catch(() => {});
   }
 
+  function deleteQuestionsBlock(ids = []) {
+    if (!isPrivilegedRole(getCurrentUserRole())) return 0;
+    const cleanIds = [...new Set((ids || []).map((x) => String(x || '').trim()).filter(Boolean))];
+    if (cleanIds.length === 0) return 0;
+    const idSet = new Set(cleanIds);
+    const starterSet = new Set(
+      [...INITIAL_QUESTIONS, ...INITIAL_PREMIUM_QUESTIONS, ...STATE_AND_EXAM_QUESTIONS].map((q) => q.id)
+    );
+    setState((prev) => {
+      const nextHidden = new Set(prev.deletedQuestionIds || []);
+      for (const id of cleanIds) {
+        if (starterSet.has(id)) nextHidden.add(id);
+      }
+      return {
+        ...prev,
+        customQuestions: prev.customQuestions.filter((q) => !idSet.has(q.id)),
+        deletedQuestionIds: Array.from(nextHidden),
+      };
+    });
+    fetch('/api/questions', {
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Auth': ADMIN_AUTH_HEADER },
+      body: JSON.stringify({ ids: cleanIds }),
+    }).catch(() => {});
+    return cleanIds.length;
+  }
+
+  function deleteImportBatchAndQuestions(batchId) {
+    if (!isPrivilegedRole(getCurrentUserRole()) || !batchId) return 0;
+    let removedCount = 0;
+    setState((prev) => {
+      const remaining = prev.customQuestions.filter((q) => {
+        if (q.batchId === batchId || String(q.id || '').startsWith(`bulk-${batchId}-`)) {
+          removedCount++;
+          return false;
+        }
+        return true;
+      });
+      return { ...prev, customQuestions: remaining };
+    });
+    setImportHistory((prev) => {
+      const next = prev.filter((b) => b.id !== batchId);
+      try {
+        localStorage.setItem(IMPORT_HISTORY_KEY, JSON.stringify(next));
+      } catch (_) {}
+      return next;
+    });
+    fetch(`/api/questions?batchId=${encodeURIComponent(batchId)}`, {
+      method: 'DELETE',
+      headers: { 'X-Admin-Auth': ADMIN_AUTH_HEADER },
+    }).catch(() => {});
+    return removedCount;
+  }
+
   async function saveSubjectConfig(subjectObj, options = {}) {
     if (!isPrivilegedRole(getCurrentUserRole())) return null;
     const saved = await savePortalSubject(subjectObj, options, ADMIN_AUTH_HEADER);
@@ -727,6 +781,8 @@ export function QuizProvider({ children }) {
         rejectQuestionDraft,
         updateCustomQuestion,
         deleteCustomQuestion,
+        deleteQuestionsBlock,
+        deleteImportBatchAndQuestions,
         resetProgress,
       }}
     >

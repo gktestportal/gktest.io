@@ -37,6 +37,7 @@ export default function AdminManageQuestions({ onOpenBulkImport, onOpenSingleAdd
     customQuestions,
     updateCustomQuestion,
     deleteCustomQuestion,
+    deleteQuestionsBlock,
   } = useQuiz();
 
   const [trackFilter, setTrackFilter] = useState('all'); // 'all' | 'subject' | 'state' | 'exam'
@@ -51,6 +52,8 @@ export default function AdminManageQuestions({ onOpenBulkImport, onOpenSingleAdd
 
   const [editingQuestion, setEditingQuestion] = useState(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [selectedIds, setSelectedIds] = useState([]);
+  const [confirmBulkDelete, setConfirmBulkDelete] = useState(false);
   const [bannerMsg, setBannerMsg] = useState('');
 
   const customIds = useMemo(() => new Set(customQuestions.map((q) => q.id)), [customQuestions]);
@@ -210,8 +213,34 @@ export default function AdminManageQuestions({ onOpenBulkImport, onOpenSingleAdd
   function handleConfirmDelete(id) {
     deleteCustomQuestion(id);
     setConfirmDeleteId(null);
+    setSelectedIds((prev) => prev.filter((x) => x !== id));
     setBannerMsg('Question deleted.');
     setTimeout(() => setBannerMsg(''), 2500);
+  }
+
+  function toggleSelectQuestion(id) {
+    setConfirmBulkDelete(false);
+    setSelectedIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  }
+
+  function handleSelectPageToggle() {
+    setConfirmBulkDelete(false);
+    const pageIds = pageItems.map((q) => q.id);
+    const allSelected = pageIds.length > 0 && pageIds.every((id) => selectedIds.includes(id));
+    if (allSelected) {
+      const pageSet = new Set(pageIds);
+      setSelectedIds((prev) => prev.filter((id) => !pageSet.has(id)));
+    } else {
+      setSelectedIds((prev) => Array.from(new Set([...prev, ...pageIds])));
+    }
+  }
+
+  function handleConfirmBulkDelete() {
+    const count = deleteQuestionsBlock(selectedIds);
+    setSelectedIds([]);
+    setConfirmBulkDelete(false);
+    setBannerMsg(`Deleted ${count} selected question(s) from database.`);
+    setTimeout(() => setBannerMsg(''), 3000);
   }
 
   return (
@@ -548,6 +577,90 @@ export default function AdminManageQuestions({ onOpenBulkImport, onOpenSingleAdd
           </button>
         </div>
 
+        {/* MULTI-SELECT BLOCK DELETE BAR */}
+        {filtered.length > 0 && (
+          <div
+            style={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              gap: 10,
+              padding: '10px 12px',
+              marginBottom: 14,
+              borderRadius: 10,
+              background: selectedIds.length > 0 ? '#fef2f2' : '#f8fafc',
+              border: `1px solid ${selectedIds.length > 0 ? '#fecaca' : '#e2e8f0'}`,
+            }}
+          >
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <button type="button" className="btn btn-secondary" style={{ padding: '5px 10px', fontSize: '0.78rem' }} onClick={handleSelectPageToggle}>
+                {pageItems.length > 0 && pageItems.every((q) => selectedIds.includes(q.id))
+                  ? `Unselect Page (${pageItems.length})`
+                  : `Select Page (${pageItems.length})`}
+              </button>
+              <button
+                type="button"
+                className="btn btn-secondary"
+                style={{ padding: '5px 10px', fontSize: '0.78rem' }}
+                onClick={() => {
+                  setConfirmBulkDelete(false);
+                  setSelectedIds(filtered.map((q) => q.id));
+                }}
+              >
+                Select All Filtered ({filtered.length})
+              </button>
+              {selectedIds.length > 0 && (
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  style={{ padding: '5px 10px', fontSize: '0.78rem' }}
+                  onClick={() => {
+                    setSelectedIds([]);
+                    setConfirmBulkDelete(false);
+                  }}
+                >
+                  Clear ({selectedIds.length})
+                </button>
+              )}
+            </div>
+
+            {selectedIds.length > 0 && (
+              <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                {confirmBulkDelete ? (
+                  <>
+                    <button
+                      type="button"
+                      className="btn btn-primary"
+                      style={{ padding: '6px 12px', fontSize: '0.8rem', background: '#dc2626' }}
+                      onClick={handleConfirmBulkDelete}
+                    >
+                      Confirm Delete Selected ({selectedIds.length})
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ padding: '6px 10px', fontSize: '0.8rem' }}
+                      onClick={() => setConfirmBulkDelete(false)}
+                    >
+                      Cancel
+                    </button>
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    style={{ padding: '6px 12px', fontSize: '0.8rem', background: '#dc2626' }}
+                    onClick={() => setConfirmBulkDelete(true)}
+                  >
+                    <Trash2 size={14} /> Delete Selected Block ({selectedIds.length})
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* QUESTION LIST */}
         {pageItems.length === 0 ? (
           <div style={{ textAlign: 'center', padding: 32, color: '#64748b' }}>
@@ -576,7 +689,14 @@ export default function AdminManageQuestions({ onOpenBulkImport, onOpenSingleAdd
                   }}
                 >
                   <div style={{ flex: '1 1 420px', minWidth: 0 }}>
-                    <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 6 }}>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 6, alignItems: 'center' }}>
+                      <input
+                        type="checkbox"
+                        checked={selectedIds.includes(q.id)}
+                        onChange={() => toggleSelectQuestion(q.id)}
+                        aria-label={`Select question ${q.question}`}
+                        style={{ width: 16, height: 16, cursor: 'pointer' }}
+                      />
                       <span
                         className="q-pill"
                         style={{

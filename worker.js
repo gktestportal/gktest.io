@@ -822,10 +822,37 @@ export default {
 
         if (request.method === 'DELETE') {
           const id = url.searchParams.get('id');
+          const batchId = url.searchParams.get('batchId');
+          let bodyIds = [];
+          try {
+            const rawBody = await request.text();
+            if (rawBody) {
+              const parsed = JSON.parse(rawBody);
+              if (Array.isArray(parsed?.ids)) bodyIds = parsed.ids.map((x) => String(x || '').trim()).filter(Boolean);
+            }
+          } catch (_) {}
+
+          const now = new Date().toISOString();
+          if (batchId) {
+            await env.DB.prepare(`DELETE FROM questions WHERE batch_id = ?`).bind(batchId).run();
+            await env.DB.prepare(`DELETE FROM import_batches WHERE id = ?`).bind(batchId).run();
+            return jsonRes({ ok: true, storedIn: 'd1', deletedBatchId: batchId });
+          }
+
+          if (bodyIds.length > 0) {
+            for (const delId of bodyIds) {
+              await env.DB.prepare(`DELETE FROM questions WHERE id = ?`).bind(delId).run();
+              await env.DB.prepare(`INSERT OR IGNORE INTO hidden_questions (id, hidden_at) VALUES (?, ?)`)
+                .bind(delId, now)
+                .run();
+            }
+            return jsonRes({ ok: true, storedIn: 'd1', deletedCount: bodyIds.length });
+          }
+
           if (id) {
             await env.DB.prepare(`DELETE FROM questions WHERE id = ?`).bind(id).run();
             await env.DB.prepare(`INSERT OR IGNORE INTO hidden_questions (id, hidden_at) VALUES (?, ?)`)
-              .bind(id, new Date().toISOString())
+              .bind(id, now)
               .run();
           }
           return jsonRes({ ok: true, storedIn: 'd1' });
@@ -897,6 +924,15 @@ export default {
             )
             .run();
           return jsonRes({ ok: true, id, storedIn: 'd1' });
+        }
+
+        if (request.method === 'DELETE') {
+          const batchId = url.searchParams.get('id');
+          if (batchId) {
+            await env.DB.prepare(`DELETE FROM questions WHERE batch_id = ?`).bind(batchId).run();
+            await env.DB.prepare(`DELETE FROM import_batches WHERE id = ?`).bind(batchId).run();
+          }
+          return jsonRes({ ok: true, storedIn: 'd1', deletedBatchId: batchId });
         }
       } catch (err) {
         return jsonRes({ error: err.message }, 500);
