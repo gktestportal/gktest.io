@@ -156,8 +156,17 @@ export default function PublicHomeView({ previewMode = false }) {
     });
   }, [publicPool, mode, trackMode, mainCategory, subCategory, stateFilter, examFilter, search, bookmarkedIds]);
 
-  // Initialize or reset cycle whenever active filter / question set changes
+  const filterSignature = `${mode}::${trackMode}::${mainCategory}::${subCategory}::${stateFilter}::${examFilter}::${search}`;
+  const filteredIdsKey = useMemo(() => filteredQuestions.map((q) => q.id).join('|'), [filteredQuestions]);
+  const lastFilterSigRef = useRef('');
+
+  // Reset cycle ONLY when active filter/mode changes, or initialize when D1 initially hydrates before any solve
   useEffect(() => {
+    const sigChanged = lastFilterSigRef.current !== filterSignature;
+    if (!sigChanged && (selectedOpt !== null || cycleResults.length > 0)) {
+      return;
+    }
+    lastFilterSigRef.current = filterSignature;
     if (autoNextTimerRef.current) clearTimeout(autoNextTimerRef.current);
     setCycleNumber(1);
     setCycleQuestions(buildCycleQuestionList(filteredQuestions, 1));
@@ -166,7 +175,8 @@ export default function PublicHomeView({ previewMode = false }) {
     setCurrentIdx(0);
     setSelectedOpt(null);
     setFeedback(null);
-  }, [mode, trackMode, mainCategory, subCategory, stateFilter, examFilter, search, filteredQuestions]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filterSignature, filteredIdsKey]);
 
   useEffect(() => {
     if (!sprintActive) return;

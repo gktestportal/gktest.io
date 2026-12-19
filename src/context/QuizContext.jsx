@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useEffect, useState } from 'react';
+import React, { createContext, useContext, useEffect, useMemo, useState } from 'react';
 import {
   DIFFICULTY_POINTS,
   INITIAL_QUESTIONS,
@@ -182,58 +182,78 @@ export function QuizProvider({ children }) {
     } catch (_) {}
   }, [state, hydrated]);
 
-  const hiddenIds = new Set(state.deletedQuestionIds || []);
   const canSeePending = Boolean(accessContext.isAdmin);
 
-  const publishedSubjects = portalSubjects.filter((s) => s.status !== 'draft');
-  const draftSubjectNames = new Set(portalSubjects.filter((s) => s.status === 'draft').map((s) => normalizeSubjectName(s.name)));
+  const publishedSubjects = useMemo(
+    () => portalSubjects.filter((s) => s.status !== 'draft'),
+    [portalSubjects]
+  );
 
-  const normalizedCustom = (state.customQuestions || []).map((q) => {
-    const mappedLegacy = q.mainCategory ? (LEGACY_CATEGORY_MAP[q.mainCategory] || q.mainCategory) : null;
-    const normCat = normalizeSubjectName(mappedLegacy || inferMainCategory(q.subject));
-    return {
-      ...q,
-      mainCategory: normCat,
-      subCategory: q.subCategory || q.subject,
-      ageGroup: q.ageGroup || 'All Ages',
-      educationLevel: q.educationLevel || 'Competitive Exams',
-      accessTier: 'both',
-      approvalStatus: q.approvalStatus || 'approved',
-    };
-  });
+  const mergedQuestions = useMemo(() => {
+    const hiddenIds = new Set(state.deletedQuestionIds || []);
+    const draftSubjectNames = new Set(
+      portalSubjects
+        .filter((s) => s.status === 'draft')
+        .map((s) => normalizeSubjectName(s.name))
+    );
 
-  const starterFree = INITIAL_QUESTIONS.map((q) => {
-    const normCat = normalizeSubjectName((q.mainCategory && (LEGACY_CATEGORY_MAP[q.mainCategory] || q.mainCategory)) || inferMainCategory(q.subject));
-    return {
+    const normalizedCustom = (state.customQuestions || []).map((q) => {
+      const mappedLegacy = q.mainCategory ? (LEGACY_CATEGORY_MAP[q.mainCategory] || q.mainCategory) : null;
+      const normCat = normalizeSubjectName(mappedLegacy || inferMainCategory(q.subject));
+      return {
+        ...q,
+        mainCategory: normCat,
+        subCategory: q.subCategory || q.subject,
+        ageGroup: q.ageGroup || 'All Ages',
+        educationLevel: q.educationLevel || 'Competitive Exams',
+        accessTier: 'both',
+        approvalStatus: q.approvalStatus || 'approved',
+      };
+    });
+
+    const starterFree = INITIAL_QUESTIONS.map((q) => {
+      const normCat = normalizeSubjectName((q.mainCategory && (LEGACY_CATEGORY_MAP[q.mainCategory] || q.mainCategory)) || inferMainCategory(q.subject));
+      return {
+        ...q,
+        mainCategory: normCat,
+        subCategory: q.subCategory || q.subject,
+        ageGroup: q.ageGroup || 'All Ages',
+        educationLevel: q.educationLevel || 'Competitive Exams',
+        accessTier: 'both',
+        approvalStatus: 'approved',
+      };
+    });
+
+    const starterExtra = [...INITIAL_PREMIUM_QUESTIONS, ...STATE_AND_EXAM_QUESTIONS].map((q) => ({
       ...q,
-      mainCategory: normCat,
-      subCategory: q.subCategory || q.subject,
-      ageGroup: q.ageGroup || 'All Ages',
-      educationLevel: q.educationLevel || 'Competitive Exams',
       accessTier: 'both',
       approvalStatus: 'approved',
-    };
-  });
+    }));
 
-  const starterExtra = [...INITIAL_PREMIUM_QUESTIONS, ...STATE_AND_EXAM_QUESTIONS].map((q) => ({
-    ...q,
-    accessTier: 'both',
-    approvalStatus: 'approved',
-  }));
+    return [...normalizedCustom, ...starterFree, ...starterExtra]
+      .filter((q) => !hiddenIds.has(q.id))
+      .filter((q) => accessContext.isAdmin || !draftSubjectNames.has(normalizeSubjectName(q.mainCategory)));
+  }, [state.customQuestions, state.deletedQuestionIds, portalSubjects, accessContext.isAdmin]);
 
-  const mergedQuestions = [...normalizedCustom, ...starterFree, ...starterExtra]
-    .filter((q) => !hiddenIds.has(q.id))
-    .filter((q) => accessContext.isAdmin || !draftSubjectNames.has(normalizeSubjectName(q.mainCategory)));
-
-  // All approved questions & subjects are open to every visitor
-  const allQuestions = mergedQuestions.filter((q) => q.approvalStatus === 'approved');
-  const allAdminQuestions = canSeePending ? mergedQuestions : allQuestions;
-  const draftQuestions = canSeePending ? mergedQuestions.filter((q) => q.approvalStatus === 'draft') : [];
+  // Memoize question lists so answering/bookmarking never creates new array refs that reset Practice state
+  const allQuestions = useMemo(
+    () => mergedQuestions.filter((q) => q.approvalStatus === 'approved'),
+    [mergedQuestions]
+  );
+  const allAdminQuestions = useMemo(
+    () => (canSeePending ? mergedQuestions : allQuestions),
+    [canSeePending, mergedQuestions, allQuestions]
+  );
+  const draftQuestions = useMemo(
+    () => (canSeePending ? mergedQuestions.filter((q) => q.approvalStatus === 'draft') : []),
+    [canSeePending, mergedQuestions]
+  );
   const freeQuestions = allQuestions;
   const premiumQuestions = allQuestions;
-  const pendingReviewQuestions = canSeePending
-    ? mergedQuestions.filter((q) => q.approvalStatus === 'pending')
-    : [];
+  const pendingReviewQuestions = useMemo(
+    () => (canSeePending ? mergedQuestions.filter((q) => q.approvalStatus === 'pending') : []),
+    [canSeePending, mergedQuestions]
+  );
   const levelInfo = getLevelInfo(state.points);
   const studentStats = computeStudentStats(state.attemptHistory, state.solvedIds, state.correctIds);
 

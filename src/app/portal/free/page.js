@@ -193,7 +193,16 @@ export default function PracticeHubPage() {
     });
   }, [allQuestions, practiceTrack, subjectFilter, topicFilter, stateFilter, examFilter, searchQuery]);
 
+  const practiceFilterSig = `${practiceTrack}::${subjectFilter}::${topicFilter}::${stateFilter}::${examFilter}::${searchQuery}`;
+  const practiceIdsKey = useMemo(() => filteredQuestions.map((q) => q.id).join('|'), [filteredQuestions]);
+  const lastPracticeSigRef = useRef('');
+
   useEffect(() => {
+    const sigChanged = lastPracticeSigRef.current !== practiceFilterSig;
+    if (!sigChanged && (selectedOpt !== null || cycleAttempts.length > 0)) {
+      return;
+    }
+    lastPracticeSigRef.current = practiceFilterSig;
     if (practiceAutoRef.current) clearTimeout(practiceAutoRef.current);
     setPracticeCycle(1);
     setCycleQuestions(buildCycleQuestionList(filteredQuestions, 1));
@@ -202,7 +211,8 @@ export default function PracticeHubPage() {
     setCurrentIdx(0);
     setSelectedOpt(null);
     setFeedback(null);
-  }, [practiceTrack, subjectFilter, topicFilter, stateFilter, examFilter, searchQuery, filteredQuestions]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [practiceFilterSig, practiceIdsKey]);
 
   const activeCycleList = cycleQuestions.length > 0 ? cycleQuestions : filteredQuestions;
   const activeQ = !cycleDone ? activeCycleList[currentIdx] || null : null;
