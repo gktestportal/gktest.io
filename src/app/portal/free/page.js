@@ -578,7 +578,9 @@ export default function PracticeHubPage() {
                               Correct: {['A', 'B', 'C', 'D'][q.correctIndex]}. {q.options?.[q.correctIndex]}
                             </span>
                           </div>
-                          <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>{q.explanation}</div>
+                          {q.explanation && (
+                            <div style={{ fontSize: '0.84rem', color: 'var(--muted)' }}>{q.explanation}</div>
+                          )}
                         </div>
                       );
                     })}

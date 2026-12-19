@@ -84,7 +84,7 @@ export default function McqPracticeBox({ question }) {
               ? `Correct! ${feedback.earnedPoints > 0 ? `+${feedback.earnedPoints} Points earned!` : '(Already solved for points)'}${streak >= 3 ? ` 🔥 ${streak} Streak!` : ''}`
               : `Incorrect — Correct Answer is ${keys[question.correctIndex]}.`}
           </div>
-          <div>{question.explanation}</div>
+          {question.explanation && <div>{question.explanation}</div>}
         </div>
       )}
 

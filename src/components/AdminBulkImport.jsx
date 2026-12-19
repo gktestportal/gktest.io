@@ -891,10 +891,6 @@ export default function AdminBulkImport({ onOpenManageAll }) {
               <div className="admin-kpi-lbl">Missing Answers</div>
               <div className="admin-kpi-val">{batchStats.missingAnswers}</div>
             </div>
-            <div className="admin-kpi-card">
-              <div className="admin-kpi-lbl">Missing Explanations</div>
-              <div className="admin-kpi-val">{batchStats.missingExplanations}</div>
-            </div>
             <div className="admin-kpi-card" style={{ borderTop: '3px solid #ef4444' }}>
               <div className="admin-kpi-lbl">Duplicates</div>
               <div className="admin-kpi-val" style={{ color: '#dc2626' }}>{batchStats.duplicates}</div>
@@ -1048,7 +1044,6 @@ export default function AdminBulkImport({ onOpenManageAll }) {
                 { id: 'accuracy', label: `Answer Accuracy Risk (${qualityStats.accuracyIssues})` },
                 { id: 'review', label: `Needs Review (${batchStats.needsReview})` },
                 { id: 'dupes', label: `Duplicates (${batchStats.duplicates})` },
-                { id: 'noexp', label: `Missing Explanation (${batchStats.missingExplanations})` },
               ].map((f) => (
                 <button
                   key={f.id}
@@ -1107,10 +1102,6 @@ export default function AdminBulkImport({ onOpenManageAll }) {
                           <span className="q-pill" style={{ background: '#ecfdf5', color: '#065f46', border: '1px solid #6ee7b7' }}>
                             Valid Standard Format
                           </span>
-                        )}
-
-                        {item.missingExplanation && (
-                          <span className="q-pill diff">No Explanation</span>
                         )}
 
                         {item.duplicateType && (

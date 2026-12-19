@@ -838,7 +838,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
     const finalExplanation =
       useFixed && explanation.trim() && report.grammar.fixed.explanation
         ? report.grammar.fixed.explanation
-        : explanation.trim() || 'Verified GK India Academy answer.';
+        : explanation.trim();
 
     const manualMode =
       activeTab === 'manual-state' ? 'state' : activeTab === 'manual-exam' ? 'exam' : 'subject';
@@ -1787,7 +1787,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                       </select>
                       <input
                         className="filter-input"
-                        placeholder="Explanation"
+                        placeholder="Explanation (Optional)"
                         value={explanation}
                         onChange={(e) => {
                           setExplanation(e.target.value);

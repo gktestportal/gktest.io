@@ -302,61 +302,56 @@ export function runAnswerAccuracyCheck({
   const cleanExp = sanitizeImportedText(explanation || '');
   const idx = validIdx ? Number(correctIndex) : -1;
 
-  if (validIdx && cleanOpts[idx]) {
-    if (!cleanExp) {
-      if (status === 'pass') status = 'warning';
-      issues.push('No explanation entered yet to cross-verify the marked answer');
-    } else {
-      // A) Does explanation explicitly name an option letter like "Answer is Option C" or "Correct option: (B)"?
-      const explicitLetterMatch = cleanExp.match(
-        /(?:correct\s+(?:answer|option)|right\s+(?:answer|option)|answer|ans)\s*(?:is|:)?\s*[\(\[]?\s*([A-D])\s*[\)\]]?(?:\b|$)/i
-      );
-      if (explicitLetterMatch) {
-        const expIdx = explicitLetterMatch[1].toUpperCase().charCodeAt(0) - 65;
-        if (expIdx >= 0 && expIdx <= 3 && expIdx !== idx) {
-          status = 'fail';
-          suggestedCorrectIndex = expIdx;
-          issues.push(
-            `Explanation cites Option ${['A', 'B', 'C', 'D'][expIdx]}, but selected answer is Option ${['A', 'B', 'C', 'D'][idx]}`
-          );
-        }
+  if (validIdx && cleanOpts[idx] && cleanExp) {
+    // A) Does explanation explicitly name an option letter like "Answer is Option C" or "Correct option: (B)"?
+    const explicitLetterMatch = cleanExp.match(
+      /(?:correct\s+(?:answer|option)|right\s+(?:answer|option)|answer|ans)\s*(?:is|:)?\s*[\(\[]?\s*([A-D])\s*[\)\]]?(?:\b|$)/i
+    );
+    if (explicitLetterMatch) {
+      const expIdx = explicitLetterMatch[1].toUpperCase().charCodeAt(0) - 65;
+      if (expIdx >= 0 && expIdx <= 3 && expIdx !== idx) {
+        status = 'fail';
+        suggestedCorrectIndex = expIdx;
+        issues.push(
+          `Explanation cites Option ${['A', 'B', 'C', 'D'][expIdx]}, but selected answer is Option ${['A', 'B', 'C', 'D'][idx]}`
+        );
       }
+    }
 
-      // B) Does explanation mention a wrong option verbatim while NOT mentioning the marked option?
-      if (suggestedCorrectIndex === null) {
-        const expLower = cleanExp.toLowerCase();
-        const isGenericOpt = (txt) =>
-          /^(all of the above|none of the above|both a and b|both \(a\) and \(b\)|neither a nor b|cannot be determined)$/i.test(
-            txt.trim()
+    // B) Does explanation mention a wrong option verbatim while NOT mentioning the marked option?
+    if (suggestedCorrectIndex === null) {
+      const expLower = cleanExp.toLowerCase();
+      const isGenericOpt = (txt) =>
+        /^(all of the above|none of the above|both a and b|both \(a\) and \(b\)|neither a nor b|cannot be determined)$/i.test(
+          txt.trim()
+        );
+
+      const selectedOpt = cleanOpts[idx];
+      const selectedMatches =
+        !isGenericOpt(selectedOpt) &&
+        selectedOpt.length >= 3 &&
+        expLower.includes(selectedOpt.toLowerCase());
+
+      if (!selectedMatches && !isGenericOpt(selectedOpt)) {
+        const conflictingIndices = [];
+        for (let i = 0; i < 4; i++) {
+          if (i === idx) continue;
+          const candidate = cleanOpts[i];
+          if (!candidate || candidate.length < 4 || isGenericOpt(candidate)) continue;
+          // Word-boundary check to avoid partial false matches
+          const escaped = candidate.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const wordRe = new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, 'i');
+          if (wordRe.test(cleanExp)) {
+            conflictingIndices.push(i);
+          }
+        }
+        if (conflictingIndices.length === 1) {
+          const conflictIdx = conflictingIndices[0];
+          if (status !== 'fail') status = 'warning';
+          suggestedCorrectIndex = conflictIdx;
+          issues.push(
+            `Explanation mentions "${cleanOpts[conflictIdx]}" (Option ${['A', 'B', 'C', 'D'][conflictIdx]}), not selected Option ${['A', 'B', 'C', 'D'][idx]} ("${selectedOpt}")`
           );
-
-        const selectedOpt = cleanOpts[idx];
-        const selectedMatches =
-          !isGenericOpt(selectedOpt) &&
-          selectedOpt.length >= 3 &&
-          expLower.includes(selectedOpt.toLowerCase());
-
-        if (!selectedMatches && !isGenericOpt(selectedOpt)) {
-          const conflictingIndices = [];
-          for (let i = 0; i < 4; i++) {
-            if (i === idx) continue;
-            const candidate = cleanOpts[i];
-            if (!candidate || candidate.length < 4 || isGenericOpt(candidate)) continue;
-            // Word-boundary check to avoid partial false matches
-            const escaped = candidate.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            const wordRe = new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`, 'i');
-            if (wordRe.test(cleanExp)) {
-              conflictingIndices.push(i);
-            }
-          }
-          if (conflictingIndices.length === 1) {
-            const conflictIdx = conflictingIndices[0];
-            if (status !== 'fail') status = 'warning';
-            suggestedCorrectIndex = conflictIdx;
-            issues.push(
-              `Explanation mentions "${cleanOpts[conflictIdx]}" (Option ${['A', 'B', 'C', 'D'][conflictIdx]}), not selected Option ${['A', 'B', 'C', 'D'][idx]} ("${selectedOpt}")`
-            );
-          }
         }
       }
     }

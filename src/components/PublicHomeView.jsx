@@ -786,7 +786,7 @@ export default function PublicHomeView({ previewMode = false }) {
                             ? `Correct! ${ans.earnedPoints > 0 ? `+${ans.earnedPoints} Points earned!` : '(Solved)'}`
                             : `Incorrect — Correct Answer is ${keys[qItem.correctIndex]}.`}
                         </div>
-                        <div>{qItem.explanation}</div>
+                        {qItem.explanation && <div>{qItem.explanation}</div>}
                       </div>
                     )}
                   </div>
