@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
+  Bot,
   CheckCircle2,
   ClipboardPaste,
   CopyCheck,
@@ -15,6 +16,7 @@ import {
   Play,
   RefreshCw,
   Save,
+  ShieldCheck,
   Sparkles,
   Trash2,
   Upload,
@@ -27,6 +29,12 @@ import {
   revalidateParsedItem,
   summarizeParsedBatch,
 } from '@/lib/bulkQuestionParser';
+import {
+  applyGrammarFixToItem,
+  evaluateBatchQuality,
+  summarizeBatchQuality,
+} from '@/lib/questionQualityCheck';
+import { verifyQuestionsWithAI } from '@/lib/aiProviders';
 import {
   INDIAN_EXAMS,
   INDIAN_STATES,
@@ -70,8 +78,12 @@ export default function AdminBulkImport({ onOpenManageAll }) {
 
   const [isParsing, setIsParsing] = useState(false);
   const [isPublishing, setIsPublishing] = useState(false);
+  const [aiVerifying, setAiVerifying] = useState(false);
+  const [autoFixGrammarOnBulk, setAutoFixGrammarOnBulk] = useState(true);
+  const [useAiVerifyOnAutoPost, setUseAiVerifyOnAutoPost] = useState(false);
   const [publishProgress, setPublishProgress] = useState(null);
   const [resultSummary, setResultSummary] = useState(null);
+  const [autoCheckBanner, setAutoCheckBanner] = useState('');
   const [statusError, setStatusError] = useState('');
 
   const availableTopics = useMemo(() => {
@@ -89,12 +101,18 @@ export default function AdminBulkImport({ onOpenManageAll }) {
   }, [selectedTopic, availableTopics, selectedMultiTopics, selectedSubject]);
 
   const batchStats = useMemo(() => summarizeParsedBatch(parsedItems), [parsedItems]);
+  const qualityStats = useMemo(() => summarizeBatchQuality(parsedItems), [parsedItems]);
 
   const filteredPreview = useMemo(() => {
     return parsedItems.filter((item) => {
       if (previewFilter === 'valid') return item.status === 'valid';
+      if (previewFilter === 'clean') return item.cleanForAutoPost;
       if (previewFilter === 'review') return item.status === 'needs_review';
       if (previewFilter === 'dupes') return Boolean(item.duplicateType);
+      if (previewFilter === 'grammar') return item.grammarCheck?.status && item.grammarCheck.status !== 'pass';
+      if (previewFilter === 'accuracy') {
+        return item.accuracyCheck?.status === 'fail' || item.accuracyCheck?.status === 'warning' || item.aiCheck?.status === 'fail';
+      }
       if (previewFilter === 'noexp') return item.missingExplanation;
       return true;
     });
@@ -122,6 +140,7 @@ export default function AdminBulkImport({ onOpenManageAll }) {
   function handleParseQuestions() {
     setStatusError('');
     setResultSummary(null);
+    setAutoCheckBanner('');
     if (!rawInput.trim()) {
       setStatusError('Please paste one or more MCQ questions into the editor first.');
       return;
@@ -130,7 +149,8 @@ export default function AdminBulkImport({ onOpenManageAll }) {
     setTimeout(() => {
       try {
         const { items } = parseBulkQuestions(rawInput, allAdminQuestions);
-        setParsedItems(items);
+        const evaluated = evaluateBatchQuality(items);
+        setParsedItems(evaluated);
         setPreviewFilter('all');
         setPageIndex(0);
         setSubView('preview');
@@ -142,6 +162,162 @@ export default function AdminBulkImport({ onOpenManageAll }) {
     }, 20);
   }
 
+  function applyAiVerificationResults(itemsList, aiResults = [], provider = 'ai') {
+    const map = new Map(aiResults.map((r) => [String(r.id || ''), r]));
+    return itemsList.map((it) => {
+      const r = map.get(String(it.tempId || ''));
+      if (!r) return it;
+      const suggestedIdx =
+        r.suggestedCorrectIndex !== null &&
+        r.suggestedCorrectIndex !== undefined &&
+        Number(r.suggestedCorrectIndex) >= 0 &&
+        Number(r.suggestedCorrectIndex) <= 3
+          ? Number(r.suggestedCorrectIndex)
+          : null;
+      const mismatch =
+        r.answerAccurate === false ||
+        (suggestedIdx !== null && it.correctIndex !== null && suggestedIdx !== Number(it.correctIndex));
+      return {
+        ...it,
+        aiCheck: {
+          status: mismatch ? 'fail' : 'pass',
+          provider,
+          grammarOk: r.grammarOk !== false,
+          grammarIssues: Array.isArray(r.grammarIssues) ? r.grammarIssues : [],
+          correctedQuestion: r.correctedQuestion || '',
+          correctedOptions: Array.isArray(r.correctedOptions) ? r.correctedOptions : [],
+          suggestedCorrectIndex: suggestedIdx,
+          factualNote: r.factualNote || '',
+          suggestedExplanation: r.suggestedExplanation || '',
+        },
+      };
+    });
+  }
+
+  async function handleRunBatchAiCheck() {
+    if (parsedItems.length === 0) return;
+    setAiVerifying(true);
+    setStatusError('');
+    setAutoCheckBanner('');
+    try {
+      const res = await verifyQuestionsWithAI({
+        items: parsedItems.filter((it) => !it.missingOptions),
+        preferredProvider: 'gemini',
+      });
+      if (!res.usedAi) {
+        setAutoCheckBanner(res.reason || 'Deterministic Grammar, Answer Accuracy & Duplicate checks are active (no AI key configured).');
+      } else {
+        const updated = evaluateBatchQuality(applyAiVerificationResults(parsedItems, res.results, res.provider));
+        setParsedItems(updated);
+        const flagged = updated.filter((u) => u.aiCheck?.status === 'fail').length;
+        setAutoCheckBanner(`AI Fact & Grammar Check (${res.provider}) inspected ${res.results.length} questions — ${flagged} answer mismatch(es) flagged.`);
+      }
+    } catch (err) {
+      setStatusError(err.message || 'AI verification failed.');
+    } finally {
+      setAiVerifying(false);
+    }
+  }
+
+  async function handleAutoCheckAndPost() {
+    setStatusError('');
+    setResultSummary(null);
+    setAutoCheckBanner('');
+    if (!rawInput.trim()) {
+      setStatusError('Please paste one or more MCQ questions into the editor first.');
+      return;
+    }
+
+    setIsParsing(true);
+    try {
+      const { items } = parseBulkQuestions(rawInput, allAdminQuestions);
+      let working = items.map((it) =>
+        autoFixGrammarOnBulk ? revalidateParsedItem(applyGrammarFixToItem(it)) : it
+      );
+      working = detectBatchDuplicates(working, allAdminQuestions);
+
+      if (useAiVerifyOnAutoPost) {
+        setAiVerifying(true);
+        try {
+          const validSlice = working.filter((it) => !it.missingOptions);
+          if (validSlice.length > 0) {
+            const aiRes = await verifyQuestionsWithAI({ items: validSlice, preferredProvider: 'gemini' });
+            if (aiRes.usedAi && aiRes.results?.length) {
+              working = applyAiVerificationResults(working, aiRes.results, aiRes.provider);
+            }
+          }
+        } catch (_) {
+          // Keep deterministic checks intact if AI fails or hits quota
+        } finally {
+          setAiVerifying(false);
+        }
+      }
+
+      const evaluated = evaluateBatchQuality(working);
+      const cleanReady = evaluated.filter((it) => it.cleanForAutoPost);
+      const flaggedItems = evaluated.filter((it) => !it.cleanForAutoPost);
+
+      if (cleanReady.length === 0) {
+        setParsedItems(evaluated);
+        setPreviewFilter('all');
+        setPageIndex(0);
+        setSubView('preview');
+        setStatusError(
+          `Auto-Check paused posting: 0 clean questions passed all checks (${flaggedItems.length} flagged for duplicate, answer mismatch, or missing fields). Review them below.`
+        );
+        return;
+      }
+
+      setIsParsing(false);
+      setIsPublishing(true);
+      setPublishProgress({ chunkIndex: 0, totalChunks: 1, processed: 0, total: cleanReady.length });
+      const catMeta = buildBatchCategoryMeta();
+      const qStats = summarizeBatchQuality(evaluated);
+      const { batchRecord, savedQuestions, failedQuestions } = await publishQuestionsInBatches({
+        questions: cleanReady,
+        batchMeta: {
+          ...catMeta,
+          totalDetected: evaluated.length,
+          needsReviewCount: flaggedItems.length,
+        },
+        mode: 'publish',
+        onProgress: (p) => setPublishProgress(p),
+      });
+
+      setResultSummary({
+        batchId: batchRecord.id,
+        title: batchRecord.title,
+        mode: 'publish',
+        savedCount: savedQuestions.length,
+        failedCount: failedQuestions.length,
+        skippedInvalidCount: flaggedItems.length,
+      });
+
+      const grammarFixedCount = autoFixGrammarOnBulk ? qStats.grammarFixable : 0;
+      setAutoCheckBanner(
+        `Auto-Check Complete: Posted ${savedQuestions.length} verified unique question(s)` +
+          (grammarFixedCount > 0 ? `, auto-fixed grammar on ${grammarFixedCount}` : '') +
+          (flaggedItems.length > 0 ? `, and held ${flaggedItems.length} flagged/duplicate item(s) for your review.` : ' with 0 flagged issues!')
+      );
+
+      if (flaggedItems.length > 0) {
+        setParsedItems(flaggedItems);
+        setPreviewFilter('all');
+        setPageIndex(0);
+        setSubView('preview');
+      } else {
+        setParsedItems([]);
+        setRawInput('');
+      }
+    } catch (err) {
+      setStatusError(err.message || 'Auto Check & Post failed.');
+    } finally {
+      setIsParsing(false);
+      setAiVerifying(false);
+      setIsPublishing(false);
+    }
+  }
+
   function updateItemAndRedetect(tempId, updater) {
     setParsedItems((prev) => {
       const updated = prev.map((it) => {
@@ -149,14 +325,22 @@ export default function AdminBulkImport({ onOpenManageAll }) {
         const patched = typeof updater === 'function' ? updater(it) : { ...it, ...updater };
         return revalidateParsedItem(patched);
       });
-      return detectBatchDuplicates(updated, allAdminQuestions);
+      return evaluateBatchQuality(detectBatchDuplicates(updated, allAdminQuestions));
     });
+  }
+
+  function handleAutoFixAllGrammar() {
+    setParsedItems((prev) => {
+      const updated = prev.map((it) => revalidateParsedItem(applyGrammarFixToItem(it)));
+      return evaluateBatchQuality(detectBatchDuplicates(updated, allAdminQuestions));
+    });
+    setAutoCheckBanner('Applied Grammar, Capitalization & Punctuation fixes across all parsed questions.');
   }
 
   function handleRemoveItem(tempId) {
     setParsedItems((prev) => {
       const next = prev.filter((it) => it.tempId !== tempId);
-      return detectBatchDuplicates(next, allAdminQuestions);
+      return evaluateBatchQuality(detectBatchDuplicates(next, allAdminQuestions));
     });
   }
 
@@ -596,12 +780,68 @@ export default function AdminBulkImport({ onOpenManageAll }) {
                 onChange={(e) => setRawInput(e.target.value)}
               />
 
+              <div
+                style={{
+                  marginTop: 10,
+                  padding: '10px 12px',
+                  background: '#f8fafc',
+                  border: '1px solid #e2e8f0',
+                  borderRadius: 10,
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  flexWrap: 'wrap',
+                  gap: 10,
+                }}
+              >
+                <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: '0.79rem', color: '#334155' }}>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontWeight: 700 }}>
+                    <input
+                      type="checkbox"
+                      checked={autoFixGrammarOnBulk}
+                      onChange={(e) => setAutoFixGrammarOnBulk(e.target.checked)}
+                    />
+                    Auto-Fix Grammar (typos, punctuation, casing)
+                  </label>
+                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontWeight: 700 }}>
+                    <input
+                      type="checkbox"
+                      checked={useAiVerifyOnAutoPost}
+                      onChange={(e) => setUseAiVerifyOnAutoPost(e.target.checked)}
+                    />
+                    Run AI Fact &amp; Grammar Verification (if AI key configured)
+                  </label>
+                </div>
+                <span style={{ fontSize: '0.76rem', color: '#64748b' }}>
+                  Checks: <strong>Grammar</strong> • <strong>Answer Accuracy</strong> • <strong>Duplicate Bank Match</strong>
+                </span>
+              </div>
+
+              {autoCheckBanner && (
+                <div style={{ marginTop: 10, padding: '10px 14px', borderRadius: 10, background: '#ecfdf5', border: '1px solid #6ee7b7', color: '#065f46', fontSize: '0.84rem', fontWeight: 700 }}>
+                  {autoCheckBanner}
+                </div>
+              )}
+
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 10 }}>
                 <span style={{ fontSize: '0.78rem', color: '#64748b' }}>
-                  Characters: <strong>{rawInput.length.toLocaleString()}</strong> &bull; Lines: <strong>{rawInput ? rawInput.split(/\r?\n/).length : 0}</strong> &bull; Never invents uncertain answers or explanations.
+                  Characters: <strong>{rawInput.length.toLocaleString()}</strong> &bull; Lines: <strong>{rawInput ? rawInput.split(/\r?\n/).length : 0}</strong> &bull; Auto-check holds duplicates &amp; wrong keys cleanly.
                 </span>
 
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    style={{ background: '#059669' }}
+                    onClick={handleAutoCheckAndPost}
+                    disabled={isParsing || isPublishing || aiVerifying || !rawInput.trim()}
+                  >
+                    {isPublishing || aiVerifying ? (
+                      <><Loader2 size={16} className="spin-icon" /> Checking &amp; Posting...</>
+                    ) : (
+                      <><ShieldCheck size={16} /> Auto Check &amp; Post Questions</>
+                    )}
+                  </button>
                   <button
                     type="button"
                     className="btn btn-primary"
@@ -659,7 +899,25 @@ export default function AdminBulkImport({ onOpenManageAll }) {
               <div className="admin-kpi-lbl">Duplicates</div>
               <div className="admin-kpi-val" style={{ color: '#dc2626' }}>{batchStats.duplicates}</div>
             </div>
+            <div className="admin-kpi-card" style={{ borderTop: '3px solid #f59e0b' }}>
+              <div className="admin-kpi-lbl">Grammar Issues</div>
+              <div className="admin-kpi-val" style={{ color: '#b45309' }}>{qualityStats.grammarIssues}</div>
+            </div>
+            <div className="admin-kpi-card" style={{ borderTop: '3px solid #dc2626' }}>
+              <div className="admin-kpi-lbl">Answer Accuracy Risk</div>
+              <div className="admin-kpi-val" style={{ color: '#b91c1c' }}>{qualityStats.accuracyIssues}</div>
+            </div>
+            <div className="admin-kpi-card" style={{ borderTop: '3px solid #059669' }}>
+              <div className="admin-kpi-lbl">Clean Auto-Post Ready</div>
+              <div className="admin-kpi-val" style={{ color: '#059669' }}>{qualityStats.autoPostReady}</div>
+            </div>
           </div>
+
+          {autoCheckBanner && (
+            <div style={{ padding: '10px 14px', borderRadius: 10, background: '#ecfdf5', border: '1px solid #6ee7b7', color: '#065f46', fontSize: '0.84rem', fontWeight: 700 }}>
+              {autoCheckBanner}
+            </div>
+          )}
 
           {/* PUBLISHING ACTION BAR */}
           <div className="quiz-card" style={{ display: 'grid', gap: 14 }}>
@@ -679,9 +937,40 @@ export default function AdminBulkImport({ onOpenManageAll }) {
                 >
                   Select All Valid ({batchStats.valid})
                 </button>
+                {qualityStats.grammarFixable > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={handleAutoFixAllGrammar}
+                  >
+                    <Sparkles size={14} /> Auto-Fix All Grammar ({qualityStats.grammarFixable})
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  disabled={aiVerifying || parsedItems.length === 0}
+                  onClick={handleRunBatchAiCheck}
+                >
+                  {aiVerifying ? <><Loader2 size={14} className="spin-icon" /> AI Checking...</> : <><Bot size={14} /> AI Fact &amp; Grammar Check</>}
+                </button>
               </div>
 
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  style={{ background: '#047857' }}
+                  disabled={isPublishing || qualityStats.autoPostReady === 0}
+                  onClick={() =>
+                    runPublishAction({
+                      targetItems: parsedItems.filter((it) => it.cleanForAutoPost),
+                      mode: 'publish',
+                    })
+                  }
+                >
+                  <ShieldCheck size={15} /> Auto-Post Clean Unique ({qualityStats.autoPostReady})
+                </button>
                 <button
                   type="button"
                   className="btn btn-primary"
@@ -753,7 +1042,10 @@ export default function AdminBulkImport({ onOpenManageAll }) {
             <div className="category-ribbon" style={{ marginBottom: 0 }}>
               {[
                 { id: 'all', label: `All (${parsedItems.length})` },
+                { id: 'clean', label: `Clean Auto-Post Ready (${qualityStats.autoPostReady})` },
                 { id: 'valid', label: `Valid (${batchStats.valid})` },
+                { id: 'grammar', label: `Grammar Issues (${qualityStats.grammarIssues})` },
+                { id: 'accuracy', label: `Answer Accuracy Risk (${qualityStats.accuracyIssues})` },
                 { id: 'review', label: `Needs Review (${batchStats.needsReview})` },
                 { id: 'dupes', label: `Duplicates (${batchStats.duplicates})` },
                 { id: 'noexp', label: `Missing Explanation (${batchStats.missingExplanations})` },
@@ -831,9 +1123,88 @@ export default function AdminBulkImport({ onOpenManageAll }) {
                               : `Potential Duplicate (${item.duplicateMatch?.similarity}% similar)`}
                           </span>
                         )}
+
+                        {item.grammarCheck && item.grammarCheck.status !== 'pass' ? (
+                          <span className="q-pill" style={{ background: '#fffbeb', color: '#92400e', border: '1px solid #fde68a' }}>
+                            Grammar: {item.grammarCheck.issues[0]}
+                          </span>
+                        ) : (
+                          <span className="q-pill" style={{ background: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0' }}>
+                            Grammar Clean
+                          </span>
+                        )}
+
+                        {item.accuracyCheck && (
+                          <span
+                            className="q-pill"
+                            style={{
+                              background:
+                                item.accuracyCheck.status === 'fail' || item.aiCheck?.status === 'fail'
+                                  ? '#fef2f2'
+                                  : item.accuracyCheck.status === 'warning'
+                                  ? '#fef3c7'
+                                  : '#eff6ff',
+                              color:
+                                item.accuracyCheck.status === 'fail' || item.aiCheck?.status === 'fail'
+                                  ? '#991b1b'
+                                  : item.accuracyCheck.status === 'warning'
+                                  ? '#92400e'
+                                  : '#1e40af',
+                              border: `1px solid ${
+                                item.accuracyCheck.status === 'fail' || item.aiCheck?.status === 'fail'
+                                  ? '#fca5a5'
+                                  : item.accuracyCheck.status === 'warning'
+                                  ? '#fcd34d'
+                                  : '#bfdbfe'
+                              }`,
+                            }}
+                          >
+                            {item.aiCheck?.status === 'fail'
+                              ? `AI Answer Alert: Suggested Option ${['A', 'B', 'C', 'D'][item.aiCheck.suggestedCorrectIndex ?? 0]}`
+                              : item.aiCheck?.status === 'pass'
+                              ? 'AI Fact Verified'
+                              : item.accuracyCheck.status === 'pass'
+                              ? 'Answer Aligned'
+                              : item.accuracyCheck.issues[0]}
+                          </span>
+                        )}
                       </div>
 
-                      <div style={{ display: 'flex', gap: 8 }}>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        {item.grammarCheck?.hasAutoFix && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            style={{ padding: '5px 10px', fontSize: '0.76rem' }}
+                            onClick={() =>
+                              updateItemAndRedetect(item.tempId, (cur) => applyGrammarFixToItem(cur))
+                            }
+                          >
+                            <Sparkles size={13} /> Fix Grammar
+                          </button>
+                        )}
+                        {(() => {
+                          const sugIdx =
+                            item.aiCheck?.status === 'fail' && item.aiCheck?.suggestedCorrectIndex !== null
+                              ? item.aiCheck.suggestedCorrectIndex
+                              : item.accuracyCheck?.suggestedCorrectIndex;
+                          if (sugIdx === null || sugIdx === undefined || sugIdx === item.correctIndex) return null;
+                          return (
+                            <button
+                              type="button"
+                              className="btn btn-secondary"
+                              style={{ padding: '5px 10px', fontSize: '0.76rem', color: '#1d4ed8' }}
+                              onClick={() =>
+                                updateItemAndRedetect(item.tempId, {
+                                  correctIndex: sugIdx,
+                                  rawAnswer: ['A', 'B', 'C', 'D'][sugIdx],
+                                })
+                              }
+                            >
+                              Switch to Option {['A', 'B', 'C', 'D'][sugIdx]}
+                            </button>
+                          );
+                        })()}
                         {isReview && item.correctIndex !== null && !item.missingOptions && (
                           <button
                             type="button"

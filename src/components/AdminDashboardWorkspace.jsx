@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   BarChart3,
   BookOpen,
   Bot,
@@ -51,7 +52,9 @@ import {
   generateGKQuestions,
   pickBestCostModel,
   testProviderConnection,
+  verifyQuestionsWithAI,
 } from '@/lib/aiProviders';
+import { runFullQuestionCheck } from '@/lib/questionQualityCheck';
 import { buildSitemapXml, collectSiteUrls, pingSearchEngines, SITE_URL } from '@/lib/seoSitemap';
 import { fetchAndComputeAnalytics } from '@/lib/analyticsStore';
 import { getResendConfig, saveResendConfig, sendResendEmail } from '@/lib/resendEmail';
@@ -215,6 +218,11 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
   const [correctIndex, setCorrectIndex] = useState(0);
   const [explanation, setExplanation] = useState('');
   const [savedMsg, setSavedMsg] = useState('');
+  const [autoCheckBeforePost, setAutoCheckBeforePost] = useState(true);
+  const [autoFixGrammarOnPost, setAutoFixGrammarOnPost] = useState(true);
+  const [singleAiVerifyResult, setSingleAiVerifyResult] = useState(null);
+  const [runningSingleAiCheck, setRunningSingleAiCheck] = useState(false);
+  const [singleCheckBlockError, setSingleCheckBlockError] = useState('');
   const [serverStats, setServerStats] = useState(null);
   const [attemptReport, setAttemptReport] = useState(null);
 
@@ -698,6 +706,22 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
     if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  const singleQualityReport = useMemo(() => {
+    const comparePool = editingId
+      ? (allQuestions || []).filter((item) => item.id !== editingId)
+      : (allQuestions || []);
+    return runFullQuestionCheck(
+      {
+        question,
+        options: [optA, optB, optC, optD],
+        correctIndex,
+        explanation,
+        aiCheck: singleAiVerifyResult,
+      },
+      comparePool
+    );
+  }, [question, optA, optB, optC, optD, correctIndex, explanation, singleAiVerifyResult, editingId, allQuestions]);
+
   function handleCancelEdit() {
     setEditingId(null);
     setQuestion('');
@@ -706,11 +730,116 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
     setOptC('');
     setOptD('');
     setExplanation('');
+    setSingleAiVerifyResult(null);
+    setSingleCheckBlockError('');
   }
 
-  function handleAddQuestion(e) {
-    e.preventDefault();
+  function handleApplySingleGrammarFix() {
+    const fixed = singleQualityReport?.grammar?.fixed;
+    if (!fixed) return;
+    if (fixed.question) setQuestion(fixed.question);
+    if (fixed.options?.[0] !== undefined) setOptA(fixed.options[0]);
+    if (fixed.options?.[1] !== undefined) setOptB(fixed.options[1]);
+    if (fixed.options?.[2] !== undefined) setOptC(fixed.options[2]);
+    if (fixed.options?.[3] !== undefined) setOptD(fixed.options[3]);
+    if (explanation.trim() && fixed.explanation) setExplanation(fixed.explanation);
+    setSingleCheckBlockError('');
+  }
+
+  async function handleRunSingleAiCheck() {
+    if (!question.trim() || !optA.trim() || !optB.trim() || !optC.trim() || !optD.trim()) {
+      setSingleCheckBlockError('Enter question text and all 4 options before running AI Fact & Grammar Check.');
+      return;
+    }
+    setRunningSingleAiCheck(true);
+    setSingleCheckBlockError('');
+    try {
+      const res = await verifyQuestionsWithAI({
+        items: [
+          {
+            id: 'single-draft',
+            question,
+            options: [optA, optB, optC, optD],
+            correctIndex: Number(correctIndex),
+            explanation,
+          },
+        ],
+        preferredProvider: genSettings?.genProvider || 'gemini',
+        localAiConfigs: aiConfigs,
+      });
+      if (!res.usedAi || !res.results?.length) {
+        setSingleCheckBlockError(res.reason || 'Deterministic Grammar, Answer & Duplicate checks passed; no AI key configured for deep fact-check.');
+        setSingleAiVerifyResult(null);
+      } else {
+        const r = res.results[0];
+        setSingleAiVerifyResult({
+          status: r.answerAccurate === false ? 'fail' : 'pass',
+          grammarOk: r.grammarOk !== false,
+          grammarIssues: Array.isArray(r.grammarIssues) ? r.grammarIssues : [],
+          correctedQuestion: r.correctedQuestion || '',
+          correctedOptions: Array.isArray(r.correctedOptions) ? r.correctedOptions : [],
+          suggestedCorrectIndex:
+            r.suggestedCorrectIndex !== null && r.suggestedCorrectIndex !== undefined
+              ? Number(r.suggestedCorrectIndex)
+              : null,
+          factualNote: r.factualNote || '',
+          suggestedExplanation: r.suggestedExplanation || '',
+          provider: res.provider,
+        });
+      }
+    } catch (err) {
+      setSingleCheckBlockError(err.message || 'AI verification request failed.');
+    } finally {
+      setRunningSingleAiCheck(false);
+    }
+  }
+
+  function handleAddQuestion(e, { bypassChecks = false } = {}) {
+    if (e && e.preventDefault) e.preventDefault();
     if (!question.trim() || !optA.trim() || !optB.trim() || !optC.trim() || !optD.trim()) return;
+    setSingleCheckBlockError('');
+
+    const comparePool = editingId
+      ? (allQuestions || []).filter((item) => item.id !== editingId)
+      : (allQuestions || []);
+    const report = runFullQuestionCheck(
+      {
+        question,
+        options: [optA, optB, optC, optD],
+        correctIndex,
+        explanation,
+        aiCheck: singleAiVerifyResult,
+      },
+      comparePool
+    );
+
+    if (autoCheckBeforePost && !bypassChecks) {
+      if (report.duplicate.status === 'duplicate') {
+        setSingleCheckBlockError(`Auto-Check paused posting: ${report.duplicate.message}`);
+        return;
+      }
+      if (report.accuracy.status === 'fail') {
+        setSingleCheckBlockError(`Auto-Check paused posting: ${report.accuracy.issues.join(' • ')}`);
+        return;
+      }
+      if (singleAiVerifyResult?.status === 'fail') {
+        setSingleCheckBlockError(
+          `AI Answer Accuracy Check flagged Option ${['A', 'B', 'C', 'D'][singleAiVerifyResult.suggestedCorrectIndex ?? correctIndex]}: ${singleAiVerifyResult.factualNote}`
+        );
+        return;
+      }
+    }
+
+    const useFixed = autoCheckBeforePost && autoFixGrammarOnPost && report.grammar.hasAutoFix;
+    const finalQuestion = useFixed && report.grammar.fixed.question ? report.grammar.fixed.question : question.trim();
+    const finalOptions = useFixed
+      ? [0, 1, 2, 3].map((i) => report.grammar.fixed.options[i] || [optA, optB, optC, optD][i].trim())
+      : [optA.trim(), optB.trim(), optC.trim(), optD.trim()];
+    const finalExplanation =
+      useFixed && explanation.trim() && report.grammar.fixed.explanation
+        ? report.grammar.fixed.explanation
+        : explanation.trim() || 'Verified GK India Academy answer.';
+
     const manualMode =
       activeTab === 'manual-state' ? 'state' : activeTab === 'manual-exam' ? 'exam' : 'subject';
     const targetMainCategory = manualMode === 'state' ? 'State Special GK' : manMainCat;
@@ -736,10 +865,10 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
       ageGroup: 'All Ages',
       educationLevel: 'All Levels',
       exam: targetExam,
-      question: question.trim(),
-      options: [optA.trim(), optB.trim(), optC.trim(), optD.trim()],
+      question: finalQuestion,
+      options: finalOptions,
       correctIndex: Number(correctIndex),
-      explanation: explanation.trim() || 'Verified GK India Academy answer.',
+      explanation: finalExplanation,
     };
     const locationLabel =
       manualMode === 'state'
@@ -750,10 +879,10 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
     if (editingId) {
       updateCustomQuestion(editingId, payload);
       setEditingId(null);
-      setSavedMsg(`Updated MCQ under "${locationLabel}" — synced to Practice & Mock Tests!`);
+      setSavedMsg(`Auto-Checked & Updated MCQ under "${locationLabel}" — synced to Practice & Mock Tests!`);
     } else {
       addCustomQuestion(payload);
-      setSavedMsg(`Added MCQ under "${locationLabel}" — now live in both Practice & Mock Tests!`);
+      setSavedMsg(`Auto-Checked & Posted MCQ under "${locationLabel}" — now live in both Practice & Mock Tests!`);
     }
     setQuestion('');
     setOptA('');
@@ -761,7 +890,9 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
     setOptC('');
     setOptD('');
     setExplanation('');
-    setTimeout(() => setSavedMsg(''), 3000);
+    setSingleAiVerifyResult(null);
+    setSingleCheckBlockError('');
+    setTimeout(() => setSavedMsg(''), 3500);
   }
 
   if (!sessionChecked) {
@@ -1641,16 +1772,263 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                       <input className="filter-input" placeholder="Option D *" value={optD} onChange={(e) => setOptD(e.target.value)} required />
                     </div>
                     <div className="filters-bar" style={{ padding: 0, border: 'none', marginBottom: 0 }}>
-                      <select className="filter-select" value={correctIndex} onChange={(e) => setCorrectIndex(e.target.value)}>
+                      <select
+                        className="filter-select"
+                        value={correctIndex}
+                        onChange={(e) => {
+                          setCorrectIndex(e.target.value);
+                          setSingleAiVerifyResult(null);
+                        }}
+                      >
                         <option value={0}>Correct: Option A</option>
                         <option value={1}>Correct: Option B</option>
                         <option value={2}>Correct: Option C</option>
                         <option value={3}>Correct: Option D</option>
                       </select>
-                      <input className="filter-input" placeholder="Explanation" value={explanation} onChange={(e) => setExplanation(e.target.value)} />
+                      <input
+                        className="filter-input"
+                        placeholder="Explanation"
+                        value={explanation}
+                        onChange={(e) => {
+                          setExplanation(e.target.value);
+                          setSingleAiVerifyResult(null);
+                        }}
+                      />
                       <button type="submit" className="btn btn-primary">
-                        {editingId ? <><CheckCircle2 size={16} /> Save Changes</> : <><Plus size={16} /> Add MCQ</>}
+                        {editingId ? (
+                          <><CheckCircle2 size={16} /> Save Changes</>
+                        ) : autoCheckBeforePost ? (
+                          <><ShieldCheck size={16} /> Auto Check &amp; Post MCQ</>
+                        ) : (
+                          <><Plus size={16} /> Add MCQ</>
+                        )}
                       </button>
+                    </div>
+
+                    {/* LIVE AUTO QUALITY CHECK PANEL: GRAMMAR, ANSWER ACCURACY & DUPLICATE */}
+                    <div
+                      style={{
+                        background: '#f8fafc',
+                        border: '1px solid #cbd5e1',
+                        borderRadius: 12,
+                        padding: 12,
+                        display: 'grid',
+                        gap: 10,
+                      }}
+                    >
+                      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                          <span
+                            className="q-pill"
+                            style={{
+                              background: singleQualityReport.grammar.status === 'pass' ? '#ecfdf5' : '#fef3c7',
+                              color: singleQualityReport.grammar.status === 'pass' ? '#065f46' : '#92400e',
+                              border: `1px solid ${singleQualityReport.grammar.status === 'pass' ? '#6ee7b7' : '#fcd34d'}`,
+                            }}
+                          >
+                            Grammar: {singleQualityReport.grammar.status === 'pass' ? 'Clean' : `${singleQualityReport.grammar.issueCount} Issue(s)`}
+                          </span>
+
+                          <span
+                            className="q-pill"
+                            style={{
+                              background:
+                                singleQualityReport.accuracy.status === 'fail' || singleAiVerifyResult?.status === 'fail'
+                                  ? '#fef2f2'
+                                  : singleQualityReport.accuracy.status === 'warning'
+                                  ? '#fef3c7'
+                                  : '#ecfdf5',
+                              color:
+                                singleQualityReport.accuracy.status === 'fail' || singleAiVerifyResult?.status === 'fail'
+                                  ? '#991b1b'
+                                  : singleQualityReport.accuracy.status === 'warning'
+                                  ? '#92400e'
+                                  : '#065f46',
+                              border: `1px solid ${
+                                singleQualityReport.accuracy.status === 'fail' || singleAiVerifyResult?.status === 'fail'
+                                  ? '#fca5a5'
+                                  : singleQualityReport.accuracy.status === 'warning'
+                                  ? '#fcd34d'
+                                  : '#6ee7b7'
+                              }`,
+                            }}
+                          >
+                            Answer Accuracy:{' '}
+                            {singleAiVerifyResult?.status === 'fail'
+                              ? 'AI Mismatch'
+                              : singleAiVerifyResult?.status === 'pass'
+                              ? 'AI Verified'
+                              : singleQualityReport.accuracy.status === 'fail'
+                              ? 'Error / Mismatch'
+                              : singleQualityReport.accuracy.status === 'warning'
+                              ? 'Review'
+                              : 'Verified'}
+                          </span>
+
+                          <span
+                            className="q-pill"
+                            style={{
+                              background: singleQualityReport.duplicate.status === 'duplicate' ? '#fef2f2' : '#ecfdf5',
+                              color: singleQualityReport.duplicate.status === 'duplicate' ? '#991b1b' : '#065f46',
+                              border: `1px solid ${singleQualityReport.duplicate.status === 'duplicate' ? '#fca5a5' : '#6ee7b7'}`,
+                            }}
+                          >
+                            Duplicate Check:{' '}
+                            {singleQualityReport.duplicate.status === 'duplicate'
+                              ? singleQualityReport.duplicate.duplicateType === 'exact_db'
+                                ? 'Exact Duplicate'
+                                : `${singleQualityReport.duplicate.duplicateMatch?.similarity || 90}% Similar`
+                              : 'Unique'}
+                          </span>
+                        </div>
+
+                        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                          {singleQualityReport.grammar.hasAutoFix && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary"
+                              style={{ padding: '5px 10px', fontSize: '0.76rem' }}
+                              onClick={handleApplySingleGrammarFix}
+                            >
+                              <Sparkles size={13} /> Auto-Fix Grammar
+                            </button>
+                          )}
+                          {singleQualityReport.accuracy.suggestedCorrectIndex !== null && (
+                            <button
+                              type="button"
+                              className="btn btn-secondary"
+                              style={{ padding: '5px 10px', fontSize: '0.76rem', color: '#1d4ed8' }}
+                              onClick={() => setCorrectIndex(singleQualityReport.accuracy.suggestedCorrectIndex)}
+                            >
+                              Switch Answer to Option {['A', 'B', 'C', 'D'][singleQualityReport.accuracy.suggestedCorrectIndex]}
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            style={{ padding: '5px 10px', fontSize: '0.76rem' }}
+                            disabled={runningSingleAiCheck}
+                            onClick={handleRunSingleAiCheck}
+                          >
+                            {runningSingleAiCheck ? (
+                              <><Loader2 size={13} className="spin-icon" /> AI Checking...</>
+                            ) : (
+                              <><Bot size={13} /> AI Fact &amp; Grammar Check</>
+                            )}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', fontSize: '0.78rem', color: '#334155' }}>
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontWeight: 700 }}>
+                          <input
+                            type="checkbox"
+                            checked={autoCheckBeforePost}
+                            onChange={(e) => setAutoCheckBeforePost(e.target.checked)}
+                          />
+                          Auto-check Grammar, Accuracy &amp; Duplicates before posting
+                        </label>
+                        <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontWeight: 700 }}>
+                          <input
+                            type="checkbox"
+                            checked={autoFixGrammarOnPost}
+                            onChange={(e) => setAutoFixGrammarOnPost(e.target.checked)}
+                          />
+                          Auto-fix minor grammar/punctuation on post
+                        </label>
+                      </div>
+
+                      {(singleQualityReport.grammar.issues.length > 0 ||
+                        singleQualityReport.accuracy.issues.length > 0 ||
+                        singleQualityReport.duplicate.status === 'duplicate' ||
+                        singleAiVerifyResult) &&
+                        question.trim().length > 0 && (
+                          <div style={{ display: 'grid', gap: 4, fontSize: '0.78rem', color: '#475569' }}>
+                            {singleQualityReport.grammar.issues.slice(0, 3).map((iss, idx) => (
+                              <div key={`g-${idx}`}>• Grammar: {iss}</div>
+                            ))}
+                            {singleQualityReport.accuracy.issues.map((iss, idx) => (
+                              <div key={`a-${idx}`} style={{ color: singleQualityReport.accuracy.status === 'fail' ? '#b91c1c' : '#92400e', fontWeight: 700 }}>
+                                • Accuracy: {iss}
+                              </div>
+                            ))}
+                            {singleQualityReport.duplicate.status === 'duplicate' && (
+                              <div style={{ color: '#b91c1c', fontWeight: 700 }}>
+                                • Duplicate: {singleQualityReport.duplicate.message}
+                              </div>
+                            )}
+                            {singleAiVerifyResult && (
+                              <div style={{ color: singleAiVerifyResult.status === 'fail' ? '#b91c1c' : '#065f46', fontWeight: 700 }}>
+                                • AI Check ({singleAiVerifyResult.provider}): {singleAiVerifyResult.factualNote || 'Verified'}
+                                {singleAiVerifyResult.suggestedCorrectIndex !== null &&
+                                  singleAiVerifyResult.suggestedCorrectIndex !== Number(correctIndex) && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-secondary"
+                                      style={{ marginLeft: 8, padding: '2px 8px', fontSize: '0.72rem' }}
+                                      onClick={() => {
+                                        setCorrectIndex(singleAiVerifyResult.suggestedCorrectIndex);
+                                        if (!explanation.trim() && singleAiVerifyResult.suggestedExplanation) {
+                                          setExplanation(singleAiVerifyResult.suggestedExplanation);
+                                        }
+                                      }}
+                                    >
+                                      Apply AI Answer (Option {['A', 'B', 'C', 'D'][singleAiVerifyResult.suggestedCorrectIndex]})
+                                    </button>
+                                  )}
+                                {singleAiVerifyResult.correctedQuestion &&
+                                  singleAiVerifyResult.correctedQuestion !== question.trim() && (
+                                    <button
+                                      type="button"
+                                      className="btn btn-secondary"
+                                      style={{ marginLeft: 8, padding: '2px 8px', fontSize: '0.72rem' }}
+                                      onClick={() => {
+                                        setQuestion(singleAiVerifyResult.correctedQuestion);
+                                        if (singleAiVerifyResult.correctedOptions?.length === 4) {
+                                          setOptA(singleAiVerifyResult.correctedOptions[0]);
+                                          setOptB(singleAiVerifyResult.correctedOptions[1]);
+                                          setOptC(singleAiVerifyResult.correctedOptions[2]);
+                                          setOptD(singleAiVerifyResult.correctedOptions[3]);
+                                        }
+                                      }}
+                                    >
+                                      Apply AI Grammar
+                                    </button>
+                                  )}
+                              </div>
+                            )}
+                          </div>
+                        )}
+
+                      {singleCheckBlockError && (
+                        <div
+                          style={{
+                            background: '#fef2f2',
+                            border: '1px solid #fecaca',
+                            color: '#991b1b',
+                            borderRadius: 8,
+                            padding: '8px 12px',
+                            fontSize: '0.8rem',
+                            display: 'flex',
+                            justifyContent: 'space-between',
+                            alignItems: 'center',
+                            flexWrap: 'wrap',
+                            gap: 8,
+                          }}
+                        >
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontWeight: 700 }}>
+                            <AlertTriangle size={15} /> {singleCheckBlockError}
+                          </span>
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            style={{ padding: '4px 10px', fontSize: '0.75rem', color: '#b91c1c' }}
+                            onClick={() => handleAddQuestion(null, { bypassChecks: true })}
+                          >
+                            Post Anyway (Override)
+                          </button>
+                        </div>
+                      )}
                     </div>
                   </form>
                 </div>

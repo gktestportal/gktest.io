@@ -1631,6 +1631,117 @@ export default {
       }
     }
 
+    // 4E-2. Admin AI Grammar & Factual Answer Verification Endpoint
+    if (url.pathname === '/api/ai/verify' && request.method === 'POST') {
+      if (!isAdminAuthorized(request, env)) {
+        return jsonRes({ error: 'Unauthorized: Admin access required.' }, 401);
+      }
+      try {
+        const body = await request.json();
+        const items = Array.isArray(body.questions) ? body.questions.slice(0, 15) : [];
+        if (items.length === 0) {
+          return jsonRes({ ok: true, results: [] });
+        }
+
+        const providerPriority = [
+          String(body.provider || '').toLowerCase(),
+          'gemini',
+          'groq',
+          'openai',
+          'openrouter',
+        ].filter(Boolean);
+        let chosenProvider = '';
+        let apiKey = '';
+        for (const p of providerPriority) {
+          const k =
+            (p === 'gemini' && env.GEMINI_API_KEY) ||
+            (p === 'groq' && env.GROQ_API_KEY) ||
+            (p === 'openai' && env.OPENAI_API_KEY) ||
+            (p === 'openrouter' && env.OPENROUTER_API_KEY) ||
+            '';
+          if (k) {
+            chosenProvider = p;
+            apiKey = k;
+            break;
+          }
+        }
+        if (!apiKey) {
+          return jsonRes(
+            { error: 'No server AI API key configured in Cloudflare environment.', requiresClientFallback: true },
+            400
+          );
+        }
+
+        const payloadList = items.map((it, idx) => ({
+          id: it.id || it.tempId || `q-${idx}`,
+          question: String(it.question || ''),
+          options: Array.isArray(it.options) ? it.options.slice(0, 4) : [],
+          markedCorrectIndex: it.correctIndex === null || it.correctIndex === undefined ? null : Number(it.correctIndex),
+          explanation: String(it.explanation || ''),
+        }));
+
+        const promptText = `You are a senior Indian competitive exam proofreader and GK fact-checker.
+Inspect each MCQ below for:
+1) English grammar, spelling, punctuation, and clarity.
+2) Factual answer accuracy (verify if markedCorrectIndex 0-3 is actually right; if wrong or missing, give the true index 0-3 and a crisp 1-sentence factual explanation).
+Input MCQs: ${JSON.stringify(payloadList)}
+
+Return STRICT JSON array with one entry per input item:
+[{"id":"...","grammarOk":true,"grammarIssues":[],"correctedQuestion":"...","correctedOptions":["A","B","C","D"],"answerAccurate":true,"suggestedCorrectIndex":0,"factualNote":"short verification reason","suggestedExplanation":"concise explanation"}]`;
+
+        let rawText = '';
+        if (chosenProvider === 'gemini') {
+          const model = String(body.model || 'gemini-2.5-flash');
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{ role: 'user', parts: [{ text: promptText }] }],
+                generationConfig: { temperature: 0.2, responseMimeType: 'application/json' },
+              }),
+            }
+          );
+          const data = await res.json();
+          if (!res.ok) return jsonRes({ error: data?.error?.message || 'Gemini verify failed' }, res.status);
+          rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+        } else {
+          const endpoint =
+            chosenProvider === 'groq'
+              ? 'https://api.groq.com/openai/v1/chat/completions'
+              : chosenProvider === 'openrouter'
+              ? 'https://openrouter.ai/api/v1/chat/completions'
+              : 'https://api.openai.com/v1/chat/completions';
+          const defaultModel =
+            chosenProvider === 'groq'
+              ? 'llama-3.3-70b-versatile'
+              : chosenProvider === 'openrouter'
+              ? 'google/gemini-2.0-flash-001'
+              : 'gpt-4o-mini';
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+            body: JSON.stringify({
+              model: String(body.model || defaultModel),
+              messages: [{ role: 'user', content: promptText }],
+              temperature: 0.2,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) return jsonRes({ error: data?.error?.message || `${chosenProvider} verify failed` }, res.status);
+          rawText = data?.choices?.[0]?.message?.content || '[]';
+        }
+
+        const cleaned = rawText.replace(/```json|```/gi, '').trim();
+        const parsed = JSON.parse(cleaned);
+        const results = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.results) ? parsed.results : [];
+        return jsonRes({ ok: true, provider: chosenProvider, results });
+      } catch (err) {
+        return jsonRes({ error: err.message || 'AI verification failed' }, 500);
+      }
+    }
+
     // 4F. Admin Subscriptions, Transactions & Student Activity Management
     if (url.pathname === '/api/admin/subscriptions') {
       if (!isAdminAuthorized(request, env)) {

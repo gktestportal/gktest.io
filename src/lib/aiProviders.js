@@ -464,3 +464,132 @@ Return strictly a JSON array matching this schema (use single quotes inside text
 
   return cleaned;
 }
+
+/**
+ * Verifies MCQ grammar and factual answer accuracy via Server AI (/api/ai/verify)
+ * or falls back cleanly to Admin's locally configured AI API key in aiConfigs.
+ * Never throws on missing keys unless explicitly triggered without keys — returns { usedAi: false }.
+ */
+export async function verifyQuestionsWithAI({
+  items = [],
+  preferredProvider = 'gemini',
+  localAiConfigs = null,
+} = {}) {
+  const inputList = Array.isArray(items) ? items : [];
+  if (inputList.length === 0) {
+    return { usedAi: false, results: [] };
+  }
+
+  // Resolve local configured provider (if any) as fallback
+  let configs = localAiConfigs;
+  if (!configs && typeof window !== 'undefined') {
+    try {
+      const raw = window.localStorage.getItem('gk_india_academy_ai_keys_v1');
+      if (raw) configs = JSON.parse(raw);
+    } catch (_) {}
+  }
+
+  const order = [preferredProvider, 'gemini', 'groq', 'openai', 'openrouter'].filter(Boolean);
+  let clientProvider = '';
+  let clientCfg = null;
+  if (configs) {
+    for (const pid of order) {
+      const c = configs[pid];
+      if (c && typeof c.apiKey === 'string' && c.apiKey.trim()) {
+        clientProvider = pid;
+        clientCfg = c;
+        break;
+      }
+    }
+  }
+
+  const allResults = [];
+  const CHUNK_SIZE = 10;
+
+  for (let i = 0; i < inputList.length; i += CHUNK_SIZE) {
+    const chunk = inputList.slice(i, i + CHUNK_SIZE);
+    const payloadItems = chunk.map((it, idx) => ({
+      id: it.tempId || it.id || `q-${i + idx}`,
+      question: String(it.question || ''),
+      options: Array.isArray(it.options) ? it.options.slice(0, 4) : ['', '', '', ''],
+      correctIndex: it.correctIndex === null || it.correctIndex === undefined ? null : Number(it.correctIndex),
+      explanation: String(it.explanation || ''),
+    }));
+
+    // 1. Try Server AI Endpoint first (if admin session exists)
+    let chunkHandled = false;
+    if (typeof window !== 'undefined') {
+      try {
+        const res = await fetch('/api/ai/verify', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Admin-Auth': 'gktest-admin-urmilasamal100@gmail.com',
+          },
+          body: JSON.stringify({
+            provider: preferredProvider,
+            model: clientCfg?.model || '',
+            questions: payloadItems,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data?.ok && Array.isArray(data.results)) {
+          allResults.push(...data.results);
+          chunkHandled = true;
+        }
+      } catch (_) {}
+    }
+
+    // 2. Fallback to Admin's configured client AI key if server env is unavailable
+    if (!chunkHandled) {
+      if (!clientCfg) {
+        return {
+          usedAi: false,
+          reason: 'No AI API key configured (add Gemini/Groq/OpenAI key in AI API Providers for deep AI fact-checking).',
+          results: allResults,
+        };
+      }
+      const prompt = `You are a senior Indian competitive exam proofreader and GK fact-checker.
+Inspect each MCQ below for:
+1) English grammar, spelling, punctuation, and clarity.
+2) Factual answer accuracy (verify if correctIndex 0-3 is actually right; if wrong or missing, give true index 0-3 and a 1-sentence explanation).
+Input MCQs: ${JSON.stringify(payloadItems.map((p) => ({
+        id: p.id,
+        question: p.question,
+        options: p.options,
+        markedCorrectIndex: p.correctIndex,
+        explanation: p.explanation,
+      })))}
+
+Return strictly a JSON array (use single quotes inside strings if needed):
+[{"id":"...","grammarOk":true,"grammarIssues":[],"correctedQuestion":"...","correctedOptions":["A","B","C","D"],"answerAccurate":true,"suggestedCorrectIndex":0,"factualNote":"short reason","suggestedExplanation":"concise explanation"}]`;
+
+      const candidates = buildCandidateModels(
+        clientProvider,
+        clientCfg.availableModels || [],
+        'Medium',
+        clientCfg.model
+      );
+      const { text: raw } = await callWithFallback(
+        clientProvider,
+        clientCfg.apiKey,
+        candidates,
+        prompt,
+        {
+          maxTokens: Math.max(1200, chunk.length * 260),
+          expectJson: true,
+        }
+      );
+      const parsed = extractJsonArray(raw);
+      if (Array.isArray(parsed)) {
+        allResults.push(...parsed);
+      }
+    }
+  }
+
+  return {
+    usedAi: true,
+    provider: clientProvider || preferredProvider,
+    results: allResults,
+  };
+}
