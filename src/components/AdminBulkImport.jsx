@@ -42,13 +42,7 @@ import {
 } from '@/data/premiumResources';
 import { useQuiz } from '@/context/QuizContext';
 
-const EXAM_CHOICES = [
-  ...INDIAN_EXAMS.filter((e) => e.id !== 'all').map((e) => e.label),
-  'OPSC OAS / OPSC',
-  'OSSC (CGL / Combined Technical)',
-  'OSSSC (RI / ARI / Amin / PEO)',
-  'CTET / OTET (Teaching)',
-];
+const EXAM_CHOICES = INDIAN_EXAMS.filter((e) => e.id !== 'all').map((e) => e.label);
 
 const CARDS_PER_PAGE = 25;
 
@@ -599,38 +593,30 @@ export default function AdminBulkImport({ onOpenManageAll }) {
         </div>
       )}
 
-      {/* VIEW 1: BATCH CONFIGURATION & LARGE PASTE EDITOR */}
+      {/* VIEW 1: TRACK PICKER & PASTE EDITOR */}
       {subView === 'editor' && (
         <div className="quiz-card">
-          <div style={{ display: 'grid', gap: 16 }}>
-            <div className="admin-form-grid">
-              <label className="admin-field">
-                <span>1. Import Batch Title (optional)</span>
-                <input
-                  type="text"
-                  className="filter-input"
-                  placeholder="e.g., SSC CGL Polity Set 1 (100 MCQs)"
-                  value={batchTitle}
-                  onChange={(e) => setBatchTitle(e.target.value)}
-                />
-              </label>
-
-              <label className="admin-field">
-                <span>2. Category Type</span>
-                <select
-                  className="filter-select"
-                  value={categoryMode}
-                  onChange={(e) => setCategoryMode(e.target.value)}
+          <div style={{ display: 'grid', gap: 14 }}>
+            {/* CLEAN TRACK SWITCHER: SUBJECT-WISE / STATE-WISE / EXAM-WISE / MULTI-TAG */}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              {[
+                { id: 'subject', label: 'Subject-wise' },
+                { id: 'state', label: 'State-wise' },
+                { id: 'exam', label: 'Exam-wise' },
+                { id: 'multiple', label: 'Multi-Tag (All 3)' },
+              ].map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  className={`btn ${categoryMode === m.id ? 'btn-primary' : 'btn-secondary'}`}
+                  onClick={() => setCategoryMode(m.id)}
                 >
-                  <option value="subject">A. Subject-wise</option>
-                  <option value="state">B. State-wise (28 States &amp; 8 UTs)</option>
-                  <option value="exam">C. Exam-wise</option>
-                  <option value="multiple">D. Multiple Categories (Subject + State + Exam)</option>
-                </select>
-              </label>
+                  {m.label}
+                </button>
+              ))}
             </div>
 
-            {/* DYNAMIC SUBJECT / TOPIC / STATE / EXAM SELECTORS */}
+            {/* RELEVANT TRACK DROPDOWNS ONLY */}
             <div
               style={{
                 background: 'var(--surface-soft)',
@@ -638,14 +624,14 @@ export default function AdminBulkImport({ onOpenManageAll }) {
                 borderRadius: 12,
                 padding: 14,
                 display: 'grid',
-                gap: 12,
+                gap: 10,
               }}
             >
               <div className="admin-form-grid">
                 {(categoryMode === 'subject' || categoryMode === 'exam' || categoryMode === 'multiple') && (
                   <>
                     <label className="admin-field">
-                      <span>3. Subject (Dynamic from DB)</span>
+                      <span>Subject</span>
                       <select
                         className="filter-select"
                         value={selectedSubject}
@@ -658,13 +644,13 @@ export default function AdminBulkImport({ onOpenManageAll }) {
                     </label>
 
                     <label className="admin-field">
-                      <span>4. Primary Sub-subject / Topic</span>
+                      <span>Sub-subject / Topic</span>
                       <select
                         className="filter-select"
                         value={selectedTopic}
                         onChange={(e) => setSelectedTopic(e.target.value)}
                       >
-                        <option value="All Topics">Auto / First Topic ({availableTopics[0] || 'General'})</option>
+                        <option value="All Topics">{availableTopics[0] || 'General'}</option>
                         {availableTopics.map((t) => (
                           <option key={t} value={t}>{t}</option>
                         ))}
@@ -675,7 +661,7 @@ export default function AdminBulkImport({ onOpenManageAll }) {
 
                 {(categoryMode === 'state' || categoryMode === 'multiple') && (
                   <label className="admin-field">
-                    <span>5. State / Union Territory (All 36)</span>
+                    <span>State / Union Territory (28 States &amp; 8 UTs)</span>
                     <select
                       className="filter-select"
                       value={selectedState}
@@ -697,7 +683,7 @@ export default function AdminBulkImport({ onOpenManageAll }) {
 
                 {(categoryMode === 'exam' || categoryMode === 'multiple') && (
                   <label className="admin-field">
-                    <span>6. Examination</span>
+                    <span>Examination</span>
                     <select
                       className="filter-select"
                       value={selectedExam}
@@ -711,36 +697,52 @@ export default function AdminBulkImport({ onOpenManageAll }) {
                 )}
               </div>
 
-              {(categoryMode === 'subject' || categoryMode === 'multiple' || categoryMode === 'state') && availableTopics.length > 0 && (
-                <div>
-                  <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#334155', marginBottom: 6 }}>
-                    Assign Multiple Topics (optional — click to tag multiple topics in this batch):
-                  </div>
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                    {availableTopics.map((t) => {
-                      const active = selectedMultiTopics.includes(t);
-                      return (
-                        <button
-                          key={t}
-                          type="button"
-                          className={`cat-chip ${active ? 'active' : ''}`}
-                          style={{ padding: '5px 11px', fontSize: '0.78rem' }}
-                          onClick={() => toggleMultiTopic(t)}
-                        >
-                          {active ? `✓ ${t}` : `+ ${t}`}
-                        </button>
-                      );
-                    })}
-                  </div>
+              {/* OPTIONAL BATCH TITLE & MULTI-TOPIC TAGS (COLLAPSIBLE TO KEEP UI CLEAN) */}
+              <details style={{ fontSize: '0.8rem', color: '#475569' }}>
+                <summary style={{ cursor: 'pointer', fontWeight: 700, color: '#0f2744' }}>
+                  Optional: Batch Title &amp; Extra Topic Tags
+                </summary>
+                <div style={{ display: 'grid', gap: 10, marginTop: 10 }}>
+                  <label className="admin-field">
+                    <span>Batch Title (optional)</span>
+                    <input
+                      type="text"
+                      className="filter-input"
+                      placeholder="e.g., SSC CGL Polity Set 1 (100 MCQs)"
+                      value={batchTitle}
+                      onChange={(e) => setBatchTitle(e.target.value)}
+                    />
+                  </label>
+                  {(categoryMode === 'subject' || categoryMode === 'multiple') && availableTopics.length > 0 && (
+                    <div>
+                      <div style={{ fontWeight: 700, marginBottom: 6 }}>Tag Additional Topics (optional):</div>
+                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                        {availableTopics.map((t) => {
+                          const active = selectedMultiTopics.includes(t);
+                          return (
+                            <button
+                              key={t}
+                              type="button"
+                              className={`cat-chip ${active ? 'active' : ''}`}
+                              style={{ padding: '4px 10px', fontSize: '0.76rem' }}
+                              onClick={() => toggleMultiTopic(t)}
+                            >
+                              {active ? `✓ ${t}` : `+ ${t}`}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
                 </div>
-              )}
+              </details>
             </div>
 
             {/* LARGE QUESTION PASTE EDITOR */}
             <div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
                 <label htmlFor="bulk-paste-area" style={{ fontSize: '0.88rem', fontWeight: 800, color: '#0f2744' }}>
-                  7. Large Question Paste Editor (Supports 50–500+ mixed-format MCQs)
+                  Paste Questions (ChatGPT, Gemini, PDF, Word — A/B/C/D or 1/2/3/4 formats)
                 </label>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <button
@@ -869,43 +871,31 @@ export default function AdminBulkImport({ onOpenManageAll }) {
       {/* VIEW 2: PARSED QUESTION PREVIEW, STATS, EDITING & BULK PUBLISHING */}
       {subView === 'preview' && (
         <div style={{ display: 'grid', gap: 18 }}>
-          {/* PART 7 STATISTICS GRID */}
+          {/* QUALITY SUMMARY KPI GRID (6 CLEAN CARDS) */}
           <div className="admin-kpi-grid" style={{ marginBottom: 0 }}>
             <div className="admin-kpi-card">
-              <div className="admin-kpi-lbl">Total Detected</div>
+              <div className="admin-kpi-lbl">Detected</div>
               <div className="admin-kpi-val">{batchStats.total}</div>
             </div>
-            <div className="admin-kpi-card" style={{ borderTop: '3px solid #10b981' }}>
-              <div className="admin-kpi-lbl">Valid Questions</div>
-              <div className="admin-kpi-val" style={{ color: '#059669' }}>{batchStats.valid}</div>
+            <div className="admin-kpi-card" style={{ borderTop: '3px solid #059669' }}>
+              <div className="admin-kpi-lbl">Clean Auto-Post Ready</div>
+              <div className="admin-kpi-val" style={{ color: '#059669' }}>{qualityStats.autoPostReady}</div>
             </div>
             <div className="admin-kpi-card" style={{ borderTop: '3px solid #f59e0b' }}>
               <div className="admin-kpi-lbl">Needs Review</div>
               <div className="admin-kpi-val" style={{ color: '#d97706' }}>{batchStats.needsReview}</div>
-            </div>
-            <div className="admin-kpi-card">
-              <div className="admin-kpi-lbl">Missing Options</div>
-              <div className="admin-kpi-val">{batchStats.missingOptions}</div>
-            </div>
-            <div className="admin-kpi-card">
-              <div className="admin-kpi-lbl">Missing Answers</div>
-              <div className="admin-kpi-val">{batchStats.missingAnswers}</div>
-            </div>
-            <div className="admin-kpi-card" style={{ borderTop: '3px solid #ef4444' }}>
-              <div className="admin-kpi-lbl">Duplicates</div>
-              <div className="admin-kpi-val" style={{ color: '#dc2626' }}>{batchStats.duplicates}</div>
             </div>
             <div className="admin-kpi-card" style={{ borderTop: '3px solid #f59e0b' }}>
               <div className="admin-kpi-lbl">Grammar Issues</div>
               <div className="admin-kpi-val" style={{ color: '#b45309' }}>{qualityStats.grammarIssues}</div>
             </div>
             <div className="admin-kpi-card" style={{ borderTop: '3px solid #dc2626' }}>
-              <div className="admin-kpi-lbl">Answer Accuracy Risk</div>
+              <div className="admin-kpi-lbl">Answer Alerts</div>
               <div className="admin-kpi-val" style={{ color: '#b91c1c' }}>{qualityStats.accuracyIssues}</div>
             </div>
-            <div className="admin-kpi-card" style={{ borderTop: '3px solid #059669' }}>
-              <div className="admin-kpi-lbl">Clean Auto-Post Ready</div>
-              <div className="admin-kpi-val" style={{ color: '#059669' }}>{qualityStats.autoPostReady}</div>
+            <div className="admin-kpi-card" style={{ borderTop: '3px solid #ef4444' }}>
+              <div className="admin-kpi-lbl">Duplicates</div>
+              <div className="admin-kpi-val" style={{ color: '#dc2626' }}>{batchStats.duplicates}</div>
             </div>
           </div>
 
@@ -956,7 +946,7 @@ export default function AdminBulkImport({ onOpenManageAll }) {
                 <button
                   type="button"
                   className="btn btn-primary"
-                  style={{ background: '#047857' }}
+                  style={{ background: '#059669' }}
                   disabled={isPublishing || qualityStats.autoPostReady === 0}
                   onClick={() =>
                     runPublishAction({
@@ -965,21 +955,7 @@ export default function AdminBulkImport({ onOpenManageAll }) {
                     })
                   }
                 >
-                  <ShieldCheck size={15} /> Auto-Post Clean Unique ({qualityStats.autoPostReady})
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-primary"
-                  style={{ background: '#059669' }}
-                  disabled={isPublishing || batchStats.valid === 0}
-                  onClick={() =>
-                    runPublishAction({
-                      targetItems: parsedItems.filter((it) => it.status === 'valid'),
-                      mode: 'publish',
-                    })
-                  }
-                >
-                  <Upload size={15} /> Publish All Valid Questions ({batchStats.valid})
+                  <ShieldCheck size={15} /> Auto-Post Clean ({qualityStats.autoPostReady})
                 </button>
                 <button
                   type="button"
@@ -1005,7 +981,7 @@ export default function AdminBulkImport({ onOpenManageAll }) {
                     })
                   }
                 >
-                  <Save size={15} /> Save All as Draft ({parsedItems.length})
+                  <Save size={15} /> Save Draft ({parsedItems.length})
                 </button>
                 <button
                   type="button"
@@ -1014,7 +990,7 @@ export default function AdminBulkImport({ onOpenManageAll }) {
                   onClick={handleClearAll}
                   style={{ color: '#dc2626' }}
                 >
-                  <XCircle size={15} /> Cancel Import
+                  <XCircle size={15} /> Clear
                 </button>
               </div>
             </div>

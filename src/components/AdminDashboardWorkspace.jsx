@@ -162,11 +162,6 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
   const [activeTab, setActiveTab] = useState('overview');
   const [publicViewport, setPublicViewport] = useState('desktop'); // 'desktop' | 'tablet' | 'mobile'
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
-  const [bankFilter, setBankFilter] = useState('all'); // 'all' | 'ai' | 'admin' | 'builtin'
-  const [bankTierFilter, setBankTierFilter] = useState('all'); // 'all' | 'free' | 'premium'
-  const [bankMainCat, setBankMainCat] = useState('All Subjects');
-  const [bankSubCat, setBankSubCat] = useState('All Subcategories');
-  const [bankSearch, setBankSearch] = useState('');
   const [editingId, setEditingId] = useState(null);
 
   // AI Provider configs
@@ -372,10 +367,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
   }, [allAdminQuestions, allQuestions, customQuestions, aiConfigs, portalSubjects, attemptHistory, serverStats, attemptReport]);
 
   function applyManualPresetForTab(tabId, broadcast = true) {
-    const cleanTab =
-      tabId === 'manual' || tabId === 'manual-free' || tabId === 'manual-premium'
-        ? 'manual-subject'
-        : tabId;
+    const cleanTab = tabId === 'manual' ? 'manual-subject' : tabId;
     setActiveTab(cleanTab);
     if (cleanTab === 'manual-state') {
       const stateCat = portalSubjects.find((s) => s.name === 'State Special GK');
@@ -392,23 +384,6 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
       } catch (_) {}
     }
   }
-
-  const filteredBank = useMemo(() => {
-    return allQuestions.filter((q) => {
-      const isCustom = customQuestions.some((cq) => cq.id === q.id);
-      if (bankFilter === 'ai' && q.source !== 'ai' && !q.generatedBy) return false;
-      if (bankFilter === 'admin' && (!isCustom || q.source === 'ai' || q.generatedBy)) return false;
-      if (bankFilter === 'builtin' && isCustom) return false;
-      if (bankMainCat !== 'All Subjects' && q.mainCategory !== bankMainCat) return false;
-      if (bankSubCat !== 'All Subcategories' && q.subCategory !== bankSubCat && q.subject !== bankSubCat) return false;
-      if (bankSearch.trim()) {
-        const s = bankSearch.trim().toLowerCase();
-        const blob = `${q.question} ${q.mainCategory || ''} ${q.subCategory || ''} ${q.subject || ''} ${q.explanation || ''} ${q.exam || ''}`.toLowerCase();
-        if (!blob.includes(s)) return false;
-      }
-      return true;
-    });
-  }, [allQuestions, customQuestions, bankFilter, bankMainCat, bankSubCat, bankSearch]);
 
   function updateGenSettings(patch) {
     setGenSettings((prev) => {
@@ -1645,25 +1620,34 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
             {(activeTab === 'manual-subject' ||
               activeTab === 'manual-state' ||
               activeTab === 'manual-exam' ||
-              activeTab === 'manual-free' ||
-              activeTab === 'manual-premium' ||
               activeTab === 'manual') && (
               <>
-                <div className="quiz-card" style={{ marginBottom: 24, borderTop: '4px solid #059669' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10, flexWrap: 'wrap', gap: 10 }}>
+                <div className="quiz-card" style={{ marginBottom: 20, borderTop: '4px solid #059669' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 10 }}>
                     <div>
                       <h1 style={{ fontSize: '1.3rem', color: '#0f2744', margin: 0 }}>
-                        {editingId ? 'Edit MCQ' : 'Practice • Add MCQ'}
+                        {editingId ? 'Edit MCQ' : 'Add Single Question'}
                       </h1>
                       <p style={{ margin: '4px 0 0', fontSize: '0.84rem', color: '#475569' }}>
-                        Questions added under Subject-wise, State-wise, or Exam-wise appear automatically in both <strong>Practice</strong> and <strong>Mock Tests</strong>.
+                        Pick <strong>Subject-wise</strong>, <strong>State-wise</strong>, or <strong>Exam-wise</strong> — auto-checked &amp; synced to Practice &amp; Mock Tests.
                       </p>
                     </div>
-                    {editingId && (
-                      <button type="button" className="btn btn-secondary" onClick={handleCancelEdit}>
-                        Cancel
-                      </button>
-                    )}
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                      {editingId ? (
+                        <button type="button" className="btn btn-secondary" onClick={handleCancelEdit}>
+                          Cancel Edit
+                        </button>
+                      ) : (
+                        <>
+                          <button type="button" className="btn btn-secondary" onClick={() => applyManualPresetForTab('bulk-import')}>
+                            <Upload size={14} /> Bulk Import
+                          </button>
+                          <button type="button" className="btn btn-secondary" onClick={() => applyManualPresetForTab('manage-questions')}>
+                            <Database size={14} /> Manage All
+                          </button>
+                        </>
+                      )}
+                    </div>
                   </div>
 
                   {/* Three Separate Practice MCQ Entry Buttons */}
@@ -1716,12 +1700,6 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                             ))}
                           </optgroup>
                         </select>
-                        <input
-                          className="filter-input"
-                          value="State Special GK (Practice + Mock Tests)"
-                          readOnly
-                          aria-label="Category Mapping"
-                        />
                       </div>
                     ) : activeTab === 'manual-exam' ? (
                       <div className="admin-form-grid">
@@ -2034,67 +2012,26 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                 </div>
 
                 <div className="quiz-card">
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
-                    <h2 style={{ fontSize: '1.15rem', color: '#0f2744' }}>
-                      Manage Subjects, Subcategories &amp; MCQs ({filteredBank.length})
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+                    <h2 style={{ fontSize: '1.08rem', color: '#0f2744', margin: 0 }}>
+                      Recently Added MCQs ({Math.min(5, customQuestions.length)} of {customQuestions.length})
                     </h2>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ padding: '6px 12px', fontSize: '0.8rem' }}
+                      onClick={() => applyManualPresetForTab('manage-questions')}
+                    >
+                      <Database size={14} /> Open Manage All ({allAdminQuestions.length})
+                    </button>
                   </div>
 
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      setBankSearch((s) => s.trim());
-                    }}
-                    className="admin-form-grid"
-                    style={{ marginBottom: 16 }}
-                  >
-                    <select className="filter-select" value={bankFilter} onChange={(e) => setBankFilter(e.target.value)}>
-                      <option value="all">All Sources ({allQuestions.length})</option>
-                      <option value="ai">AI Generated ({stats.aiCount})</option>
-                      <option value="admin">Admin Manual ({stats.manualCount})</option>
-                      <option value="builtin">Starter Bank</option>
-                    </select>
-                    <select
-                      className="filter-select"
-                      value={bankMainCat}
-                      onChange={(e) => {
-                        setBankMainCat(e.target.value);
-                        setBankSubCat('All Subcategories');
-                      }}
-                    >
-                      <option value="All Subjects">All Subjects</option>
-                      {MAIN_CATEGORIES.map((c) => (
-                        <option key={c} value={c}>{c}</option>
-                      ))}
-                    </select>
-                    <select className="filter-select" value={bankSubCat} onChange={(e) => setBankSubCat(e.target.value)}>
-                      <option value="All Subcategories">All Subcategories</option>
-                      {(bankMainCat !== 'All Subjects' && CATEGORY_TREE[bankMainCat]
-                        ? CATEGORY_TREE[bankMainCat]
-                        : Object.values(CATEGORY_TREE).flat()
-                      ).map((sc) => (
-                        <option key={sc} value={sc}>{sc}</option>
-                      ))}
-                    </select>
-                    <div style={{ display: 'flex', gap: 6 }}>
-                      <input
-                        className="filter-input"
-                        placeholder="Search subject, topic, MCQ..."
-                        value={bankSearch}
-                        onChange={(e) => setBankSearch(e.target.value)}
-                      />
-                      <button type="submit" className="btn btn-primary" style={{ padding: '10px 14px', flexShrink: 0 }} aria-label="Search Question Bank">
-                        <Search size={15} />
-                      </button>
-                    </div>
-                  </form>
-
-                  {filteredBank.length === 0 ? (
-                    <div style={{ color: '#64748b', fontSize: '0.9rem', padding: '16px 0' }}>
-                      No MCQs match this subject/subcategory filter yet.
+                  {customQuestions.length === 0 ? (
+                    <div style={{ color: '#64748b', fontSize: '0.88rem', padding: '10px 0' }}>
+                      Your newly posted Subject-wise, State-wise, and Exam-wise MCQs will appear here for quick review.
                     </div>
                   ) : (
-                    filteredBank.map((q) => (
+                    customQuestions.slice(0, 5).map((q) => (
                       <div
                         key={q.id}
                         style={{
@@ -2106,23 +2043,20 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                           borderBottom: '1px solid #f1f5f9',
                         }}
                       >
-                        <div>
-                          <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap', marginBottom: 4 }}>
-                            <strong style={{ color: '#0f2744' }}>{q.question}</strong>
-                          </div>
-                          <div style={{ fontSize: '0.8rem', color: '#64748b', marginTop: 2 }}>
+                        <div style={{ minWidth: 0 }}>
+                          <div style={{ fontWeight: 700, color: '#0f2744', marginBottom: 2 }}>{q.question}</div>
+                          <div style={{ fontSize: '0.78rem', color: '#64748b' }}>
                             {q.mainCategory || q.subject} › {q.subCategory || q.subject}
-                            {q.stateTag ? ` • State: ${q.stateTag}` : ''}
-                            {q.exam && q.exam !== 'Subject Practice' && q.exam !== 'State GK / PSC' && q.exam !== 'All Exams' && q.exam !== 'General Practice' ? ` • Exam: ${q.exam}` : ''}
-                            {q.generatedBy ? ` • AI: ${q.generatedBy.toUpperCase()}` : ''}
+                            {q.stateTag ? ` • ${q.stateTag}` : ''}
+                            {q.exam && q.exam !== 'Subject Practice' && q.exam !== 'State GK / PSC' && q.exam !== 'All Exams' && q.exam !== 'General Practice' ? ` • ${q.exam}` : ''}
                           </div>
                         </div>
                         <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
                           <button type="button" className="btn btn-secondary" onClick={() => handleEditQuestion(q)} aria-label="Edit question" title="Edit MCQ">
-                            <Pencil size={15} color="#2563eb" />
+                            <Pencil size={14} color="#2563eb" />
                           </button>
                           <button type="button" className="btn btn-secondary" onClick={() => deleteCustomQuestion(q.id)} aria-label="Delete question" title="Delete MCQ">
-                            <Trash2 size={15} color="#ef4444" />
+                            <Trash2 size={14} color="#ef4444" />
                           </button>
                         </div>
                       </div>

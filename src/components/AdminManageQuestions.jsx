@@ -2,13 +2,18 @@
 
 import React, { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
+  BookOpen,
   CheckCircle2,
   Database,
   FilePlus2,
+  GraduationCap,
   Layers,
+  MapPin,
   Pencil,
   RotateCcw,
   Search,
+  Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -20,16 +25,10 @@ import {
   matchQuestionState,
 } from '@/data/premiumResources';
 import { useQuiz } from '@/context/QuizContext';
+import { runFullQuestionCheck } from '@/lib/questionQualityCheck';
 
-const EXAM_FILTER_LIST = [
-  ...INDIAN_EXAMS.map((e) => e.label),
-  'OPSC OAS / OPSC',
-  'OSSC (CGL / Combined Technical)',
-  'OSSSC (RI / ARI / Amin / PEO)',
-  'CTET / OTET (Teaching)',
-];
-
-const ITEMS_PER_PAGE = 30;
+const EXAM_FILTER_LIST = INDIAN_EXAMS.map((e) => e.label);
+const ITEMS_PER_PAGE = 25;
 
 export default function AdminManageQuestions({ onOpenBulkImport, onOpenSingleAdd }) {
   const {
@@ -40,6 +39,7 @@ export default function AdminManageQuestions({ onOpenBulkImport, onOpenSingleAdd
     deleteCustomQuestion,
   } = useQuiz();
 
+  const [trackFilter, setTrackFilter] = useState('all'); // 'all' | 'subject' | 'state' | 'exam'
   const [search, setSearch] = useState('');
   const [methodFilter, setMethodFilter] = useState('all'); // 'all' | 'single' | 'bulk' | 'ai' | 'starter'
   const [subjectFilter, setSubjectFilter] = useState('All Subjects');
@@ -68,19 +68,44 @@ export default function AdminManageQuestions({ onOpenBulkImport, onOpenSingleAdd
   const filtered = useMemo(() => {
     return allAdminQuestions.filter((q) => {
       const isCustom = customIds.has(q.id);
-      const method = q.entryMethod || (q.source === 'bulk' ? 'bulk' : q.source === 'ai' || q.generatedBy ? 'ai' : isCustom ? 'single' : 'starter');
+      const method =
+        q.entryMethod ||
+        (q.source === 'bulk' ? 'bulk' : q.source === 'ai' || q.generatedBy ? 'ai' : isCustom ? 'single' : 'starter');
       if (methodFilter !== 'all' && method !== methodFilter) return false;
 
-      if (subjectFilter !== 'All Subjects' && q.mainCategory !== subjectFilter && q.subject !== subjectFilter) return false;
-      if (topicFilter !== 'All Topics') {
-        const hasTopic =
-          q.subCategory === topicFilter ||
-          q.subject === topicFilter ||
-          (Array.isArray(q.topics) && q.topics.includes(topicFilter));
-        if (!hasTopic) return false;
+      if (trackFilter === 'state') {
+        if (!matchQuestionState(q, stateFilter)) return false;
+      } else if (trackFilter === 'exam') {
+        if (examFilter === 'All Indian Exams') {
+          if (!q.exam || q.exam === 'Subject Practice' || q.exam === 'General Practice' || q.exam === 'All Exams') {
+            return false;
+          }
+        } else if (!matchQuestionExam(q, examFilter)) {
+          return false;
+        }
+      } else if (trackFilter === 'subject') {
+        if (subjectFilter !== 'All Subjects' && q.mainCategory !== subjectFilter && q.subject !== subjectFilter) {
+          return false;
+        }
+        if (topicFilter !== 'All Topics') {
+          const hasTopic =
+            q.subCategory === topicFilter ||
+            q.subject === topicFilter ||
+            (Array.isArray(q.topics) && q.topics.includes(topicFilter));
+          if (!hasTopic) return false;
+        }
+      } else {
+        if (subjectFilter !== 'All Subjects' && q.mainCategory !== subjectFilter && q.subject !== subjectFilter) {
+          return false;
+        }
+        if (topicFilter !== 'All Topics') {
+          const hasTopic =
+            q.subCategory === topicFilter ||
+            q.subject === topicFilter ||
+            (Array.isArray(q.topics) && q.topics.includes(topicFilter));
+          if (!hasTopic) return false;
+        }
       }
-      if (stateFilter !== 'All States & UTs' && !matchQuestionState(q, stateFilter)) return false;
-      if (examFilter !== 'All Indian Exams' && !matchQuestionExam(q, examFilter)) return false;
 
       const st = q.approvalStatus || 'approved';
       if (statusFilter !== 'all' && st !== statusFilter) return false;
@@ -92,20 +117,33 @@ export default function AdminManageQuestions({ onOpenBulkImport, onOpenSingleAdd
       }
       return true;
     });
-  }, [allAdminQuestions, customIds, methodFilter, subjectFilter, topicFilter, stateFilter, examFilter, statusFilter, search]);
+  }, [
+    allAdminQuestions,
+    customIds,
+    trackFilter,
+    methodFilter,
+    subjectFilter,
+    topicFilter,
+    stateFilter,
+    examFilter,
+    statusFilter,
+    search,
+  ]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / ITEMS_PER_PAGE));
   const safePage = Math.min(pageIdx, totalPages - 1);
   const pageItems = filtered.slice(safePage * ITEMS_PER_PAGE, (safePage + 1) * ITEMS_PER_PAGE);
 
-  const methodCounts = useMemo(() => {
+  const summaryCounts = useMemo(() => {
     let single = 0;
     let bulk = 0;
     let draft = 0;
     let published = 0;
     for (const q of allAdminQuestions) {
       const isCustom = customIds.has(q.id);
-      const m = q.entryMethod || (q.source === 'bulk' ? 'bulk' : q.source === 'ai' || q.generatedBy ? 'ai' : isCustom ? 'single' : 'starter');
+      const m =
+        q.entryMethod ||
+        (q.source === 'bulk' ? 'bulk' : q.source === 'ai' || q.generatedBy ? 'ai' : isCustom ? 'single' : 'starter');
       if (m === 'single') single++;
       if (m === 'bulk') bulk++;
       if (q.approvalStatus === 'draft') draft++;
@@ -113,6 +151,24 @@ export default function AdminManageQuestions({ onOpenBulkImport, onOpenSingleAdd
     }
     return { total: allAdminQuestions.length, single, bulk, draft, published };
   }, [allAdminQuestions, customIds]);
+
+  const editQualityReport = useMemo(() => {
+    if (!editingQuestion) return null;
+    const comparePool = allAdminQuestions.filter((q) => q.id !== editingQuestion.id);
+    return runFullQuestionCheck(editingQuestion, comparePool);
+  }, [editingQuestion, allAdminQuestions]);
+
+  function handleResetFilters() {
+    setTrackFilter('all');
+    setSearch('');
+    setMethodFilter('all');
+    setSubjectFilter('All Subjects');
+    setTopicFilter('All Topics');
+    setStateFilter('All States & UTs');
+    setExamFilter('All Indian Exams');
+    setStatusFilter('all');
+    setPageIdx(0);
+  }
 
   function handleTogglePublishStatus(q) {
     const nextStatus = q.approvalStatus === 'approved' ? 'draft' : 'approved';
@@ -124,20 +180,30 @@ export default function AdminManageQuestions({ onOpenBulkImport, onOpenSingleAdd
   function handleSaveEdit(e) {
     e.preventDefault();
     if (!editingQuestion || !editingQuestion.question.trim()) return;
+    const finalQ = editQualityReport?.grammar?.hasAutoFix
+      ? editQualityReport.grammar.fixed.question || editingQuestion.question.trim()
+      : editingQuestion.question.trim();
+    const finalOpts = editQualityReport?.grammar?.hasAutoFix
+      ? [0, 1, 2, 3].map((i) => editQualityReport.grammar.fixed.options[i] || String(editingQuestion.options?.[i] || '').trim())
+      : [0, 1, 2, 3].map((i) => String(editingQuestion.options?.[i] || '').trim());
+    const finalExp = editingQuestion.explanation?.trim()
+      ? (editQualityReport?.grammar?.hasAutoFix && editQualityReport.grammar.fixed.explanation) || editingQuestion.explanation.trim()
+      : '';
+
     updateCustomQuestion(editingQuestion.id, {
-      question: editingQuestion.question.trim(),
-      options: editingQuestion.options.map((o) => String(o || '').trim()),
+      question: finalQ,
+      options: finalOpts,
       correctIndex: Number(editingQuestion.correctIndex || 0),
-      explanation: editingQuestion.explanation.trim(),
+      explanation: finalExp,
       mainCategory: editingQuestion.mainCategory,
       subCategory: editingQuestion.subCategory,
       subject: editingQuestion.subCategory || editingQuestion.mainCategory,
       stateTag: editingQuestion.stateTag || '',
-      exam: editingQuestion.exam || 'General Practice',
+      exam: editingQuestion.exam || 'Subject Practice',
       approvalStatus: editingQuestion.approvalStatus || 'approved',
     });
     setEditingQuestion(null);
-    setBannerMsg('Question updated and synced to database.');
+    setBannerMsg('Question quality-checked, updated, and synced.');
     setTimeout(() => setBannerMsg(''), 2500);
   }
 
@@ -150,29 +216,26 @@ export default function AdminManageQuestions({ onOpenBulkImport, onOpenSingleAdd
 
   return (
     <div style={{ display: 'grid', gap: 18 }}>
-      {/* HEADER + STATS */}
+      {/* HEADER + COMPACT STATS */}
       <div className="quiz-card" style={{ borderTop: '4px solid #0f2744' }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 16 }}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
           <div>
-            <div style={{ fontSize: '0.75rem', fontWeight: 800, color: '#2563eb', textTransform: 'uppercase', letterSpacing: '0.06em' }}>
-              Unified Question Bank • Single + Bulk
-            </div>
-            <h1 style={{ fontSize: '1.4rem', color: '#0f2744', margin: '2px 0 4px' }}>
+            <h1 style={{ fontSize: '1.35rem', color: '#0f2744', margin: '0 0 4px' }}>
               Manage All Questions ({filtered.length})
             </h1>
-            <p style={{ margin: 0, fontSize: '0.86rem', color: '#475569' }}>
-              Search, filter, edit, switch Published/Draft status, or delete MCQs from both Single Add and Bulk Import.
+            <p style={{ margin: 0, fontSize: '0.85rem', color: '#475569' }}>
+              Subject-wise, State-wise &amp; Exam-wise MCQs from Single Add and Bulk Import.
             </p>
           </div>
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
             {onOpenSingleAdd && (
               <button type="button" className="btn btn-secondary" onClick={onOpenSingleAdd}>
-                <FilePlus2 size={15} /> Add Single Question
+                <FilePlus2 size={15} /> Add Single MCQ
               </button>
             )}
             {onOpenBulkImport && (
               <button type="button" className="btn btn-primary" onClick={onOpenBulkImport}>
-                <Upload size={15} /> Bulk Question Import
+                <Upload size={15} /> Bulk Import
               </button>
             )}
           </div>
@@ -180,24 +243,20 @@ export default function AdminManageQuestions({ onOpenBulkImport, onOpenSingleAdd
 
         <div className="admin-kpi-grid" style={{ marginBottom: 0 }}>
           <div className="admin-kpi-card">
-            <div className="admin-kpi-lbl"><Database size={12} /> Total MCQs</div>
-            <div className="admin-kpi-val">{methodCounts.total}</div>
+            <div className="admin-kpi-lbl"><Database size={12} /> Total Bank</div>
+            <div className="admin-kpi-val">{summaryCounts.total}</div>
           </div>
           <div className="admin-kpi-card">
-            <div className="admin-kpi-lbl">Published Live</div>
-            <div className="admin-kpi-val" style={{ color: '#059669' }}>{methodCounts.published}</div>
+            <div className="admin-kpi-lbl">Published</div>
+            <div className="admin-kpi-val" style={{ color: '#059669' }}>{summaryCounts.published}</div>
           </div>
           <div className="admin-kpi-card">
             <div className="admin-kpi-lbl">Drafts</div>
-            <div className="admin-kpi-val" style={{ color: '#1d4ed8' }}>{methodCounts.draft}</div>
+            <div className="admin-kpi-val" style={{ color: '#1d4ed8' }}>{summaryCounts.draft}</div>
           </div>
           <div className="admin-kpi-card">
-            <div className="admin-kpi-lbl">Single Added</div>
-            <div className="admin-kpi-val">{methodCounts.single}</div>
-          </div>
-          <div className="admin-kpi-card">
-            <div className="admin-kpi-lbl">Bulk Imported</div>
-            <div className="admin-kpi-val">{methodCounts.bulk}</div>
+            <div className="admin-kpi-lbl">Single / Bulk</div>
+            <div className="admin-kpi-val">{summaryCounts.single} / {summaryCounts.bulk}</div>
           </div>
         </div>
       </div>
@@ -209,11 +268,11 @@ export default function AdminManageQuestions({ onOpenBulkImport, onOpenSingleAdd
         </div>
       )}
 
-      {/* INLINE EDIT MODAL CARD */}
+      {/* INLINE EDIT CARD WITH AUTO QUALITY CHECKS */}
       {editingQuestion && (
         <div className="quiz-card" style={{ border: '2px solid #2563eb' }}>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-            <h2 style={{ fontSize: '1.15rem', color: '#0f2744', margin: 0 }}>Edit Question</h2>
+            <h2 style={{ fontSize: '1.12rem', color: '#0f2744', margin: 0 }}>Edit Question</h2>
             <button type="button" className="btn btn-secondary" onClick={() => setEditingQuestion(null)}>
               Cancel
             </button>
@@ -258,8 +317,8 @@ export default function AdminManageQuestions({ onOpenBulkImport, onOpenSingleAdd
                 value={editingQuestion.approvalStatus || 'approved'}
                 onChange={(e) => setEditingQuestion((p) => ({ ...p, approvalStatus: e.target.value }))}
               >
-                <option value="approved">Status: Published</option>
-                <option value="draft">Status: Draft</option>
+                <option value="approved">Published</option>
+                <option value="draft">Draft</option>
               </select>
             </div>
             <input
@@ -295,15 +354,19 @@ export default function AdminManageQuestions({ onOpenBulkImport, onOpenSingleAdd
                 <option value={2}>Correct: Option C</option>
                 <option value={3}>Correct: Option D</option>
               </select>
+              <select
+                className="filter-select"
+                value={EXAM_FILTER_LIST.includes(editingQuestion.exam) ? editingQuestion.exam : ''}
+                onChange={(e) => setEditingQuestion((p) => ({ ...p, exam: e.target.value || 'Subject Practice' }))}
+              >
+                <option value="">General / Subject Practice</option>
+                {INDIAN_EXAMS.filter((ex) => ex.id !== 'all').map((ex) => (
+                  <option key={ex.id} value={ex.label}>{ex.label}</option>
+                ))}
+              </select>
               <input
                 className="filter-input"
-                placeholder="Exam tag"
-                value={editingQuestion.exam || ''}
-                onChange={(e) => setEditingQuestion((p) => ({ ...p, exam: e.target.value }))}
-              />
-              <input
-                className="filter-input"
-                placeholder="Explanation"
+                placeholder="Explanation (Optional)"
                 value={editingQuestion.explanation || ''}
                 onChange={(e) => setEditingQuestion((p) => ({ ...p, explanation: e.target.value }))}
               />
@@ -311,19 +374,74 @@ export default function AdminManageQuestions({ onOpenBulkImport, onOpenSingleAdd
                 Save Changes
               </button>
             </div>
+
+            {editQualityReport && (
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center', fontSize: '0.78rem', paddingTop: 4 }}>
+                <span className="q-pill" style={{ background: editQualityReport.grammar.status === 'pass' ? '#ecfdf5' : '#fef3c7', color: editQualityReport.grammar.status === 'pass' ? '#065f46' : '#92400e' }}>
+                  Grammar: {editQualityReport.grammar.status === 'pass' ? 'Clean' : 'Auto-fixable on save'}
+                </span>
+                <span className="q-pill" style={{ background: editQualityReport.accuracy.status === 'fail' ? '#fef2f2' : '#ecfdf5', color: editQualityReport.accuracy.status === 'fail' ? '#991b1b' : '#065f46' }}>
+                  Answer: {editQualityReport.accuracy.status === 'fail' ? editQualityReport.accuracy.issues[0] : 'OK'}
+                </span>
+                {editQualityReport.duplicate.status === 'duplicate' && (
+                  <span className="q-pill" style={{ background: '#fef2f2', color: '#991b1b' }}>
+                    <AlertTriangle size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} /> Duplicate Question Warning
+                  </span>
+                )}
+                {editQualityReport.grammar.hasAutoFix && (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ padding: '4px 10px', fontSize: '0.74rem' }}
+                    onClick={() =>
+                      setEditingQuestion((p) => ({
+                        ...p,
+                        question: editQualityReport.grammar.fixed.question || p.question,
+                        options: editQualityReport.grammar.fixed.options,
+                        explanation: p.explanation ? editQualityReport.grammar.fixed.explanation : p.explanation,
+                      }))
+                    }
+                  >
+                    <Sparkles size={12} /> Fix Grammar
+                  </button>
+                )}
+              </div>
+            )}
           </form>
         </div>
       )}
 
-      {/* MULTI-FILTER BAR */}
+      {/* CLEAN TRACK TABS + FOCUSED FILTERS */}
       <div className="quiz-card">
-        <div className="admin-form-grid" style={{ marginBottom: 14 }}>
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
+          {[
+            { id: 'all', label: 'All Questions', icon: <Database size={14} /> },
+            { id: 'subject', label: 'Subject-wise', icon: <BookOpen size={14} /> },
+            { id: 'state', label: 'State-wise', icon: <MapPin size={14} /> },
+            { id: 'exam', label: 'Exam-wise', icon: <GraduationCap size={14} /> },
+          ].map((t) => (
+            <button
+              key={t.id}
+              type="button"
+              className={`btn ${trackFilter === t.id ? 'btn-primary' : 'btn-secondary'}`}
+              style={{ padding: '7px 14px', fontSize: '0.84rem' }}
+              onClick={() => {
+                setTrackFilter(t.id);
+                setPageIdx(0);
+              }}
+            >
+              {t.icon} {t.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="admin-form-grid" style={{ marginBottom: 16 }}>
           <div style={{ position: 'relative' }}>
             <Search size={15} style={{ position: 'absolute', left: 11, top: 13, color: '#64748b' }} />
             <input
               className="filter-input"
               style={{ paddingLeft: 34 }}
-              placeholder="Search question, explanation, topic..."
+              placeholder="Search question or topic..."
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
@@ -331,6 +449,70 @@ export default function AdminManageQuestions({ onOpenBulkImport, onOpenSingleAdd
               }}
             />
           </div>
+
+          {(trackFilter === 'all' || trackFilter === 'subject') && (
+            <>
+              <select
+                className="filter-select"
+                value={subjectFilter}
+                onChange={(e) => {
+                  setSubjectFilter(e.target.value);
+                  setTopicFilter('All Topics');
+                  setPageIdx(0);
+                }}
+              >
+                <option value="All Subjects">All Subjects</option>
+                {portalSubjects.map((s) => (
+                  <option key={s.id} value={s.name}>{s.name}</option>
+                ))}
+              </select>
+
+              <select
+                className="filter-select"
+                value={topicFilter}
+                onChange={(e) => {
+                  setTopicFilter(e.target.value);
+                  setPageIdx(0);
+                }}
+              >
+                <option value="All Topics">All Topics</option>
+                {availableTopics.map((t) => (
+                  <option key={t} value={t}>{t}</option>
+                ))}
+              </select>
+            </>
+          )}
+
+          {trackFilter === 'state' && (
+            <select
+              className="filter-select"
+              value={stateFilter}
+              onChange={(e) => {
+                setStateFilter(e.target.value);
+                setPageIdx(0);
+              }}
+            >
+              <option value="All States & UTs">All States &amp; UTs (36)</option>
+              {[...INDIAN_STATES, ...INDIAN_UNION_TERRITORIES].map((st) => (
+                <option key={st} value={st}>{st}</option>
+              ))}
+            </select>
+          )}
+
+          {trackFilter === 'exam' && (
+            <select
+              className="filter-select"
+              value={examFilter}
+              onChange={(e) => {
+                setExamFilter(e.target.value);
+                setPageIdx(0);
+              }}
+            >
+              {EXAM_FILTER_LIST.map((ex) => (
+                <option key={ex} value={ex}>{ex}</option>
+              ))}
+            </select>
+          )}
 
           <select
             className="filter-select"
@@ -340,9 +522,9 @@ export default function AdminManageQuestions({ onOpenBulkImport, onOpenSingleAdd
               setPageIdx(0);
             }}
           >
-            <option value="all">All Methods ({allAdminQuestions.length})</option>
-            <option value="single">Single Question Form ({methodCounts.single})</option>
-            <option value="bulk">Bulk Import ({methodCounts.bulk})</option>
+            <option value="all">All Sources</option>
+            <option value="single">Single Add ({summaryCounts.single})</option>
+            <option value="bulk">Bulk Import ({summaryCounts.bulk})</option>
             <option value="ai">AI Studio</option>
             <option value="starter">Starter Bank</option>
           </select>
@@ -358,80 +540,11 @@ export default function AdminManageQuestions({ onOpenBulkImport, onOpenSingleAdd
             <option value="all">All Statuses</option>
             <option value="approved">Published</option>
             <option value="draft">Draft</option>
-            <option value="pending">Pending Review</option>
+            <option value="pending">Pending</option>
           </select>
 
-          <select
-            className="filter-select"
-            value={subjectFilter}
-            onChange={(e) => {
-              setSubjectFilter(e.target.value);
-              setTopicFilter('All Topics');
-              setPageIdx(0);
-            }}
-          >
-            <option value="All Subjects">All Subjects ({portalSubjects.length})</option>
-            {portalSubjects.map((s) => (
-              <option key={s.id} value={s.name}>{s.name}</option>
-            ))}
-          </select>
-
-          <select
-            className="filter-select"
-            value={topicFilter}
-            onChange={(e) => {
-              setTopicFilter(e.target.value);
-              setPageIdx(0);
-            }}
-          >
-            <option value="All Topics">All Topics</option>
-            {availableTopics.map((t) => (
-              <option key={t} value={t}>{t}</option>
-            ))}
-          </select>
-
-          <select
-            className="filter-select"
-            value={stateFilter}
-            onChange={(e) => {
-              setStateFilter(e.target.value);
-              setPageIdx(0);
-            }}
-          >
-            <option value="All States & UTs">All States &amp; UTs (36)</option>
-            {[...INDIAN_STATES, ...INDIAN_UNION_TERRITORIES].map((st) => (
-              <option key={st} value={st}>{st}</option>
-            ))}
-          </select>
-
-          <select
-            className="filter-select"
-            value={examFilter}
-            onChange={(e) => {
-              setExamFilter(e.target.value);
-              setPageIdx(0);
-            }}
-          >
-            {EXAM_FILTER_LIST.map((ex) => (
-              <option key={ex} value={ex}>{ex}</option>
-            ))}
-          </select>
-
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={() => {
-              setSearch('');
-              setMethodFilter('all');
-              setSubjectFilter('All Subjects');
-              setTopicFilter('All Topics');
-              setStateFilter('All States & UTs');
-              setExamFilter('All Indian Exams');
-              setStatusFilter('all');
-              setPageIdx(0);
-            }}
-          >
-            <RotateCcw size={14} /> Reset Filters
+          <button type="button" className="btn btn-secondary" onClick={handleResetFilters}>
+            <RotateCcw size={14} /> Reset
           </button>
         </div>
 
@@ -444,7 +557,9 @@ export default function AdminManageQuestions({ onOpenBulkImport, onOpenSingleAdd
           <div style={{ display: 'grid', gap: 10 }}>
             {pageItems.map((q) => {
               const isCustom = customIds.has(q.id);
-              const method = q.entryMethod || (q.source === 'bulk' ? 'bulk' : q.source === 'ai' || q.generatedBy ? 'ai' : isCustom ? 'single' : 'starter');
+              const method =
+                q.entryMethod ||
+                (q.source === 'bulk' ? 'bulk' : q.source === 'ai' || q.generatedBy ? 'ai' : isCustom ? 'single' : 'starter');
               const isDraft = q.approvalStatus === 'draft';
               return (
                 <div
@@ -473,11 +588,13 @@ export default function AdminManageQuestions({ onOpenBulkImport, onOpenSingleAdd
                         {isDraft ? 'Draft' : q.approvalStatus === 'pending' ? 'Pending' : 'Published'}
                       </span>
                       <span className="q-pill subj">
-                        {method === 'bulk' ? 'Bulk Import' : method === 'single' ? 'Single Form' : method === 'ai' ? 'AI Studio' : 'Starter Bank'}
+                        {method === 'bulk' ? 'Bulk Import' : method === 'single' ? 'Single Add' : method === 'ai' ? 'AI Studio' : 'Starter'}
                       </span>
                       <span className="q-pill exam">{q.mainCategory || q.subject} › {q.subCategory || q.subject}</span>
                       {q.stateTag && <span className="q-pill diff">{q.stateTag}</span>}
-                      {q.exam && q.exam !== 'All Exams' && <span className="q-pill diff">{q.exam}</span>}
+                      {q.exam && q.exam !== 'All Exams' && q.exam !== 'Subject Practice' && q.exam !== 'General Practice' && (
+                        <span className="q-pill diff">{q.exam}</span>
+                      )}
                     </div>
 
                     <div style={{ fontWeight: 700, color: '#0f2744', marginBottom: 6 }}>{q.question}</div>
