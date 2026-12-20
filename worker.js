@@ -1778,6 +1778,132 @@ Return STRICT JSON array with one entry per input item:
       }
     }
 
+    // 4E-3. Notes to Quiz Converter API (PDF / Study Notes -> MCQs)
+    if (url.pathname === '/api/ai/notes-to-quiz' && request.method === 'POST') {
+      const ctx = await resolveAccessContext(request, env);
+      try {
+        const body = await request.json();
+        const noteText = String(body.noteText || '').trim().slice(0, 14000);
+        if (noteText.length < 40) {
+          return jsonRes({ error: 'Please provide at least 40 characters of notes text.' }, 400);
+        }
+
+        const providerPriority = [
+          String(body.provider || '').toLowerCase(),
+          'gemini',
+          'groq',
+          'openai',
+          'openrouter',
+        ].filter(Boolean);
+        let chosenProvider = '';
+        let apiKey = '';
+        for (const p of providerPriority) {
+          const k =
+            (p === 'gemini' && env.GEMINI_API_KEY) ||
+            (p === 'groq' && env.GROQ_API_KEY) ||
+            (p === 'openai' && env.OPENAI_API_KEY) ||
+            (p === 'openrouter' && env.OPENROUTER_API_KEY) ||
+            (ctx.isAdmin ? body.apiKey : '') ||
+            '';
+          if (k) {
+            chosenProvider = p;
+            apiKey = k;
+            break;
+          }
+        }
+
+        if (!apiKey) {
+          return jsonRes({ error: 'Server AI API key not configured', requiresClientFallback: true }, 400);
+        }
+
+        const count = Math.min(20, Math.max(3, Number(body.count || 10)));
+        const subjectFocus = String(body.subjectFocus || '').trim();
+        const difficulty = String(body.difficulty || 'Medium');
+        const promptText = `Read these student study notes and create ${count} exam-oriented multiple-choice questions with 4 options, exact correctIndex (0-3), and a clear 1-sentence explanation grounded strictly in the notes.
+${subjectFocus ? `Subject/Topic Focus: ${subjectFocus}\n` : ''}Difficulty: ${difficulty}
+Study Notes:
+"""
+${noteText}
+"""
+
+Return STRICT JSON array:
+[{"question":"...","options":["A","B","C","D"],"correctIndex":0,"explanation":"..."}]`;
+
+        let rawText = '';
+        let modelUsed = '';
+        if (chosenProvider === 'gemini') {
+          modelUsed = String(body.model || 'gemini-2.5-flash');
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(modelUsed)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{ role: 'user', parts: [{ text: promptText }] }],
+                generationConfig: { temperature: 0.4, responseMimeType: 'application/json' },
+              }),
+            }
+          );
+          const data = await res.json();
+          if (!res.ok) return jsonRes({ error: data?.error?.message || 'Gemini notes-to-quiz failed' }, res.status);
+          rawText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+        } else {
+          const endpoint =
+            chosenProvider === 'groq'
+              ? 'https://api.groq.com/openai/v1/chat/completions'
+              : chosenProvider === 'openrouter'
+              ? 'https://openrouter.ai/api/v1/chat/completions'
+              : 'https://api.openai.com/v1/chat/completions';
+          modelUsed = String(
+            body.model ||
+              (chosenProvider === 'groq'
+                ? 'llama-3.3-70b-versatile'
+                : chosenProvider === 'openrouter'
+                ? 'google/gemini-2.0-flash-001'
+                : 'gpt-4o-mini')
+          );
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+            body: JSON.stringify({
+              model: modelUsed,
+              messages: [{ role: 'user', content: promptText }],
+              temperature: 0.4,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) return jsonRes({ error: data?.error?.message || `${chosenProvider} notes-to-quiz failed` }, res.status);
+          rawText = data?.choices?.[0]?.message?.content || '[]';
+        }
+
+        const cleaned = rawText.replace(/```json|```/gi, '').trim();
+        const start = cleaned.indexOf('[');
+        const end = cleaned.lastIndexOf(']');
+        const slice = start !== -1 && end > start ? cleaned.slice(start, end + 1) : cleaned;
+        const parsed = JSON.parse(slice);
+        const list = Array.isArray(parsed) ? parsed : Array.isArray(parsed?.questions) ? parsed.questions : [];
+        const questions = list
+          .filter((q) => q && typeof q.question === 'string' && Array.isArray(q.options) && q.options.length === 4)
+          .map((q, idx) => ({
+            id: `note-ai-${Date.now().toString(36)}-${idx + 1}`,
+            mainCategory: subjectFocus || 'Notes Practice',
+            subCategory: 'PDF Notes Quiz',
+            subject: subjectFocus || 'Uploaded Notes',
+            difficulty,
+            question: q.question.trim(),
+            options: q.options.slice(0, 4).map((o) => String(o).trim()),
+            correctIndex: Math.min(3, Math.max(0, Number(q.correctIndex) || 0)),
+            explanation: String(q.explanation || '').trim(),
+            source: 'notes-converter',
+            engine: 'ai',
+          }));
+
+        return jsonRes({ ok: true, engine: 'ai', provider: chosenProvider, modelUsed, questions });
+      } catch (err) {
+        return jsonRes({ error: err.message || 'Notes to Quiz generation failed' }, 500);
+      }
+    }
+
     // 4F. Admin Subscriptions, Transactions & Student Activity Management
     if (url.pathname === '/api/admin/subscriptions') {
       if (!isAdminAuthorized(request, env)) {

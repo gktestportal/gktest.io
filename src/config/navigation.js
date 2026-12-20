@@ -12,6 +12,7 @@ export const NAVIGATION_CONFIG = [
   // Top header concise 1-2 word links
   { id: 'practice', href: '/practice/', label: 'Practice', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
   { id: 'mocks', href: '/portal/free/', label: 'Mock Tests', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
+  { id: 'notes-quiz', href: '/notes-quiz/', label: 'Notes Quiz', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
   { id: 'about', href: '/about/', label: 'About', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
   { id: 'contact', href: '/contact/', label: 'Contact', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
   { id: 'account', href: '/account/', label: 'Account', placement: 'top', kind: 'link', role: 'public', roles: ['public'] },
@@ -24,6 +25,7 @@ export const NAVIGATION_CONFIG = [
   // Left sidebar STUDY button list (open to all users)
   { id: 'course-practice', href: '/practice/', label: 'Practice', iconKey: 'book', group: 'course', placement: 'left', kind: 'route', role: 'public', roles: ['public', 'admin', 'ceo'] },
   { id: 'course-mocks', href: '/portal/free/', label: 'Mock Tests', iconKey: 'layers', group: 'course', placement: 'left', kind: 'route', role: 'public', roles: ['public', 'admin', 'ceo'] },
+  { id: 'course-notes-quiz', href: '/notes-quiz/', label: 'Notes Quiz', iconKey: 'upload', group: 'course', placement: 'left', kind: 'route', role: 'public', roles: ['public', 'admin', 'ceo'] },
   { id: 'course-levels', href: '/levels/', label: 'Levels', iconKey: 'trophy', group: 'course', placement: 'left', kind: 'route', role: 'public', roles: ['public', 'admin', 'ceo'] },
 
   // Left sidebar ADMIN button list (strictly 'admin' or 'ceo' only — 1-2 word modern labels)

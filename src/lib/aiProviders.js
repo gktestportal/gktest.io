@@ -156,7 +156,7 @@ export function pickBestCostModel(providerId, availableModels = [], difficulty =
   return candidates[0] || '';
 }
 
-async function callProviderRaw(providerId, apiKey, model, prompt, { maxTokens = 2200, expectJson = false } = {}) {
+export async function callProviderRaw(providerId, apiKey, model, prompt, { maxTokens = 2200, expectJson = false } = {}) {
   const key = (apiKey || '').trim();
   if (!key) throw new Error(`Please enter an API key for ${providerId.toUpperCase()}.`);
 

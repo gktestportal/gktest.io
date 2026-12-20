@@ -26,6 +26,7 @@ export function collectSiteUrls(allQuestions = INITIAL_QUESTIONS, baseUrl = SITE
     { path: '/', lastmod: '2026-12-17', priority: '1.0', changefreq: 'daily' },
     { path: '/practice/', lastmod: '2026-12-17', priority: '0.95', changefreq: 'daily' },
     { path: '/portal/free/', lastmod: '2026-12-17', priority: '0.9', changefreq: 'daily' },
+    { path: '/notes-quiz/', lastmod: '2026-12-20', priority: '0.9', changefreq: 'weekly' },
     { path: '/subjects/', lastmod: '2026-12-17', priority: '0.9', changefreq: 'weekly' },
     { path: '/levels/', lastmod: '2026-12-14', priority: '0.8', changefreq: 'weekly' },
     { path: '/about/', lastmod: '2026-12-14', priority: '0.7', changefreq: 'monthly' },
