@@ -1,9 +1,7 @@
 export const metadata = {
-  title: 'Notes to Quiz Converter (PDF to MCQs, Answers & Explanations) — GKTest Academy',
-  description:
-    'Upload PDF or text study notes and automatically generate exam-oriented MCQs, correct answers, and explanations for instant revision.',
-  alternates: { canonical: 'https://gktest.io/notes-quiz/' },
-  robots: { index: true, follow: true },
+  title: 'Admin Notes-to-Quiz Converter — GK India Academy',
+  description: 'Administrator tool to generate, review, and publish MCQs from PDF or text study notes.',
+  robots: { index: false, follow: false },
 };
 
 export default function NotesQuizLayout({ children }) {

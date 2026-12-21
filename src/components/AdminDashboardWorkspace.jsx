@@ -70,6 +70,7 @@ import AdminAnalyticsPanel from '@/components/AdminAnalyticsPanel';
 import AdminPortalsManager from '@/components/AdminPortalsManager';
 import AdminBulkImport from '@/components/AdminBulkImport';
 import AdminManageQuestions from '@/components/AdminManageQuestions';
+import AdminNotesToQuiz from '@/components/AdminNotesToQuiz';
 import PublicHomeView from '@/components/PublicHomeView';
 import {
   INDIAN_EXAMS,
@@ -2078,6 +2079,11 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
             {/* TAB 3B: BULK QUESTION IMPORT WORKSPACE */}
             {activeTab === 'bulk-import' && (
               <AdminBulkImport onOpenManageAll={() => applyManualPresetForTab('manage-questions')} />
+            )}
+
+            {/* TAB 3B-2: ADMIN NOTES-TO-QUIZ CONVERTER WORKSPACE */}
+            {activeTab === 'notes-to-quiz' && (
+              <AdminNotesToQuiz onOpenManageAll={() => applyManualPresetForTab('manage-questions')} />
             )}
 
             {/* TAB 3C: MANAGE ALL QUESTIONS WORKSPACE (SINGLE + BULK + DRAFTS + STARTER) */}

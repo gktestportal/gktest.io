@@ -1778,8 +1778,11 @@ Return STRICT JSON array with one entry per input item:
       }
     }
 
-    // 4E-3. Notes to Quiz Converter API (PDF / Study Notes -> MCQs)
+    // 4E-3. Notes to Quiz Converter API (Admin-Only: PDF / Study Notes -> MCQs for Review)
     if (url.pathname === '/api/ai/notes-to-quiz' && request.method === 'POST') {
+      if (!isAdminAuthorized(request, env)) {
+        return jsonRes({ error: 'Unauthorized: Administrator access required.' }, 401);
+      }
       const ctx = await resolveAccessContext(request, env);
       try {
         const body = await request.json();

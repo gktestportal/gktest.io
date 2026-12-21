@@ -394,7 +394,10 @@ export async function generateQuizFromNotes({
         const recentStems = collected.slice(-25).map((q) => q.question.slice(0, 60));
         const res = await fetch('/api/ai/notes-to-quiz', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Admin-Auth': 'gktest-admin-urmilasamal100@gmail.com',
+          },
           body: JSON.stringify({
             noteText: sliceNoteForBatch(b),
             count: batchCount,
