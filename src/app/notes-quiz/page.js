@@ -322,8 +322,6 @@ export default function NotesQuizPage() {
                 <option value={30}>30 MCQs (Tier 1 • 30 Set)</option>
                 <option value={40}>40 MCQs (Tier 2 • 40 Set)</option>
                 <option value={50}>50 MCQs (Half-Century)</option>
-                <option value={75}>75 MCQs (Large Chapter)</option>
-                <option value={99}>99 MCQs (Max &lt; 100)</option>
                 <option value="auto">
                   Auto-Detect from Notes ({estimatedCapacity > 0 ? `Up to ${estimatedCapacity}` : 'Depends on Notes < 100'})
                 </option>

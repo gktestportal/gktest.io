@@ -1498,10 +1498,10 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                     </label>
 
                     <label className="admin-field">
-                      <span>Questions Count (Up to 99)</span>
+                      <span>Questions Count</span>
                       <select
                         className="filter-select"
-                        value={genSettings.genCount}
+                        value={[5, 10, 15, 20, 30, 40, 50].includes(genSettings.genCount) ? genSettings.genCount : 30}
                         onChange={(e) => updateGenSettings({ genCount: Number(e.target.value) })}
                       >
                         <option value={5}>5 MCQs (Default)</option>
@@ -1511,8 +1511,6 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                         <option value={30}>30 MCQs (Tier 1 • 30)</option>
                         <option value={40}>40 MCQs (Tier 2 • 40)</option>
                         <option value={50}>50 MCQs</option>
-                        <option value={75}>75 MCQs</option>
-                        <option value={99}>99 MCQs (Max &lt; 100)</option>
                       </select>
                     </label>
 
