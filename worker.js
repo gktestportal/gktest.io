@@ -1557,7 +1557,7 @@ export default {
           );
         }
 
-        const count = Math.min(15, Math.max(1, Number(body.count || 5)));
+        const count = Math.min(25, Math.max(1, Number(body.count || 5)));
         const subject = String(body.subject || 'General Knowledge');
         const topic = String(body.topic || subject);
         const difficulty = String(body.difficulty || 'Moderate');
@@ -1816,11 +1816,14 @@ Return STRICT JSON array with one entry per input item:
           return jsonRes({ error: 'Server AI API key not configured', requiresClientFallback: true }, 400);
         }
 
-        const count = Math.min(20, Math.max(3, Number(body.count || 10)));
+        const count = Math.min(25, Math.max(3, Number(body.count || 10)));
         const subjectFocus = String(body.subjectFocus || '').trim();
         const difficulty = String(body.difficulty || 'Medium');
+        const avoidList = Array.isArray(body.avoidQuestions)
+          ? body.avoidQuestions.map((s) => String(s || '').trim()).filter(Boolean).slice(0, 25).join('; ')
+          : '';
         const promptText = `Read these student study notes and create ${count} exam-oriented multiple-choice questions with 4 options, exact correctIndex (0-3), and a clear 1-sentence explanation grounded strictly in the notes.
-${subjectFocus ? `Subject/Topic Focus: ${subjectFocus}\n` : ''}Difficulty: ${difficulty}
+${subjectFocus ? `Subject/Topic Focus: ${subjectFocus}\n` : ''}Difficulty: ${difficulty}${avoidList ? `\nDO NOT repeat or paraphrase: ${avoidList}` : ''}
 Study Notes:
 """
 ${noteText}

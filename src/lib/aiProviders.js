@@ -367,8 +367,9 @@ export async function generateGKQuestions({
   count = 5,
   customFocus = '',
   existingQuestions = [],
+  onProgress,
 }) {
-  const safeCount = Math.min(15, Math.max(1, Number(count) || 5));
+  const safeCount = Math.min(99, Math.max(1, Number(count) || 5));
 
   const isDefaultCat = !mainCategory || mainCategory === GEN_DEFAULTS.MAIN_CATEGORY;
   const isDefaultSub = !subCategory || subCategory === GEN_DEFAULTS.SUB_CATEGORY;
@@ -376,17 +377,31 @@ export async function generateGKQuestions({
   const isDefaultAge = !ageGroup || ageGroup === GEN_DEFAULTS.AGE_GROUP;
   const isDefaultEdu = !educationLevel || educationLevel === GEN_DEFAULTS.EDUCATION_LEVEL;
 
-  // Compact list of existing stems so AI avoids regenerating duplicates
-  const recentStems = existingQuestions
-    .slice(0, 30)
-    .map((q) => q.question.replace(/\s+/g, ' ').slice(0, 65))
-    .join('; ');
-
   const topicInstruction = isDefaultCat
     ? `Mixed varied GK categories (${MAIN_CATEGORIES.join(', ')})`
     : `${mainCategory}${isDefaultSub ? ` (mixed topics in ${mainCategory})` : ` -> ${subCategory}`}`;
 
-  const prompt = `Generate ${safeCount} unique accurate MCQs as a valid JSON array.
+  const candidates = buildCandidateModels(providerId, availableModels, difficulty, model);
+  const existingSet = new Set(existingQuestions.map((q) => normalizeStem(q.question)));
+  const seenInBatch = new Set();
+  const cleaned = [];
+
+  const CHUNK_SIZE = 15;
+  const totalBatches = Math.max(1, Math.ceil(safeCount / CHUNK_SIZE));
+
+  for (let batchIdx = 0; batchIdx < totalBatches && cleaned.length < safeCount; batchIdx++) {
+    const batchTarget = Math.min(CHUNK_SIZE, safeCount - cleaned.length);
+    if (onProgress) {
+      onProgress({ collected: cleaned.length, target: safeCount, batchIndex: batchIdx + 1, totalBatches });
+    }
+
+    // Include previously collected stems so subsequent batches never repeat questions
+    const recentStems = [...cleaned.slice(-25), ...existingQuestions.slice(0, 25)]
+      .slice(0, 35)
+      .map((q) => q.question.replace(/\s+/g, ' ').slice(0, 65))
+      .join('; ');
+
+    const prompt = `Generate ${batchTarget} unique accurate MCQs as a valid JSON array.
 Category: ${topicInstruction}
 Difficulty: ${isDefaultDiff ? 'Mix of Simple, Medium, Hard' : difficulty}
 Age Group: ${isDefaultAge ? 'General learners & aspirants' : ageGroup}
@@ -395,67 +410,68 @@ Education Level: ${isDefaultEdu ? 'Mixed School to Graduate/Competitive' : educa
 Return strictly a JSON array matching this schema (use single quotes inside text if needed, never unescaped double quotes):
 [{"question":"...","options":["A","B","C","D"],"correctIndex":0,"explanation":"1 short sentence","exam":"tag","mainCategory":"${isDefaultCat ? 'Science & Technology' : mainCategory}","subCategory":"${isDefaultSub ? 'Physics' : subCategory}","difficulty":"${isDefaultDiff ? 'Medium' : difficulty}"}]`;
 
-  const candidates = buildCandidateModels(providerId, availableModels, difficulty, model);
-  const { text: raw, modelUsed } = await callWithFallback(providerId, apiKey, candidates, prompt, {
-    maxTokens: Math.max(1800, safeCount * 380),
-    expectJson: true,
-  });
-
-  const parsed = extractJsonArray(raw);
-  if (!Array.isArray(parsed) || parsed.length === 0) {
-    throw new Error('No questions were returned by the AI.');
-  }
-
-  const existingSet = new Set(existingQuestions.map((q) => normalizeStem(q.question)));
-  const seenInBatch = new Set();
-
-  const cleaned = [];
-  for (let idx = 0; idx < parsed.length; idx++) {
-    const item = parsed[idx];
-    if (!item || typeof item.question !== 'string' || !Array.isArray(item.options) || item.options.length !== 4) {
-      continue;
-    }
-    const norm = normalizeStem(item.question);
-    if (!norm || existingSet.has(norm) || seenInBatch.has(norm)) {
-      continue; // Skip duplicate of already generated or current batch questions
-    }
-    seenInBatch.add(norm);
-
-    const resolvedMain = !isDefaultCat
-      ? mainCategory
-      : MAIN_CATEGORIES.includes(item.mainCategory)
-        ? item.mainCategory
-        : 'General Knowledge';
-
-    const validSubs = CATEGORY_TREE[resolvedMain] || [];
-    const resolvedSub = !isDefaultSub
-      ? subCategory
-      : validSubs.includes(item.subCategory)
-        ? item.subCategory
-        : item.subCategory || validSubs[0] || resolvedMain;
-
-    const resolvedDiff = !isDefaultDiff
-      ? difficulty
-      : DIFFICULTY_LEVELS.includes(item.difficulty)
-        ? item.difficulty
-        : 'Medium';
-
-    cleaned.push({
-      tempId: `ai-${Date.now()}-${idx}`,
-      mainCategory: resolvedMain,
-      subCategory: resolvedSub,
-      subject: resolvedSub,
-      difficulty: resolvedDiff,
-      ageGroup: isDefaultAge ? 'All Ages' : ageGroup,
-      educationLevel: isDefaultEdu ? 'All Levels' : educationLevel,
-      exam: String(item.exam || `${resolvedSub}`).slice(0, 60),
-      question: item.question.trim(),
-      options: item.options.map((o) => String(o).trim()),
-      correctIndex: Math.min(3, Math.max(0, Number(item.correctIndex) || 0)),
-      explanation: String(item.explanation || 'AI-verified GK India Academy answer.').trim(),
-      generatedBy: providerId,
-      modelUsed,
+    const { text: raw, modelUsed } = await callWithFallback(providerId, apiKey, candidates, prompt, {
+      maxTokens: Math.max(1800, batchTarget * 360),
+      expectJson: true,
     });
+
+    const parsed = extractJsonArray(raw);
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      if (cleaned.length > 0) break;
+      throw new Error('No questions were returned by the AI.');
+    }
+
+    let addedThisBatch = 0;
+    for (let idx = 0; idx < parsed.length && cleaned.length < safeCount; idx++) {
+      const item = parsed[idx];
+      if (!item || typeof item.question !== 'string' || !Array.isArray(item.options) || item.options.length !== 4) {
+        continue;
+      }
+      const norm = normalizeStem(item.question);
+      if (!norm || existingSet.has(norm) || seenInBatch.has(norm)) {
+        continue;
+      }
+      seenInBatch.add(norm);
+      addedThisBatch++;
+
+      const resolvedMain = !isDefaultCat
+        ? mainCategory
+        : MAIN_CATEGORIES.includes(item.mainCategory)
+          ? item.mainCategory
+          : 'General Knowledge';
+
+      const validSubs = CATEGORY_TREE[resolvedMain] || [];
+      const resolvedSub = !isDefaultSub
+        ? subCategory
+        : validSubs.includes(item.subCategory)
+          ? item.subCategory
+          : item.subCategory || validSubs[0] || resolvedMain;
+
+      const resolvedDiff = !isDefaultDiff
+        ? difficulty
+        : DIFFICULTY_LEVELS.includes(item.difficulty)
+          ? item.difficulty
+          : 'Medium';
+
+      cleaned.push({
+        tempId: `ai-${Date.now()}-${batchIdx}-${idx}`,
+        mainCategory: resolvedMain,
+        subCategory: resolvedSub,
+        subject: resolvedSub,
+        difficulty: resolvedDiff,
+        ageGroup: isDefaultAge ? 'All Ages' : ageGroup,
+        educationLevel: isDefaultEdu ? 'All Levels' : educationLevel,
+        exam: String(item.exam || `${resolvedSub}`).slice(0, 60),
+        question: item.question.trim(),
+        options: item.options.map((o) => String(o).trim()),
+        correctIndex: Math.min(3, Math.max(0, Number(item.correctIndex) || 0)),
+        explanation: String(item.explanation || 'AI-verified GK India Academy answer.').trim(),
+        generatedBy: providerId,
+        modelUsed,
+      });
+    }
+
+    if (addedThisBatch === 0 && batchIdx > 0) break;
   }
 
   if (cleaned.length === 0) {

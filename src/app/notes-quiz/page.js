@@ -12,8 +12,10 @@ import {
   Trash2,
 } from 'lucide-react';
 import {
+  estimatePossibleQuestionCount,
   extractTextFromUploadedFile,
   generateQuizFromNotes,
+  MAX_QUIZ_CAPACITY,
   SAMPLE_STUDY_NOTES,
 } from '@/lib/notesToQuiz';
 import { useQuiz } from '@/context/QuizContext';
@@ -34,10 +36,13 @@ export default function NotesQuizPage() {
   const [generating, setGenerating] = useState(false);
   const [fileMeta, setFileMeta] = useState(null); // { fileName, pageCount, wordCount }
   const [noteText, setNoteText] = useState('');
-  const [questionCount, setQuestionCount] = useState(10);
+  const [questionCount, setQuestionCount] = useState(30);
   const [difficulty, setDifficulty] = useState('Medium');
   const [subjectFocus, setSubjectFocus] = useState('');
+  const [genProgress, setGenProgress] = useState(null);
   const [errorMsg, setErrorMsg] = useState('');
+
+  const estimatedCapacity = noteText.trim().length >= 40 ? estimatePossibleQuestionCount(noteText) : 0;
 
   const [quizResult, setQuizResult] = useState(null); // { engine, provider, modelUsed, questions }
   const [answersMap, setAnswersMap] = useState({}); // { [qId]: selectedIdx }
@@ -76,12 +81,14 @@ export default function NotesQuizPage() {
     }
 
     setGenerating(true);
+    setGenProgress(null);
     try {
       const result = await generateQuizFromNotes({
         noteText,
-        count: Number(questionCount) || 10,
+        count: questionCount === 'auto' ? 'auto' : Math.min(MAX_QUIZ_CAPACITY, Number(questionCount) || 30),
         subjectFocus: subjectFocus.trim(),
         difficulty,
+        onProgress: (p) => setGenProgress(p),
       });
       setQuizResult(result);
       setAnswersMap({});
@@ -89,6 +96,7 @@ export default function NotesQuizPage() {
       setErrorMsg(err.message || 'Failed to generate MCQs from notes.');
     } finally {
       setGenerating(false);
+      setGenProgress(null);
     }
   }
 
@@ -300,16 +308,25 @@ export default function NotesQuizPage() {
 
           <div className="admin-form-grid">
             <label className="admin-field">
-              <span>Questions to Generate</span>
+              <span>
+                Questions Capacity (Up to {MAX_QUIZ_CAPACITY})
+                {estimatedCapacity > 0 && ` • Possible: ~${estimatedCapacity}`}
+              </span>
               <select
                 className="filter-select"
                 value={questionCount}
-                onChange={(e) => setQuestionCount(Number(e.target.value))}
+                onChange={(e) => setQuestionCount(e.target.value === 'auto' ? 'auto' : Number(e.target.value))}
               >
-                <option value={5}>5 MCQs (Quick Revision)</option>
-                <option value={10}>10 MCQs (Standard Quiz)</option>
-                <option value={15}>15 MCQs (Deep Practice)</option>
-                <option value={20}>20 MCQs (Full Chapter Test)</option>
+                <option value={10}>10 MCQs (Quick Revision)</option>
+                <option value={20}>20 MCQs (Standard)</option>
+                <option value={30}>30 MCQs (Tier 1 • 30 Set)</option>
+                <option value={40}>40 MCQs (Tier 2 • 40 Set)</option>
+                <option value={50}>50 MCQs (Half-Century)</option>
+                <option value={75}>75 MCQs (Large Chapter)</option>
+                <option value={99}>99 MCQs (Max &lt; 100)</option>
+                <option value="auto">
+                  Auto-Detect from Notes ({estimatedCapacity > 0 ? `Up to ${estimatedCapacity}` : 'Depends on Notes < 100'})
+                </option>
               </select>
             </label>
 
@@ -352,7 +369,12 @@ export default function NotesQuizPage() {
               style={{ padding: '11px 22px', fontSize: '0.96rem' }}
             >
               {generating ? (
-                <><Loader2 size={17} className="spin-icon" /> Generating MCQs &amp; Explanations...</>
+                <>
+                  <Loader2 size={17} className="spin-icon" />{' '}
+                  {genProgress
+                    ? `Batch ${genProgress.batchIndex}/${genProgress.totalBatches} (${genProgress.collected}/${genProgress.target} MCQs)...`
+                    : 'Generating MCQs & Explanations...'}
+                </>
               ) : (
                 <><Sparkles size={17} /> Generate Quiz MCQs</>
               )}

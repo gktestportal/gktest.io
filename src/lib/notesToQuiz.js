@@ -189,7 +189,22 @@ function deterministicShuffleOptions(answer, distractors, seed) {
 /**
  * Deterministic Smart Note Extractor (runs locally in browser with 0 AI key required).
  */
-export function generateQuizFromNotesOffline(noteText = '', count = 10, subjectFocus = '') {
+export const MAX_QUIZ_CAPACITY = 99; // Strictly less than 100
+
+/**
+ * Estimates how many meaningful unique MCQs can be generated from the provided notes (< 100).
+ */
+export function estimatePossibleQuestionCount(noteText = '') {
+  const clean = String(noteText || '').trim();
+  if (!clean) return 10;
+  const sentences = splitSentences(clean);
+  const wordEstimate = Math.floor(clean.split(/\s+/).length / 22);
+  const rawEstimate = Math.max(sentences.length, wordEstimate);
+  return Math.min(MAX_QUIZ_CAPACITY, Math.max(5, rawEstimate));
+}
+
+export function generateQuizFromNotesOffline(noteText = '', count = 30, subjectFocus = '') {
+  const safeCap = Math.min(MAX_QUIZ_CAPACITY, Math.max(3, Number(count) || 30));
   const sentences = splitSentences(noteText);
   if (sentences.length === 0) {
     throw new Error('Not enough readable sentences found in the notes. Please upload text notes or paste at least 2-3 sentences.');
@@ -199,7 +214,7 @@ export function generateQuizFromNotesOffline(noteText = '', count = 10, subjectF
   const mcqs = [];
   const usedQuestions = new Set();
 
-  for (let i = 0; i < sentences.length && mcqs.length < count; i++) {
+  for (let i = 0; i < sentences.length && mcqs.length < safeCap; i++) {
     const sent = sentences[i];
     let qText = '';
     let answer = '';
@@ -237,14 +252,23 @@ export function generateQuizFromNotesOffline(noteText = '', count = 10, subjectF
 
     // Pattern 4: Clear entity subject ("Dr. Ambedkar ...", "The Finance Commission ...")
     if (!qText) {
-      const subjMatch = sent.match(/^((?:Dr\.\s*)?[A-Z][a-zA-Z\.]{2,}(?:\s+(?:of|and|[A-Z][a-zA-Z\.]{2,})){0,3})\s+(?:is|was|are|grants|guarantees|established|founded|introduced)\s+(.{10,150})/i);
+      const subjMatch = sent.match(/^((?:Dr\.\s*)?[A-Z][a-zA-Z\.]{2,}(?:\s+(?:of|and|[A-Z][a-zA-Z\.]{2,})){0,3})\s+(?:is|was|are|grants|guarantees|established|founded|introduced|discovered|invented|located)\s+(.{10,150})/i);
       if (subjMatch) {
         qText = `Which of the following matches this note: "______ ${subjMatch[2].replace(/\.$/, '').trim()}"?`;
         answer = subjMatch[1].trim();
       }
     }
 
-    // Pattern 5: Fallback meaningful capitalized key term blank
+    // Pattern 5: Glossary "Term: Definition" or "Term - Definition"
+    if (!qText) {
+      const defMatch = sent.match(/^([A-Z][A-Za-z0-9\s\(\)]{2,45}?)\s*(?:-|–|:)\s+(.{14,160})$/);
+      if (defMatch) {
+        qText = `Which term is described in your notes as: "${defMatch[2].replace(/\.$/, '').trim()}"?`;
+        answer = defMatch[1].trim();
+      }
+    }
+
+    // Pattern 6: Fallback meaningful capitalized key term blank
     if (!qText) {
       const keyEntity = pool.entities.find((e) => e.length >= 4 && sent.includes(e) && sent.indexOf(e) < sent.length - e.length);
       if (keyEntity) {
@@ -293,8 +317,17 @@ function safeParseJsonArray(rawText) {
   return Array.isArray(parsed) ? parsed : Array.isArray(parsed?.questions) ? parsed.questions : [];
 }
 
+function normalizeQuizStem(text = '') {
+  return String(text || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
 /**
  * Generates MCQs, correct answers, and explanations from extracted PDF/study notes.
+ * Supports 30, 40, or dynamic 'auto' capacity (< 100) using chunked batches of 15 MCQs per call.
  * Order:
  * 1) Server AI route (/api/ai/notes-to-quiz) using Cloudflare Workers env secrets
  * 2) Admin's locally saved AI provider key (if present in browser)
@@ -302,46 +335,101 @@ function safeParseJsonArray(rawText) {
  */
 export async function generateQuizFromNotes({
   noteText = '',
-  count = 10,
+  count = 30,
   subjectFocus = '',
   difficulty = 'Medium',
   preferredProvider = 'gemini',
+  onProgress,
 } = {}) {
   const trimmedNotes = String(noteText || '').trim();
   if (trimmedNotes.length < 40) {
     throw new Error('Please upload a PDF or paste at least 40 characters of study notes.');
   }
 
-  const safeCount = Math.min(20, Math.max(3, Number(count) || 10));
-  const clippedNotes = trimmedNotes.slice(0, 14000);
+  const isAuto = count === 'auto' || count === 'max';
+  const targetCount = isAuto
+    ? estimatePossibleQuestionCount(trimmedNotes)
+    : Math.min(MAX_QUIZ_CAPACITY, Math.max(3, Number(count) || 30));
 
-  // 1. Try Server AI Endpoint (/api/ai/notes-to-quiz)
-  if (typeof window !== 'undefined') {
-    try {
-      const res = await fetch('/api/ai/notes-to-quiz', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          noteText: clippedNotes,
-          count: safeCount,
-          subjectFocus,
-          difficulty,
-          provider: preferredProvider,
-        }),
-      });
-      const data = await res.json().catch(() => null);
-      if (res.ok && data?.ok && Array.isArray(data.questions) && data.questions.length > 0) {
-        return {
-          engine: 'ai',
-          provider: data.provider || preferredProvider,
-          modelUsed: data.modelUsed || '',
-          questions: data.questions,
-        };
-      }
-    } catch (_) {}
+  const clippedNotes = trimmedNotes.slice(0, 48000);
+  const CHUNK_TARGET = 15;
+  const totalBatches = Math.max(1, Math.ceil(targetCount / CHUNK_TARGET));
+
+  // Slice notes across batches so long PDFs cover every chapter instead of repeating page 1
+  function sliceNoteForBatch(bIdx) {
+    if (clippedNotes.length <= 12000 || totalBatches === 1) return clippedNotes;
+    const step = Math.ceil(clippedNotes.length / totalBatches);
+    const start = Math.max(0, bIdx * step - 400);
+    const end = Math.min(clippedNotes.length, start + step + 1200);
+    return clippedNotes.slice(start, end);
   }
 
-  // 2. Check Admin local AI config if present
+  const collected = [];
+  const seenStems = new Set();
+  let usedEngine = '';
+  let usedProvider = preferredProvider;
+  let usedModel = '';
+
+  const appendUnique = (items = []) => {
+    let added = 0;
+    for (const q of items) {
+      if (collected.length >= targetCount) break;
+      const stem = normalizeQuizStem(q.question);
+      if (!stem || seenStems.has(stem)) continue;
+      seenStems.add(stem);
+      collected.push({ ...q, id: `${q.id || 'note'}-${collected.length + 1}` });
+      added++;
+    }
+    return added;
+  };
+
+  // 1. Try Server AI Endpoint (/api/ai/notes-to-quiz) in clean chunked batches
+  if (typeof window !== 'undefined') {
+    let serverAvailable = true;
+    for (let b = 0; b < totalBatches && collected.length < targetCount && serverAvailable; b++) {
+      const remaining = targetCount - collected.length;
+      const batchCount = Math.min(CHUNK_TARGET, remaining);
+      if (onProgress) onProgress({ collected: collected.length, target: targetCount, batchIndex: b + 1, totalBatches });
+      try {
+        const recentStems = collected.slice(-25).map((q) => q.question.slice(0, 60));
+        const res = await fetch('/api/ai/notes-to-quiz', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            noteText: sliceNoteForBatch(b),
+            count: batchCount,
+            subjectFocus,
+            difficulty,
+            provider: preferredProvider,
+            avoidQuestions: recentStems,
+          }),
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data?.ok && Array.isArray(data.questions) && data.questions.length > 0) {
+          usedEngine = 'ai';
+          usedProvider = data.provider || preferredProvider;
+          usedModel = data.modelUsed || '';
+          const added = appendUnique(data.questions);
+          if (added === 0 && b > 0) break;
+        } else {
+          serverAvailable = false;
+        }
+      } catch (_) {
+        serverAvailable = false;
+      }
+    }
+    if (collected.length > 0 && usedEngine === 'ai') {
+      return {
+        engine: 'ai',
+        provider: usedProvider,
+        modelUsed: usedModel,
+        targetRequested: targetCount,
+        questions: collected,
+      };
+    }
+  }
+
+  // 2. Check Admin local AI config if present (also chunked in 15s up to < 100)
   if (typeof window !== 'undefined') {
     try {
       const rawCfg = window.localStorage.getItem('gk_india_academy_ai_keys_v1');
@@ -350,27 +438,32 @@ export async function generateQuizFromNotes({
         const configs = JSON.parse(rawCfg);
         for (const pid of [preferredProvider, 'gemini', 'groq', 'openai', 'openrouter']) {
           const cfg = configs?.[pid];
-          if (cfg?.apiKey?.trim()) {
-            const prompt = `Read these study notes carefully and generate ${safeCount} high-yield competitive exam MCQs with 4 options, exact correctIndex (0-3), and a clear 1-sentence explanation grounded ONLY in the notes.
-${subjectFocus ? `Focus/Topic: ${subjectFocus}\n` : ''}Difficulty: ${difficulty}
+          if (!cfg?.apiKey?.trim()) continue;
+          const candidates = buildCandidateModels(pid, cfg.availableModels || [], difficulty, cfg.model);
+          const modelToUse = candidates[0] || pickBestCostModel(pid, cfg.availableModels || [], difficulty);
+
+          for (let b = 0; b < totalBatches && collected.length < targetCount; b++) {
+            const batchCount = Math.min(CHUNK_TARGET, targetCount - collected.length);
+            if (onProgress) onProgress({ collected: collected.length, target: targetCount, batchIndex: b + 1, totalBatches });
+            const avoidList = collected.slice(-25).map((q) => q.question.slice(0, 60)).join('; ');
+            const prompt = `Read these study notes carefully and generate ${batchCount} high-yield competitive exam MCQs with 4 options, exact correctIndex (0-3), and a clear 1-sentence explanation grounded ONLY in the notes.
+${subjectFocus ? `Focus/Topic: ${subjectFocus}\n` : ''}Difficulty: ${difficulty}${avoidList ? `\nDO NOT repeat or paraphrase: ${avoidList}` : ''}
 Notes:
 """
-${clippedNotes}
+${sliceNoteForBatch(b)}
 """
 
 Return STRICT JSON array:
 [{"question":"...","options":["A","B","C","D"],"correctIndex":0,"explanation":"..."}]`;
-            const candidates = buildCandidateModels(pid, cfg.availableModels || [], difficulty, cfg.model);
-            const modelToUse = candidates[0] || pickBestCostModel(pid, cfg.availableModels || [], difficulty);
             const rawReply = await callProviderRaw(pid, cfg.apiKey, modelToUse, prompt, {
-              maxTokens: Math.max(1800, safeCount * 320),
+              maxTokens: Math.max(1800, batchCount * 320),
               expectJson: true,
             });
             const list = safeParseJsonArray(rawReply);
             const formatted = list
               .filter((q) => q && typeof q.question === 'string' && Array.isArray(q.options) && q.options.length === 4)
               .map((q, idx) => ({
-                id: `note-ai-${Date.now().toString(36)}-${idx + 1}`,
+                id: `note-ai-${Date.now().toString(36)}-${b}-${idx + 1}`,
                 mainCategory: subjectFocus || 'Notes Practice',
                 subCategory: 'PDF Notes Quiz',
                 subject: subjectFocus || 'Uploaded Notes',
@@ -382,26 +475,30 @@ Return STRICT JSON array:
                 source: 'notes-converter',
                 engine: 'ai',
               }));
-            if (formatted.length > 0) {
-              return {
-                engine: 'ai',
-                provider: pid,
-                modelUsed: modelToUse,
-                questions: formatted,
-              };
-            }
+            const added = appendUnique(formatted);
+            if (added === 0 && b > 0) break;
+          }
+          if (collected.length > 0) {
+            return {
+              engine: 'ai',
+              provider: pid,
+              modelUsed: modelToUse,
+              targetRequested: targetCount,
+              questions: collected,
+            };
           }
         }
       }
     } catch (_) {}
   }
 
-  // 3. Zero-key Smart Note Extractor Fallback
-  const offlineQuestions = generateQuizFromNotesOffline(trimmedNotes, safeCount, subjectFocus);
+  // 3. Zero-key Smart Note Extractor Fallback (naturally capped by note possibilities < 100)
+  const offlineQuestions = generateQuizFromNotesOffline(trimmedNotes, targetCount, subjectFocus);
   return {
     engine: 'offline',
     provider: 'smart-note-extractor',
     modelUsed: 'Built-in Extractor',
+    targetRequested: targetCount,
     questions: offlineQuestions,
   };
 }

@@ -174,6 +174,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
   // AI Quiz Generator state
   const [genSettings, setGenSettings] = useState(defaultGenSettings);
   const [generating, setGenerating] = useState(false);
+  const [genProgress, setGenProgress] = useState(null);
   const [genError, setGenError] = useState('');
   const [drafts, setDrafts] = useState([]);
   const [selectedDraftIds, setSelectedDraftIds] = useState([]);
@@ -520,6 +521,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
         count: genSettings.genCount,
         customFocus: genSettings.genFocus,
         existingQuestions: [...drafts, ...allQuestions],
+        onProgress: (p) => setGenProgress(p),
       });
       setDrafts(items);
       setSelectedDraftIds(items.map((q) => q.tempId));
@@ -527,6 +529,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
       setGenError(err.message || 'Failed to generate MCQs.');
     } finally {
       setGenerating(false);
+      setGenProgress(null);
     }
   }
 
@@ -1495,16 +1498,21 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                     </label>
 
                     <label className="admin-field">
-                      <span>Questions Count</span>
+                      <span>Questions Count (Up to 99)</span>
                       <select
                         className="filter-select"
                         value={genSettings.genCount}
                         onChange={(e) => updateGenSettings({ genCount: Number(e.target.value) })}
                       >
-                        <option value={3}>3 MCQs</option>
                         <option value={5}>5 MCQs (Default)</option>
-                        <option value={8}>8 MCQs</option>
                         <option value={10}>10 MCQs</option>
+                        <option value={15}>15 MCQs</option>
+                        <option value={20}>20 MCQs</option>
+                        <option value={30}>30 MCQs (Tier 1 • 30)</option>
+                        <option value={40}>40 MCQs (Tier 2 • 40)</option>
+                        <option value={50}>50 MCQs</option>
+                        <option value={75}>75 MCQs</option>
+                        <option value={99}>99 MCQs (Max &lt; 100)</option>
                       </select>
                     </label>
 
@@ -1529,7 +1537,10 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                     <button type="submit" className="btn btn-primary" disabled={generating}>
                       {generating ? (
                         <>
-                          <Loader2 size={16} className="spin-icon" /> Generating...
+                          <Loader2 size={16} className="spin-icon" />{' '}
+                          {genProgress
+                            ? `Batch ${genProgress.batchIndex}/${genProgress.totalBatches} (${genProgress.collected}/${genProgress.target})...`
+                            : 'Generating...'}
                         </>
                       ) : (
                         <>
