@@ -313,17 +313,36 @@ export default function Navbar() {
         </div>
 
         {menuOpen && (
-          <div
-            className="mobile-drawer"
-            style={{
-              background: '#ffffff',
-              borderTop: '1px solid #e2e8f0',
-              padding: '12px 20px 16px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 10,
-            }}
-          >
+          <div className="mobile-drawer">
+            {/* Compact Mobile HUD + Subscribe strip (keeps top header clean on small phones) */}
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, paddingBottom: 10, borderBottom: '1px solid var(--border)' }}>
+              <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                <Link href="/levels/" className="hud-pill level" onClick={() => setMenuOpen(false)}>
+                  <Trophy size={13} color="#fbbf24" />
+                  <span>Lv.{levelInfo.current.level}</span>
+                </Link>
+                <span className="hud-pill points">
+                  <Zap size={13} />
+                  <span>{points} pts</span>
+                </span>
+                <span className="hud-pill streak">
+                  <Flame size={13} />
+                  <span>{streak}</span>
+                </span>
+              </div>
+              <button
+                type="button"
+                className="subscribe-nav-btn"
+                onClick={() => {
+                  setMenuOpen(false);
+                  setSubMsg(null);
+                  setSubOpen(true);
+                }}
+              >
+                <Bell size={13} />
+                <span>Subscribe</span>
+              </button>
+            </div>
             {navItems.map((item) => {
               if (Array.isArray(item.children) && item.children.length > 0) {
                 return (
@@ -394,11 +413,12 @@ export default function Navbar() {
                   handleSearchNavigate(`/practice/?search=${encodeURIComponent(globalQuery.trim())}#quiz-arena`);
                 }
               }}
-              style={{ display: 'flex', gap: 8, marginBottom: 16 }}
+              style={{ display: 'flex', gap: 8, marginBottom: 16, flexWrap: 'wrap' }}
             >
               <input
                 type="text"
                 className="filter-input"
+                style={{ flex: '1 1 200px' }}
                 placeholder="Search Current Affairs, Literature, Odia, Physics, MCQs..."
                 value={globalQuery}
                 onChange={(e) => setGlobalQuery(e.target.value)}

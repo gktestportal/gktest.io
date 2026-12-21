@@ -18,6 +18,12 @@ const outfit = Outfit({
   variable: '--font-heading',
 });
 
+export const viewport = {
+  width: 'device-width',
+  initialScale: 1,
+  viewportFit: 'cover',
+};
+
 export const metadata = {
   metadataBase: new URL('https://gktest.io'),
   title: 'GKTest Academy (GK India Academy) — General Knowledge, Current Affairs & Government Exam Preparation',

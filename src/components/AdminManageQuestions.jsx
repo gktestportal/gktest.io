@@ -688,7 +688,7 @@ export default function AdminManageQuestions({ onOpenBulkImport, onOpenSingleAdd
                     flexWrap: 'wrap',
                   }}
                 >
-                  <div style={{ flex: '1 1 420px', minWidth: 0 }}>
+                  <div style={{ flex: '1 1 260px', minWidth: 0 }}>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 6, alignItems: 'center' }}>
                       <input
                         type="checkbox"

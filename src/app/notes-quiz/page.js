@@ -181,9 +181,9 @@ export default function NotesQuizPage() {
   }
 
   return (
-    <section style={{ padding: '16px 14px 48px', maxWidth: 980, margin: '0 auto' }}>
+    <section style={{ padding: '8px 4px 42px', maxWidth: 980, margin: '0 auto' }}>
       {/* HEADER */}
-      <div className="hero-banner" style={{ marginBottom: 20, padding: '24px 24px' }}>
+      <div className="hero-banner" style={{ marginBottom: 18 }}>
         <div className="hero-tag" style={{ marginBottom: 10 }}>
           PDF NOTES TO QUIZ CONVERTER
         </div>
@@ -463,7 +463,7 @@ export default function NotesQuizPage() {
 
                 <div className="options-grid">
                   {qItem.options.map((opt, optIdx) => {
-                    let cls = 'option-btn';
+                    let cls = 'opt-btn';
                     if (isAnswered) {
                       if (optIdx === qItem.correctIndex) cls += ' correct';
                       else if (optIdx === chosen) cls += ' wrong';
