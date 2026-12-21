@@ -889,12 +889,58 @@ html[data-theme='dark'] .cat-chip.active {
 .admin-sidebar {
   position: sticky;
   top: 90px;
+  max-height: calc(100vh - 108px);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.55) transparent;
   background: linear-gradient(180deg, #091a32 0%, #0f2744 100%);
   color: #ffffff;
   border-radius: 18px;
   padding: 20px 16px;
   border: 1px solid rgba(255, 255, 255, 0.12);
   box-shadow: 0 12px 30px rgba(9, 26, 50, 0.14);
+}
+
+.admin-sidebar::-webkit-scrollbar {
+  width: 6px;
+}
+
+.admin-sidebar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.admin-sidebar::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.45);
+  border-radius: 9999px;
+}
+
+.admin-main-scroll,
+.admin-scroll-panel {
+  max-height: calc(100vh - 120px);
+  overflow-y: scroll;
+  padding-right: 10px;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: #94a3b8 var(--surface-soft);
+}
+
+.admin-scroll-panel::-webkit-scrollbar {
+  width: 8px;
+}
+
+.admin-scroll-panel::-webkit-scrollbar-track {
+  background: var(--surface-soft);
+  border-radius: 9999px;
+}
+
+.admin-scroll-panel::-webkit-scrollbar-thumb {
+  background: #64748b;
+  border-radius: 9999px;
+  border: 2px solid var(--surface-soft);
+}
+
+.admin-scroll-panel::-webkit-scrollbar-thumb:hover {
+  background: #2563eb;
 }
 
 .admin-sidebar-head {
@@ -1163,6 +1209,14 @@ html[data-theme='dark'] .mobile-drawer {
   }
   .admin-sidebar {
     position: static;
+    max-height: none;
+    overflow-y: visible;
+  }
+  .admin-main-scroll,
+  .admin-scroll-panel {
+    max-height: none;
+    overflow-y: visible;
+    padding-right: 0;
   }
   .admin-sidebar.mobile-collapsed {
     display: none;

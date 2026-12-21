@@ -1108,7 +1108,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
           )}
 
           {/* MAIN WORKSPACE PANEL */}
-          <div className="admin-main">
+          <div className="admin-main admin-scroll-panel">
             {/* TAB 1: BASIC ADMIN DASHBOARD OVERVIEW */}
             {activeTab === 'overview' && (
               <>
