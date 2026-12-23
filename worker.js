@@ -1536,6 +1536,9 @@ export default {
 
     // 4E. AI Question Generation Proxy (Open Access via Server Env Keys)
     if (url.pathname === '/api/ai/generate' && request.method === 'POST') {
+      if (!isAdminAuthorized(request, env)) {
+        return jsonRes({ error: 'Unauthorized: Administrator access required to create or post site questions.' }, 401);
+      }
       const ctx = await resolveAccessContext(request, env);
       try {
         const body = await request.json();
@@ -1778,11 +1781,8 @@ Return STRICT JSON array with one entry per input item:
       }
     }
 
-    // 4E-3. Notes to Quiz Converter API (Admin-Only: PDF / Study Notes -> MCQs for Review)
+    // 4E-3. Notes to Quiz Converter API (Ephemeral quiz generation for Users & Admins — zero DB writes)
     if (url.pathname === '/api/ai/notes-to-quiz' && request.method === 'POST') {
-      if (!isAdminAuthorized(request, env)) {
-        return jsonRes({ error: 'Unauthorized: Administrator access required.' }, 401);
-      }
       const ctx = await resolveAccessContext(request, env);
       try {
         const body = await request.json();

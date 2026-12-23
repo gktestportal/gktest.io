@@ -383,8 +383,17 @@ export async function generateQuizFromNotes({
     return added;
   };
 
-  // 1. Try Server AI Endpoint (/api/ai/notes-to-quiz) in clean chunked batches
+  // 1. Try Server AI Endpoint (/api/ai/notes-to-quiz) in clean chunked batches (ephemeral quiz only)
   if (typeof window !== 'undefined') {
+    let isAdminSession = false;
+    try {
+      const rawSess = window.localStorage.getItem('gk_india_academy_admin_session_v1');
+      if (rawSess) {
+        const parsed = JSON.parse(rawSess);
+        isAdminSession = Boolean(parsed?.authed && parsed?.email === 'urmilasamal100@gmail.com');
+      }
+    } catch (_) {}
+
     let serverAvailable = true;
     for (let b = 0; b < totalBatches && collected.length < targetCount && serverAvailable; b++) {
       const remaining = targetCount - collected.length;
@@ -392,12 +401,13 @@ export async function generateQuizFromNotes({
       if (onProgress) onProgress({ collected: collected.length, target: targetCount, batchIndex: b + 1, totalBatches });
       try {
         const recentStems = collected.slice(-25).map((q) => q.question.slice(0, 60));
+        const headers = { 'Content-Type': 'application/json' };
+        if (isAdminSession) {
+          headers['X-Admin-Auth'] = 'gktest-admin-urmilasamal100@gmail.com';
+        }
         const res = await fetch('/api/ai/notes-to-quiz', {
           method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'X-Admin-Auth': 'gktest-admin-urmilasamal100@gmail.com',
-          },
+          headers,
           body: JSON.stringify({
             noteText: sliceNoteForBatch(b),
             count: batchCount,

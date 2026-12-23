@@ -412,15 +412,14 @@ export function QuizProvider({ children }) {
   }
 
   function addCustomQuestionsBatch(questions) {
-    if (!isPrivilegedRole(getCurrentUserRole()) && !accessContext.isPremium) return [];
-    const isAdmin = isPrivilegedRole(getCurrentUserRole());
+    if (!isPrivilegedRole(getCurrentUserRole())) return [];
     const now = Date.now();
     const stamped = questions.map((q, idx) => {
       const { tempId, ...rest } = q;
       return {
         ...rest,
         accessTier: normalizeAccessTier(rest.accessTier),
-        approvalStatus: rest.approvalStatus || (isAdmin ? 'approved' : 'pending'),
+        approvalStatus: rest.approvalStatus || 'approved',
         source: rest.source || 'ai',
         createdAt: new Date().toISOString(),
         id: rest.id || `ai-${now.toString(36)}-${idx}`,
@@ -430,13 +429,11 @@ export function QuizProvider({ children }) {
       ...prev,
       customQuestions: [...stamped, ...prev.customQuestions],
     }));
-    if (isAdmin) {
-      fetch('/api/questions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Admin-Auth': ADMIN_AUTH_HEADER },
-        body: JSON.stringify({ questions: stamped }),
-      }).catch(() => {});
-    }
+    fetch('/api/questions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Admin-Auth': ADMIN_AUTH_HEADER },
+      body: JSON.stringify({ questions: stamped }),
+    }).catch(() => {});
     return stamped;
   }
 
