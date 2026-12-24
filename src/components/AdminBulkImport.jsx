@@ -13,8 +13,10 @@ import {
   History,
   Layers,
   Loader2,
+  Pencil,
   Play,
   RefreshCw,
+  RotateCcw,
   Save,
   ShieldCheck,
   Sparkles,
@@ -32,9 +34,11 @@ import {
 import {
   applyGrammarFixToItem,
   evaluateBatchQuality,
+  restoreOriginalItem,
   summarizeBatchQuality,
 } from '@/lib/questionQualityCheck';
 import { verifyQuestionsWithAI } from '@/lib/aiProviders';
+import { DIFFICULTY_LEVELS } from '@/data/questions';
 import {
   INDIAN_EXAMS,
   INDIAN_STATES,
@@ -66,10 +70,12 @@ export default function AdminBulkImport({ onOpenManageAll }) {
   const [selectedMultiTopics, setSelectedMultiTopics] = useState([]);
   const [selectedState, setSelectedState] = useState(INDIAN_STATES[0]);
   const [selectedExam, setSelectedExam] = useState(EXAM_CHOICES[0]);
+  const [selectedDifficulty, setSelectedDifficulty] = useState('Medium');
 
   const [rawInput, setRawInput] = useState('');
   const [parsedItems, setParsedItems] = useState([]);
-  const [previewFilter, setPreviewFilter] = useState('all'); // 'all' | 'valid' | 'review' | 'dupes' | 'noexp'
+  const [editingCards, setEditingCards] = useState({});
+  const [previewFilter, setPreviewFilter] = useState('all'); // 'all' | 'green' | 'yellow' | 'red' | 'approved' | 'grammar' | 'dupes'
   const [pageIndex, setPageIndex] = useState(0);
 
   const [isParsing, setIsParsing] = useState(false);
@@ -101,15 +107,20 @@ export default function AdminBulkImport({ onOpenManageAll }) {
 
   const filteredPreview = useMemo(() => {
     return parsedItems.filter((item) => {
-      if (previewFilter === 'valid') return item.status === 'valid';
-      if (previewFilter === 'clean') return item.cleanForAutoPost;
-      if (previewFilter === 'review') return item.status === 'needs_review';
+      if (previewFilter === 'green' || previewFilter === 'valid' || previewFilter === 'clean') {
+        return item.validationLevel === 'green';
+      }
+      if (previewFilter === 'yellow' || previewFilter === 'review') {
+        return item.validationLevel === 'yellow';
+      }
+      if (previewFilter === 'red') {
+        return item.validationLevel === 'red';
+      }
+      if (previewFilter === 'approved') {
+        return Boolean(item.approved) && item.validationLevel !== 'red';
+      }
       if (previewFilter === 'dupes') return Boolean(item.duplicateType);
       if (previewFilter === 'grammar') return item.grammarCheck?.status && item.grammarCheck.status !== 'pass';
-      if (previewFilter === 'accuracy') {
-        return item.accuracyCheck?.status === 'fail' || item.accuracyCheck?.status === 'warning' || item.aiCheck?.status === 'fail';
-      }
-      if (previewFilter === 'noexp') return item.missingExplanation;
       return true;
     });
   }, [parsedItems, previewFilter]);
@@ -145,7 +156,16 @@ export default function AdminBulkImport({ onOpenManageAll }) {
     setTimeout(() => {
       try {
         const { items } = parseBulkQuestions(rawInput, allAdminQuestions);
-        const evaluated = evaluateBatchQuality(items);
+        let working = items;
+        if (autoFixGrammarOnBulk) {
+          working = working.map((it) => revalidateParsedItem(applyGrammarFixToItem(it)));
+        }
+        working = detectBatchDuplicates(working, allAdminQuestions);
+        const evaluated = evaluateBatchQuality(working).map((it) => ({
+          ...it,
+          approved: it.validationLevel === 'green',
+          selected: it.validationLevel === 'green',
+        }));
         setParsedItems(evaluated);
         setPreviewFilter('all');
         setPageIndex(0);
@@ -156,6 +176,66 @@ export default function AdminBulkImport({ onOpenManageAll }) {
         setIsParsing(false);
       }
     }, 20);
+  }
+
+  async function handleAiAssistFormat() {
+    if (!rawInput.trim()) {
+      setStatusError('Please paste raw questions first before running AI Smart Format.');
+      return;
+    }
+    setStatusError('');
+    setAiVerifying(true);
+    try {
+      const res = await fetch('/api/ai/format-bulk', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Admin-Auth': 'gktest-admin-urmilasamal100@gmail.com',
+        },
+        body: JSON.stringify({ rawText: rawInput }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok || !Array.isArray(data.items) || data.items.length === 0) {
+        setAutoCheckBanner('Server AI formatting unavailable — formatted deterministically with local engine (raw text preserved).');
+        handleParseQuestions();
+        return;
+      }
+      const mapped = data.items.map((q, idx) =>
+        revalidateParsedItem({
+          tempId: `bulk-ai-${Date.now().toString(36)}-${idx}`,
+          orderIndex: idx + 1,
+          question: q.question || '',
+          options: [0, 1, 2, 3].map((i) => q.options?.[i] || ''),
+          correctIndex: q.correctIndex === 0 || q.correctIndex === 1 || q.correctIndex === 2 || q.correctIndex === 3 ? Number(q.correctIndex) : null,
+          rawAnswer: q.correctIndex !== null && q.correctIndex !== undefined ? ['A', 'B', 'C', 'D'][Number(q.correctIndex)] || '' : '',
+          explanation: q.explanation || '',
+          rawBlockText: q.question || '',
+          originalSnapshot: {
+            question: q.question || '',
+            options: [0, 1, 2, 3].map((i) => q.options?.[i] || ''),
+            correctIndex: q.correctIndex ?? null,
+            rawAnswer: '',
+            explanation: q.explanation || '',
+          },
+          grammarApplied: true,
+          approved: false,
+          selected: false,
+        })
+      );
+      const evaluated = evaluateBatchQuality(detectBatchDuplicates(mapped, allAdminQuestions)).map((it) => ({
+        ...it,
+        approved: it.validationLevel === 'green',
+        selected: it.validationLevel === 'green',
+      }));
+      setParsedItems(evaluated);
+      setSubView('preview');
+      setAutoCheckBanner(`AI Smart Format organized ${evaluated.length} question(s) via ${data.provider}.`);
+    } catch (_) {
+      setAutoCheckBanner('AI assist failed — raw input preserved. Using deterministic formatter.');
+      handleParseQuestions();
+    } finally {
+      setAiVerifying(false);
+    }
   }
 
   function applyAiVerificationResults(itemsList, aiResults = [], provider = 'ai') {
@@ -270,7 +350,7 @@ export default function AdminBulkImport({ onOpenManageAll }) {
       const catMeta = buildBatchCategoryMeta();
       const qStats = summarizeBatchQuality(evaluated);
       const { batchRecord, savedQuestions, failedQuestions } = await publishQuestionsInBatches({
-        questions: cleanReady,
+        questions: cleanReady.map((it) => ({ ...it, difficulty: it.difficulty || selectedDifficulty })),
         batchMeta: {
           ...catMeta,
           totalDetected: evaluated.length,
@@ -346,13 +426,48 @@ export default function AdminBulkImport({ onOpenManageAll }) {
     );
   }
 
+  function handleReformatInPreview() {
+    setParsedItems((prev) => {
+      const updated = prev.map((it) => revalidateParsedItem(it));
+      return evaluateBatchQuality(detectBatchDuplicates(updated, allAdminQuestions));
+    });
+    setAutoCheckBanner('Formatted and re-organized all preview questions.');
+  }
+
+  function handleValidateAll() {
+    setParsedItems((prev) => {
+      const updated = prev.map((it) => revalidateParsedItem(it));
+      return evaluateBatchQuality(detectBatchDuplicates(updated, allAdminQuestions));
+    });
+    setAutoCheckBanner('Validated all questions (GREEN = Structure Valid, YELLOW = Review, RED = Missing Required Fields).');
+  }
+
+  function handleApproveAllValid() {
+    let approvedNow = 0;
+    setParsedItems((prev) => {
+      const evaluated = evaluateBatchQuality(detectBatchDuplicates(prev.map(revalidateParsedItem), allAdminQuestions));
+      return evaluated.map((it) => {
+        if (it.validationLevel === 'green') {
+          approvedNow++;
+          return { ...it, approved: true, selected: true };
+        }
+        return it;
+      });
+    });
+    setAutoCheckBanner(`Approved ${approvedNow} valid (GREEN) question(s) — ready to publish!`);
+  }
+
+  function handleRestoreOriginal(tempId) {
+    updateItemAndRedetect(tempId, (cur) => restoreOriginalItem(cur));
+  }
+
   function handleApproveNeedsReview(tempId) {
     updateItemAndRedetect(tempId, (it) => {
       const revalidated = revalidateParsedItem(it);
       if (revalidated.status !== 'valid') {
-        return it; // still missing options or answer — inline message explains why
+        return it; // still missing required 4 options or answer
       }
-      return { ...revalidated, selected: true };
+      return { ...revalidated, approved: true, selected: true };
     });
   }
 
@@ -451,9 +566,13 @@ export default function AdminBulkImport({ onOpenManageAll }) {
     setPublishProgress({ chunkIndex: 0, totalChunks: 1, processed: 0, total: targetItems.length });
 
     const catMeta = buildBatchCategoryMeta();
+    const stampedTargets = targetItems.map((it) => ({
+      ...it,
+      difficulty: it.difficulty || selectedDifficulty,
+    }));
     try {
       const { batchRecord, savedQuestions, failedQuestions } = await publishQuestionsInBatches({
-        questions: targetItems,
+        questions: stampedTargets,
         batchMeta: {
           ...catMeta,
           totalDetected: batchStats.total,
@@ -697,6 +816,19 @@ export default function AdminBulkImport({ onOpenManageAll }) {
                     </select>
                   </label>
                 )}
+
+                <label className="admin-field">
+                  <span>Difficulty</span>
+                  <select
+                    className="filter-select"
+                    value={selectedDifficulty}
+                    onChange={(e) => setSelectedDifficulty(e.target.value)}
+                  >
+                    {DIFFICULTY_LEVELS.map((d) => (
+                      <option key={d} value={d}>{d}</option>
+                    ))}
+                  </select>
+                </label>
               </div>
 
               {/* OPTIONAL BATCH TITLE & MULTI-TOPIC TAGS (COLLAPSIBLE TO KEEP UI CLEAN) */}
@@ -742,10 +874,15 @@ export default function AdminBulkImport({ onOpenManageAll }) {
 
             {/* LARGE QUESTION PASTE EDITOR */}
             <div>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
-                <label htmlFor="bulk-paste-area" style={{ fontSize: '0.88rem', fontWeight: 800, color: '#0f2744' }}>
-                  Paste Questions (ChatGPT, Gemini, PDF, Word — A/B/C/D or 1/2/3/4 formats)
-                </label>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+                <div>
+                  <label htmlFor="bulk-paste-area" style={{ fontSize: '1.05rem', fontWeight: 800, color: '#0f2744', display: 'block' }}>
+                    Paste Your Questions Here
+                  </label>
+                  <p style={{ margin: '2px 0 0', fontSize: '0.82rem', color: '#475569' }}>
+                    Paste multiple-choice questions in any basic format. The system will automatically organize questions, options, answers and explanations.
+                  </p>
+                </div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   <button
                     type="button"
@@ -779,7 +916,7 @@ export default function AdminBulkImport({ onOpenManageAll }) {
                   padding: 14,
                   resize: 'vertical',
                 }}
-                placeholder={`Paste 10, 50, 100, or 500+ questions here from ChatGPT, Gemini, PDFs, or Word...\n\nExample:\n1. What is the capital of India?\nA. Mumbai   B. New Delhi   C. Kolkata   D. Chennai\nAnswer: B\nExplanation: New Delhi is the capital of India.`}
+                placeholder={`Paste 10, 50, 100, or 500+ questions here in any format...\n\nExample:\nQ1. What is the capital of India?\nA. New Delhi\nB. Mumbai\nC. Kolkata\nD. Chennai\nAnswer: A\nExplanation: New Delhi is the capital of India. (Optional)`}
                 value={rawInput}
                 onChange={(e) => setRawInput(e.target.value)}
               />
@@ -805,7 +942,7 @@ export default function AdminBulkImport({ onOpenManageAll }) {
                       checked={autoFixGrammarOnBulk}
                       onChange={(e) => setAutoFixGrammarOnBulk(e.target.checked)}
                     />
-                    Auto-Fix Grammar (typos, punctuation, casing)
+                    Auto-Correct Grammar &amp; Spelling
                   </label>
                   <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontWeight: 700 }}>
                     <input
@@ -813,11 +950,11 @@ export default function AdminBulkImport({ onOpenManageAll }) {
                       checked={useAiVerifyOnAutoPost}
                       onChange={(e) => setUseAiVerifyOnAutoPost(e.target.checked)}
                     />
-                    Run AI Fact &amp; Grammar Verification (if AI key configured)
+                    Run AI Answer Verification (if AI key configured)
                   </label>
                 </div>
                 <span style={{ fontSize: '0.76rem', color: '#64748b' }}>
-                  Checks: <strong>Grammar</strong> • <strong>Answer Accuracy</strong> • <strong>Duplicate Bank Match</strong>
+                  Explanation is optional &bull; Keeps category selections
                 </span>
               </div>
 
@@ -829,10 +966,27 @@ export default function AdminBulkImport({ onOpenManageAll }) {
 
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginTop: 10 }}>
                 <span style={{ fontSize: '0.78rem', color: '#64748b' }}>
-                  Characters: <strong>{rawInput.length.toLocaleString()}</strong> &bull; Lines: <strong>{rawInput ? rawInput.split(/\r?\n/).length : 0}</strong> &bull; Auto-check holds duplicates &amp; wrong keys cleanly.
+                  Characters: <strong>{rawInput.length.toLocaleString()}</strong> &bull; Lines: <strong>{rawInput ? rawInput.split(/\r?\n/).length : 0}</strong>
                 </span>
 
                 <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="btn btn-primary"
+                    onClick={handleParseQuestions}
+                    disabled={isParsing || !rawInput.trim()}
+                  >
+                    {isParsing ? <><Loader2 size={16} className="spin-icon" /> Formatting...</> : <><Play size={16} /> Format All Questions</>}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={handleAiAssistFormat}
+                    disabled={isParsing || aiVerifying || !rawInput.trim()}
+                    title="Use server AI for unstructured raw pastes (falls back cleanly if not configured)"
+                  >
+                    {aiVerifying ? <><Loader2 size={15} className="spin-icon" /> AI Formatting...</> : <><Bot size={15} /> AI Assist Format</>}
+                  </button>
                   <button
                     type="button"
                     className="btn btn-primary"
@@ -840,19 +994,11 @@ export default function AdminBulkImport({ onOpenManageAll }) {
                     onClick={handleAutoCheckAndPost}
                     disabled={isParsing || isPublishing || aiVerifying || !rawInput.trim()}
                   >
-                    {isPublishing || aiVerifying ? (
+                    {isPublishing ? (
                       <><Loader2 size={16} className="spin-icon" /> Checking &amp; Posting...</>
                     ) : (
                       <><ShieldCheck size={16} /> Auto Check &amp; Post Questions</>
                     )}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={handleParseQuestions}
-                    disabled={isParsing || !rawInput.trim()}
-                  >
-                    {isParsing ? <><Loader2 size={16} className="spin-icon" /> Parsing...</> : <><Play size={16} /> Parse Questions</>}
                   </button>
                   {parsedItems.length > 0 && (
                     <button
@@ -860,7 +1006,7 @@ export default function AdminBulkImport({ onOpenManageAll }) {
                       className="btn btn-gold"
                       onClick={() => setSubView('preview')}
                     >
-                      <CopyCheck size={16} /> Preview Questions ({parsedItems.length})
+                      <CopyCheck size={16} /> Preview ({parsedItems.length})
                     </button>
                   )}
                 </div>
@@ -873,31 +1019,31 @@ export default function AdminBulkImport({ onOpenManageAll }) {
       {/* VIEW 2: PARSED QUESTION PREVIEW, STATS, EDITING & BULK PUBLISHING */}
       {subView === 'preview' && (
         <div style={{ display: 'grid', gap: 18 }}>
-          {/* QUALITY SUMMARY KPI GRID (6 CLEAN CARDS) */}
+          {/* SUMMARY KPI GRID: TOTAL / FORMATTED (GREEN) / CORRECTED / REVIEW (YELLOW) / INVALID (RED) / APPROVED */}
           <div className="admin-kpi-grid" style={{ marginBottom: 0 }}>
             <div className="admin-kpi-card">
-              <div className="admin-kpi-lbl">Detected</div>
+              <div className="admin-kpi-lbl">Total Detected</div>
               <div className="admin-kpi-val">{batchStats.total}</div>
             </div>
-            <div className="admin-kpi-card" style={{ borderTop: '3px solid #059669' }}>
-              <div className="admin-kpi-lbl">Clean Auto-Post Ready</div>
-              <div className="admin-kpi-val" style={{ color: '#059669' }}>{qualityStats.autoPostReady}</div>
+            <div className="admin-kpi-card" style={{ borderTop: '3px solid #10b981' }}>
+              <div className="admin-kpi-lbl">Valid (GREEN)</div>
+              <div className="admin-kpi-val" style={{ color: '#059669' }}>{qualityStats.greenCount}</div>
+            </div>
+            <div className="admin-kpi-card" style={{ borderTop: '3px solid #2563eb' }}>
+              <div className="admin-kpi-lbl">Corrected</div>
+              <div className="admin-kpi-val" style={{ color: '#1d4ed8' }}>{qualityStats.correctedCount}</div>
             </div>
             <div className="admin-kpi-card" style={{ borderTop: '3px solid #f59e0b' }}>
-              <div className="admin-kpi-lbl">Needs Review</div>
-              <div className="admin-kpi-val" style={{ color: '#d97706' }}>{batchStats.needsReview}</div>
-            </div>
-            <div className="admin-kpi-card" style={{ borderTop: '3px solid #f59e0b' }}>
-              <div className="admin-kpi-lbl">Grammar Issues</div>
-              <div className="admin-kpi-val" style={{ color: '#b45309' }}>{qualityStats.grammarIssues}</div>
+              <div className="admin-kpi-lbl">Review (YELLOW)</div>
+              <div className="admin-kpi-val" style={{ color: '#d97706' }}>{qualityStats.yellowCount}</div>
             </div>
             <div className="admin-kpi-card" style={{ borderTop: '3px solid #dc2626' }}>
-              <div className="admin-kpi-lbl">Answer Alerts</div>
-              <div className="admin-kpi-val" style={{ color: '#b91c1c' }}>{qualityStats.accuracyIssues}</div>
+              <div className="admin-kpi-lbl">Invalid (RED)</div>
+              <div className="admin-kpi-val" style={{ color: '#b91c1c' }}>{qualityStats.redCount}</div>
             </div>
-            <div className="admin-kpi-card" style={{ borderTop: '3px solid #ef4444' }}>
-              <div className="admin-kpi-lbl">Duplicates</div>
-              <div className="admin-kpi-val" style={{ color: '#dc2626' }}>{batchStats.duplicates}</div>
+            <div className="admin-kpi-card" style={{ borderTop: '3px solid #059669' }}>
+              <div className="admin-kpi-lbl">Approved</div>
+              <div className="admin-kpi-val" style={{ color: '#059669' }}>{qualityStats.approvedCount}</div>
             </div>
           </div>
 
@@ -907,40 +1053,37 @@ export default function AdminBulkImport({ onOpenManageAll }) {
             </div>
           )}
 
-          {/* PUBLISHING ACTION BAR */}
+          {/* GLOBAL FORMAT, GRAMMAR, VALIDATION & PUBLISHING TOOLBAR */}
           <div className="quiz-card" style={{ display: 'grid', gap: 14 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  onClick={() => setSubView('editor')}
-                >
-                  <ArrowLeft size={15} /> Back to Paste Editor
+                <button type="button" className="btn btn-secondary" onClick={() => setSubView('editor')}>
+                  <ArrowLeft size={15} /> Back to Editor
+                </button>
+                <button type="button" className="btn btn-secondary" onClick={handleReformatInPreview}>
+                  <RefreshCw size={14} /> Format All Questions
+                </button>
+                <button type="button" className="btn btn-secondary" onClick={handleAutoFixAllGrammar}>
+                  <Sparkles size={14} /> Correct Grammar ({qualityStats.grammarFixable})
+                </button>
+                <button type="button" className="btn btn-secondary" onClick={handleValidateAll}>
+                  <CheckCircle2 size={14} /> Validate All
                 </button>
                 <button
                   type="button"
                   className="btn btn-secondary"
-                  onClick={() => handleSelectAllValid(true)}
+                  style={{ color: '#059669', borderColor: '#6ee7b7' }}
+                  onClick={handleApproveAllValid}
                 >
-                  Select All Valid ({batchStats.valid})
+                  <ShieldCheck size={14} /> Approve Valid Questions ({qualityStats.greenCount})
                 </button>
-                {qualityStats.grammarFixable > 0 && (
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={handleAutoFixAllGrammar}
-                  >
-                    <Sparkles size={14} /> Auto-Fix All Grammar ({qualityStats.grammarFixable})
-                  </button>
-                )}
                 <button
                   type="button"
                   className="btn btn-secondary"
                   disabled={aiVerifying || parsedItems.length === 0}
                   onClick={handleRunBatchAiCheck}
                 >
-                  {aiVerifying ? <><Loader2 size={14} className="spin-icon" /> AI Checking...</> : <><Bot size={14} /> AI Fact &amp; Grammar Check</>}
+                  {aiVerifying ? <><Loader2 size={14} className="spin-icon" /> AI Checking...</> : <><Bot size={14} /> AI Fact Check</>}
                 </button>
               </div>
 
@@ -949,15 +1092,15 @@ export default function AdminBulkImport({ onOpenManageAll }) {
                   type="button"
                   className="btn btn-primary"
                   style={{ background: '#059669' }}
-                  disabled={isPublishing || qualityStats.autoPostReady === 0}
+                  disabled={isPublishing || qualityStats.approvedCount === 0}
                   onClick={() =>
                     runPublishAction({
-                      targetItems: parsedItems.filter((it) => it.cleanForAutoPost),
+                      targetItems: parsedItems.filter((it) => it.approved && it.validationLevel !== 'red' && it.status === 'valid'),
                       mode: 'publish',
                     })
                   }
                 >
-                  <ShieldCheck size={15} /> Auto-Post Clean ({qualityStats.autoPostReady})
+                  <Upload size={15} /> Publish Approved Questions ({qualityStats.approvedCount})
                 </button>
                 <button
                   type="button"
@@ -1016,11 +1159,11 @@ export default function AdminBulkImport({ onOpenManageAll }) {
             <div className="category-ribbon" style={{ marginBottom: 0 }}>
               {[
                 { id: 'all', label: `All (${parsedItems.length})` },
-                { id: 'clean', label: `Clean Auto-Post Ready (${qualityStats.autoPostReady})` },
-                { id: 'valid', label: `Valid (${batchStats.valid})` },
-                { id: 'grammar', label: `Grammar Issues (${qualityStats.grammarIssues})` },
-                { id: 'accuracy', label: `Answer Accuracy Risk (${qualityStats.accuracyIssues})` },
-                { id: 'review', label: `Needs Review (${batchStats.needsReview})` },
+                { id: 'green', label: `GREEN Valid (${qualityStats.greenCount})` },
+                { id: 'approved', label: `Approved (${qualityStats.approvedCount})` },
+                { id: 'yellow', label: `YELLOW Review (${qualityStats.yellowCount})` },
+                { id: 'red', label: `RED Invalid (${qualityStats.redCount})` },
+                { id: 'grammar', label: `Grammar Fixes (${qualityStats.grammarIssues})` },
                 { id: 'dupes', label: `Duplicates (${batchStats.duplicates})` },
               ].map((f) => (
                 <button
@@ -1046,15 +1189,16 @@ export default function AdminBulkImport({ onOpenManageAll }) {
           ) : (
             <div style={{ display: 'grid', gap: 14 }}>
               {visibleCards.map((item) => {
-                const isReview = item.status === 'needs_review';
-                const hasDupe = Boolean(item.duplicateType);
+                const vLevel = item.validationLevel || (item.status === 'needs_review' ? 'red' : 'green');
+                const borderCol = vLevel === 'red' ? '#dc2626' : vLevel === 'yellow' ? '#f59e0b' : '#10b981';
+                const isCardEditing = Boolean(editingCards[item.tempId]) || vLevel !== 'green';
                 return (
                   <div
                     key={item.tempId}
                     className="quiz-card"
                     style={{
                       padding: 18,
-                      borderTop: `4px solid ${isReview ? '#f59e0b' : hasDupe ? '#ef4444' : '#10b981'}`,
+                      borderTop: `4px solid ${borderCol}`,
                       display: 'grid',
                       gap: 10,
                     }}
@@ -1069,16 +1213,38 @@ export default function AdminBulkImport({ onOpenManageAll }) {
                               updateItemAndRedetect(item.tempId, { selected: e.target.checked })
                             }
                           />
-                          <span>Q#{item.orderIndex}</span>
+                          <span>Q{item.orderIndex}.</span>
                         </label>
 
-                        {isReview ? (
+                        {/* STRUCTURAL VALIDATION STATUS (GREEN / YELLOW / RED) */}
+                        {vLevel === 'green' ? (
+                          <span className="q-pill" style={{ background: '#ecfdf5', color: '#065f46', border: '1px solid #6ee7b7' }}>
+                            GREEN &bull; Valid Structure
+                          </span>
+                        ) : vLevel === 'yellow' ? (
                           <span className="q-pill" style={{ background: '#fef3c7', color: '#92400e', border: '1px solid #fcd34d' }}>
-                            Needs Review: {item.issues.join(' • ')}
+                            YELLOW &bull; Manual Review
                           </span>
                         ) : (
-                          <span className="q-pill" style={{ background: '#ecfdf5', color: '#065f46', border: '1px solid #6ee7b7' }}>
-                            Valid Standard Format
+                          <span className="q-pill" style={{ background: '#fef2f2', color: '#991b1b', border: '1px solid #fca5a5' }}>
+                            RED &bull; {item.issues.join(' • ') || 'Missing Required Fields'}
+                          </span>
+                        )}
+
+                        {item.approved && vLevel !== 'red' && (
+                          <span className="q-pill" style={{ background: '#eff6ff', color: '#1d4ed8', border: '1px solid #93c5fd' }}>
+                            Approved
+                          </span>
+                        )}
+
+                        {/* SEPARATE GRAMMAR STATUS */}
+                        {item.grammarCheck && item.grammarCheck.status !== 'pass' ? (
+                          <span className="q-pill" style={{ background: '#fffbeb', color: '#92400e', border: '1px solid #fde68a' }}>
+                            Grammar: {item.grammarCheck.issues[0]}
+                          </span>
+                        ) : (
+                          <span className="q-pill" style={{ background: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0' }}>
+                            {item.grammarApplied ? 'Grammar Corrected' : 'Grammar Clean'}
                           </span>
                         )}
 
@@ -1086,102 +1252,56 @@ export default function AdminBulkImport({ onOpenManageAll }) {
                           <span className="q-pill" style={{ background: '#fef2f2', color: '#991b1b', border: '1px solid #fca5a5' }}>
                             <AlertTriangle size={12} style={{ verticalAlign: 'middle', marginRight: 4 }} />
                             {item.duplicateType === 'exact_db'
-                              ? 'Exact Duplicate in Database'
+                              ? 'Duplicate in DB'
                               : item.duplicateType === 'exact_batch'
-                              ? `Repeated in Batch (same as Q#${item.duplicateMatch?.orderIndex})`
-                              : `Potential Duplicate (${item.duplicateMatch?.similarity}% similar)`}
-                          </span>
-                        )}
-
-                        {item.grammarCheck && item.grammarCheck.status !== 'pass' ? (
-                          <span className="q-pill" style={{ background: '#fffbeb', color: '#92400e', border: '1px solid #fde68a' }}>
-                            Grammar: {item.grammarCheck.issues[0]}
-                          </span>
-                        ) : (
-                          <span className="q-pill" style={{ background: '#f0fdf4', color: '#166534', border: '1px solid #bbf7d0' }}>
-                            Grammar Clean
-                          </span>
-                        )}
-
-                        {item.accuracyCheck && (
-                          <span
-                            className="q-pill"
-                            style={{
-                              background:
-                                item.accuracyCheck.status === 'fail' || item.aiCheck?.status === 'fail'
-                                  ? '#fef2f2'
-                                  : item.accuracyCheck.status === 'warning'
-                                  ? '#fef3c7'
-                                  : '#eff6ff',
-                              color:
-                                item.accuracyCheck.status === 'fail' || item.aiCheck?.status === 'fail'
-                                  ? '#991b1b'
-                                  : item.accuracyCheck.status === 'warning'
-                                  ? '#92400e'
-                                  : '#1e40af',
-                              border: `1px solid ${
-                                item.accuracyCheck.status === 'fail' || item.aiCheck?.status === 'fail'
-                                  ? '#fca5a5'
-                                  : item.accuracyCheck.status === 'warning'
-                                  ? '#fcd34d'
-                                  : '#bfdbfe'
-                              }`,
-                            }}
-                          >
-                            {item.aiCheck?.status === 'fail'
-                              ? `AI Answer Alert: Suggested Option ${['A', 'B', 'C', 'D'][item.aiCheck.suggestedCorrectIndex ?? 0]}`
-                              : item.aiCheck?.status === 'pass'
-                              ? 'AI Fact Verified'
-                              : item.accuracyCheck.status === 'pass'
-                              ? 'Answer Aligned'
-                              : item.accuracyCheck.issues[0]}
+                              ? `Repeated (same as Q#${item.duplicateMatch?.orderIndex})`
+                              : `${item.duplicateMatch?.similarity}% Similar in DB`}
                           </span>
                         )}
                       </div>
 
-                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-                        {item.grammarCheck?.hasAutoFix && (
+                      {/* PER-CARD BUTTONS: Edit, Apply Correction, Restore Original, Approve, Remove */}
+                      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="btn btn-secondary"
+                          style={{ padding: '5px 10px', fontSize: '0.76rem' }}
+                          onClick={() =>
+                            setEditingCards((prev) => ({ ...prev, [item.tempId]: !isCardEditing }))
+                          }
+                        >
+                          <Pencil size={12} /> {isCardEditing ? 'Done Edit' : 'Edit'}
+                        </button>
+                        {(item.grammarCheck?.hasAutoFix || item.accuracyCheck?.suggestedCorrectIndex !== null) && (
                           <button
                             type="button"
                             className="btn btn-secondary"
-                            style={{ padding: '5px 10px', fontSize: '0.76rem' }}
+                            style={{ padding: '5px 10px', fontSize: '0.76rem', color: '#1d4ed8' }}
                             onClick={() =>
                               updateItemAndRedetect(item.tempId, (cur) => applyGrammarFixToItem(cur))
                             }
                           >
-                            <Sparkles size={13} /> Fix Grammar
+                            <Sparkles size={12} /> Apply Correction
                           </button>
                         )}
-                        {(() => {
-                          const sugIdx =
-                            item.aiCheck?.status === 'fail' && item.aiCheck?.suggestedCorrectIndex !== null
-                              ? item.aiCheck.suggestedCorrectIndex
-                              : item.accuracyCheck?.suggestedCorrectIndex;
-                          if (sugIdx === null || sugIdx === undefined || sugIdx === item.correctIndex) return null;
-                          return (
-                            <button
-                              type="button"
-                              className="btn btn-secondary"
-                              style={{ padding: '5px 10px', fontSize: '0.76rem', color: '#1d4ed8' }}
-                              onClick={() =>
-                                updateItemAndRedetect(item.tempId, {
-                                  correctIndex: sugIdx,
-                                  rawAnswer: ['A', 'B', 'C', 'D'][sugIdx],
-                                })
-                              }
-                            >
-                              Switch to Option {['A', 'B', 'C', 'D'][sugIdx]}
-                            </button>
-                          );
-                        })()}
-                        {isReview && item.correctIndex !== null && !item.missingOptions && (
+                        {item.originalSnapshot && (
+                          <button
+                            type="button"
+                            className="btn btn-secondary"
+                            style={{ padding: '5px 10px', fontSize: '0.76rem' }}
+                            onClick={() => handleRestoreOriginal(item.tempId)}
+                          >
+                            <RotateCcw size={12} /> Restore Original
+                          </button>
+                        )}
+                        {vLevel !== 'red' && (
                           <button
                             type="button"
                             className="btn btn-primary"
-                            style={{ padding: '5px 10px', fontSize: '0.76rem', background: '#059669' }}
+                            style={{ padding: '5px 10px', fontSize: '0.76rem', background: item.approved ? '#1d4ed8' : '#059669' }}
                             onClick={() => handleApproveNeedsReview(item.tempId)}
                           >
-                            Approve Question
+                            <CheckCircle2 size={12} /> {item.approved ? 'Approved' : 'Approve'}
                           </button>
                         )}
                         <button
@@ -1190,74 +1310,113 @@ export default function AdminBulkImport({ onOpenManageAll }) {
                           style={{ padding: '5px 10px', fontSize: '0.76rem', color: '#dc2626' }}
                           onClick={() => handleRemoveItem(item.tempId)}
                         >
-                          <Trash2 size={13} /> Remove
+                          <Trash2 size={12} /> Remove
                         </button>
                       </div>
                     </div>
 
-                    <label className="admin-field">
-                      <span>Question Text</span>
-                      <input
-                        className="filter-input"
-                        value={item.question}
-                        onChange={(e) =>
-                          updateItemAndRedetect(item.tempId, { question: e.target.value })
-                        }
-                      />
-                    </label>
-
-                    <div className="options-grid">
-                      {['A', 'B', 'C', 'D'].map((letter, idx) => (
-                        <label key={letter} className="admin-field">
-                          <span>Option {letter}</span>
+                    {isCardEditing ? (
+                      <>
+                        <label className="admin-field">
+                          <span>Question</span>
                           <input
                             className="filter-input"
-                            value={item.options[idx] || ''}
-                            placeholder={`Enter Option ${letter}...`}
-                            onChange={(e) => {
-                              const nextOpts = [...item.options];
-                              nextOpts[idx] = e.target.value;
-                              updateItemAndRedetect(item.tempId, { options: nextOpts });
-                            }}
+                            value={item.question}
+                            onChange={(e) =>
+                              updateItemAndRedetect(item.tempId, { question: e.target.value })
+                            }
                           />
                         </label>
-                      ))}
-                    </div>
 
-                    <div className="admin-form-grid">
-                      <label className="admin-field">
-                        <span>Correct Answer</span>
-                        <select
-                          className="filter-select"
-                          value={item.correctIndex === null ? '' : item.correctIndex}
-                          onChange={(e) => {
-                            const val = e.target.value === '' ? null : Number(e.target.value);
-                            updateItemAndRedetect(item.tempId, {
-                              correctIndex: val,
-                              rawAnswer: val !== null ? ['A', 'B', 'C', 'D'][val] : '',
-                            });
-                          }}
-                        >
-                          <option value="">-- Uncertain / Missing (Select A-D) --</option>
-                          <option value={0}>Option A</option>
-                          <option value={1}>Option B</option>
-                          <option value={2}>Option C</option>
-                          <option value={3}>Option D</option>
-                        </select>
-                      </label>
+                        <div className="options-grid">
+                          {['A', 'B', 'C', 'D'].map((letter, idx) => (
+                            <label key={letter} className="admin-field">
+                              <span>Option {letter}</span>
+                              <input
+                                className="filter-input"
+                                value={item.options[idx] || ''}
+                                placeholder={`Enter Option ${letter}...`}
+                                onChange={(e) => {
+                                  const nextOpts = [...item.options];
+                                  nextOpts[idx] = e.target.value;
+                                  updateItemAndRedetect(item.tempId, { options: nextOpts });
+                                }}
+                              />
+                            </label>
+                          ))}
+                        </div>
 
-                      <label className="admin-field" style={{ gridColumn: 'span 2' }}>
-                        <span>Explanation / Solution</span>
-                        <input
-                          className="filter-input"
-                          value={item.explanation}
-                          placeholder="Optional explanation (leave empty if none)"
-                          onChange={(e) =>
-                            updateItemAndRedetect(item.tempId, { explanation: e.target.value })
-                          }
-                        />
-                      </label>
-                    </div>
+                        <div className="admin-form-grid">
+                          <label className="admin-field">
+                            <span>Correct Answer</span>
+                            <select
+                              className="filter-select"
+                              value={item.correctIndex === null ? '' : item.correctIndex}
+                              onChange={(e) => {
+                                const val = e.target.value === '' ? null : Number(e.target.value);
+                                updateItemAndRedetect(item.tempId, {
+                                  correctIndex: val,
+                                  rawAnswer: val !== null ? ['A', 'B', 'C', 'D'][val] : '',
+                                });
+                              }}
+                            >
+                              <option value="">-- Missing / Select A-D --</option>
+                              <option value={0}>Option A</option>
+                              <option value={1}>Option B</option>
+                              <option value={2}>Option C</option>
+                              <option value={3}>Option D</option>
+                            </select>
+                          </label>
+
+                          <label className="admin-field" style={{ gridColumn: 'span 2' }}>
+                            <span>Explanation (optional)</span>
+                            <input
+                              className="filter-input"
+                              value={item.explanation}
+                              placeholder="Optional explanation"
+                              onChange={(e) =>
+                                updateItemAndRedetect(item.tempId, { explanation: e.target.value })
+                              }
+                            />
+                          </label>
+                        </div>
+                      </>
+                    ) : (
+                      <div style={{ display: 'grid', gap: 6, fontSize: '0.9rem' }}>
+                        <div style={{ fontWeight: 700, color: '#0f2744' }}>
+                          Q{item.orderIndex}. {item.question}
+                        </div>
+                        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(180px, 1fr))', gap: 6 }}>
+                          {['A', 'B', 'C', 'D'].map((letter, idx) => (
+                            <div
+                              key={letter}
+                              style={{
+                                padding: '6px 10px',
+                                borderRadius: 8,
+                                background: item.correctIndex === idx ? '#ecfdf5' : 'var(--surface-soft)',
+                                border: `1px solid ${item.correctIndex === idx ? '#6ee7b7' : 'var(--border)'}`,
+                                fontWeight: item.correctIndex === idx ? 700 : 500,
+                              }}
+                            >
+                              <strong>{letter}.</strong> {item.options[idx]}
+                            </div>
+                          ))}
+                        </div>
+                        <div style={{ fontSize: '0.82rem', color: '#475569' }}>
+                          <strong>Answer:</strong> {item.correctIndex !== null ? ['A', 'B', 'C', 'D'][item.correctIndex] : 'Missing'}
+                          {item.explanation ? ` • Explanation: ${item.explanation}` : ''}
+                        </div>
+                      </div>
+                    )}
+
+                    {item.rawBlockText && (
+                      <details style={{ fontSize: '0.76rem', color: '#64748b' }}>
+                        <summary style={{ cursor: 'pointer', fontWeight: 700 }}>Compare Original Input</summary>
+                        <pre style={{ marginTop: 6, padding: 8, borderRadius: 8, background: 'var(--surface-soft)', whiteSpace: 'pre-wrap', fontFamily: 'ui-monospace, monospace' }}>
+                          {item.rawBlockText}
+                        </pre>
+                      </details>
+                    )}
                   </div>
                 );
               })}

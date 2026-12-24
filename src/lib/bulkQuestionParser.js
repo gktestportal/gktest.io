@@ -26,8 +26,9 @@ const ANSWER_LINE_RE =
 const EXPLANATION_START_RE =
   /^\s*(?:explanation|solution|reason|sol|exp|hint|note|rationale)\s*[:\-–=]\s*(.*)\s*$/i;
 
-// Inline option splitters: matches A) / A. / (A) / [A] or (1)/(2)/(3)/(4) when preceded by whitespace or line start
-const OPTION_LINE_LETTER_RE = /^\s*(?:\(\s*([A-Da-d])\s*\)|\[\s*([A-Da-d])\s*\]|([A-Da-d])\s*[\)\.\:])\s*(.+?)\s*$/;
+// Option splitters: matches A) / A. / (A) / [A] / Option A: or 1. / (1) / [1]
+const OPTION_LINE_LETTER_RE =
+  /^\s*(?:option\s+([A-Da-d])\s*[:\.\)\-]|(?:\(\s*([A-Da-d])\s*\)|\[\s*([A-Da-d])\s*\]|([A-Da-d])\s*[\)\.\:]))\s*(.+?)\s*$/i;
 const OPTION_LINE_NUM_RE = /^\s*(?:\(\s*([1-4])\s*\)|\[\s*([1-4])\s*\]|([1-4])\s*[\)\.])\s*(.+?)\s*$/;
 const OPTION_LINE_ROMAN_RE = /^\s*(?:\(\s*(i|ii|iii|iv)\s*\)|(i|ii|iii|iv)\s*[\)\.])\s*(.+?)\s*$/i;
 
@@ -91,10 +92,32 @@ function cleanRawInputLines(rawText = '') {
     if (NOISE_LINE_PATTERNS.some((re) => re.test(trimmed))) {
       continue;
     }
-    // Strip trailing page tags stuck inline like "... Delhi Page 4"
-    const withoutInlinePage = trimmed.replace(/\s+(?:page\s+\d+(?:\s+of\s+\d+)?)\s*$/i, '').trim();
-    if (withoutInlinePage) {
-      cleaned.push(withoutInlinePage);
+    // Only split inline Answer / Explanation markers when line does NOT already start as an Explanation
+    let expanded = trimmed;
+    if (!EXPLANATION_START_RE.test(trimmed)) {
+      expanded = trimmed
+        .replace(
+          /\s+(?=(?:correct\s+answer|correct\s+option|right\s+answer|answer\s+key|answer|ans)\s*(?:is)?\s*[:\-–=])/gi,
+          '\n'
+        )
+        .replace(/\s+(?=(?:explanation|solution|reason)\s*[:\-–=])/gi, '\n');
+    }
+    expanded = expanded
+      .replace(
+        /\s+(?=(?:Q(?:uestion|ues)?\.?\s*(?:No\.?\s*)?#?\s*\d{1,4}\s*[:\.\)\-–]|Question\s*:))/gi,
+        '\n'
+      )
+      .replace(
+        /(?<=[A-Za-z0-9\)\.\?!])\s+(?=[1-9]\d{0,2}\s*[\.\)]\s+(?:What|Who|Which|Where|When|Why|How|Name|Select|Choose|Consider|Match|Assertion|Find|Calculate|Identify)\b)/g,
+        '\n'
+      );
+
+    for (const sub of expanded.split('\n')) {
+      // Strip trailing page tags stuck inline like "... Delhi Page 4"
+      const withoutInlinePage = sub.replace(/\s+(?:page\s+\d+(?:\s+of\s+\d+)?)\s*$/i, '').trim();
+      if (withoutInlinePage) {
+        cleaned.push(withoutInlinePage);
+      }
     }
   }
   return cleaned;
@@ -105,6 +128,26 @@ function cleanRawInputLines(rawText = '') {
  * "A) Venus B) Mars C) Jupiter D) Saturn" or "(1) Ashoka (2) Chandragupta (3) Bindusara (4) Harsha"
  */
 function tryExtractInlineOptions(line) {
+  const optWordTokens = [...line.matchAll(/(?:^|\s)option\s+([A-Da-d])\s*[:\.\)\-]\s*/gi)];
+  if (optWordTokens.length >= 2) {
+    const found = {};
+    for (let i = 0; i < optWordTokens.length; i++) {
+      const m = optWordTokens[i];
+      const letter = m[1].toUpperCase();
+      const idx = letter.charCodeAt(0) - 65;
+      const start = m.index + m[0].length;
+      const end = i + 1 < optWordTokens.length ? optWordTokens[i + 1].index : line.length;
+      const val = sanitizeImportedText(line.slice(start, end));
+      if (idx >= 0 && idx <= 3 && val) found[idx] = val;
+    }
+    if (Object.keys(found).length >= 2) {
+      return {
+        prefixText: sanitizeImportedText(line.slice(0, optWordTokens[0].index)),
+        optionsMap: found,
+      };
+    }
+  }
+
   const letterTokens = [...line.matchAll(/(?:^|\s)(?:\(\s*([A-Da-d])\s*\)|\[\s*([A-Da-d])\s*\]|([A-Da-d])\s*[\)\.\:])\s+/g)];
   if (letterTokens.length >= 2) {
     const found = {};
@@ -156,10 +199,10 @@ function matchSingleOptionLine(line, allowNumericOptions) {
 
   const lm = line.match(OPTION_LINE_LETTER_RE);
   if (lm) {
-    const letter = (lm[1] || lm[2] || lm[3] || '').toUpperCase();
+    const letter = (lm[1] || lm[2] || lm[3] || lm[4] || '').toUpperCase();
     const idx = letter.charCodeAt(0) - 65;
     if (idx >= 0 && idx <= 3) {
-      return { index: idx, text: sanitizeImportedText(lm[4]) };
+      return { index: idx, text: sanitizeImportedText(lm[5]) };
     }
   }
 
@@ -194,19 +237,18 @@ function matchSingleOptionLine(line, allowNumericOptions) {
 function splitIntoQuestionBlocks(lines) {
   const blocks = [];
   let current = [];
-  let state = { hasQuestionText: false, optionCount: 0, hasAnswer: false, inExplanation: false };
+  let state = { hasQuestionText: false, optionCount: 0, hasLetterOptions: false, hasAnswer: false, inExplanation: false };
 
   const pushCurrent = () => {
     const trimmed = current.filter((l) => l.length > 0);
     if (trimmed.length > 0) blocks.push(trimmed);
     current = [];
-    state = { hasQuestionText: false, optionCount: 0, hasAnswer: false, inExplanation: false };
+    state = { hasQuestionText: false, optionCount: 0, hasLetterOptions: false, hasAnswer: false, inExplanation: false };
   };
 
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i];
     if (!line) {
-      // Blank line ends explanation only if next non-blank looks like a question
       continue;
     }
 
@@ -222,6 +264,7 @@ function splitIntoQuestionBlocks(lines) {
       numVal >= 1 &&
       numVal <= 4 &&
       state.hasQuestionText &&
+      !state.hasLetterOptions &&
       state.optionCount < 4 &&
       !state.hasAnswer &&
       !state.inExplanation &&
@@ -251,6 +294,9 @@ function splitIntoQuestionBlocks(lines) {
       tryExtractInlineOptions(line)
     ) {
       const inline = tryExtractInlineOptions(line);
+      if (OPTION_LINE_LETTER_RE.test(line) || (inline && !/^\s*\([1-4]\)/.test(line))) {
+        state.hasLetterOptions = true;
+      }
       if (inline) {
         state.optionCount += Object.keys(inline.optionsMap).length;
       } else {
@@ -422,6 +468,7 @@ function parseSingleBlock(lines, rawIndex) {
   }
 
   const status = issues.length === 0 ? 'valid' : 'needs_review';
+  const rawBlockText = lines.join('\n');
 
   return {
     tempId: `bulk-${Date.now().toString(36)}-${rawIndex}-${Math.random().toString(36).slice(2, 6)}`,
@@ -431,6 +478,16 @@ function parseSingleBlock(lines, rawIndex) {
     correctIndex,
     rawAnswer,
     explanation,
+    rawBlockText,
+    originalSnapshot: {
+      question,
+      options: [...cleanOptions],
+      correctIndex,
+      rawAnswer,
+      explanation,
+    },
+    grammarApplied: false,
+    approved: false,
     missingOptions: !hasAllOptions,
     missingAnswer: !hasValidAnswer,
     missingExplanation,

@@ -1910,6 +1910,104 @@ Return STRICT JSON array:
       }
     }
 
+    // 4E-4. Admin AI Smart Bulk Formatter (Server-side fallback for unstructured/mixed raw pastes)
+    if (url.pathname === '/api/ai/format-bulk' && request.method === 'POST') {
+      if (!isAdminAuthorized(request, env)) {
+        return jsonRes({ error: 'Unauthorized: Administrator access required.' }, 401);
+      }
+      try {
+        const body = await request.json();
+        const rawText = String(body.rawText || '').trim().slice(0, 14000);
+        if (!rawText) {
+          return jsonRes({ error: 'Raw question text is empty.' }, 400);
+        }
+
+        const providerPriority = [String(body.provider || '').toLowerCase(), 'gemini', 'groq', 'openai', 'openrouter'].filter(Boolean);
+        let chosenProvider = '';
+        let apiKey = '';
+        for (const p of providerPriority) {
+          const k =
+            (p === 'gemini' && env.GEMINI_API_KEY) ||
+            (p === 'groq' && env.GROQ_API_KEY) ||
+            (p === 'openai' && env.OPENAI_API_KEY) ||
+            (p === 'openrouter' && env.OPENROUTER_API_KEY) ||
+            '';
+          if (k) {
+            chosenProvider = p;
+            apiKey = k;
+            break;
+          }
+        }
+        if (!apiKey) {
+          return jsonRes({ error: 'No server AI key configured; using deterministic formatter.', requiresManualFallback: true }, 400);
+        }
+
+        const promptText = `Clean and format these pasted MCQs into strict standard JSON array.
+Rules:
+1. Fix grammar, spelling, capitalization, and punctuation errors WITHOUT altering any historical dates, names, places, numbers, technical terms, or factual meaning.
+2. NEVER invent missing answers or missing explanations! If the answer key is missing/unclear in the input, set "correctIndex": null. If explanation is missing, set "explanation": "".
+3. Separate each question, options ["A","B","C","D"], correctIndex (0-3 or null), and optional explanation cleanly.
+
+Input:
+"""
+${rawText}
+"""
+
+Return STRICT JSON array:
+[{"question":"...","options":["A","B","C","D"],"correctIndex":0,"explanation":""}]`;
+
+        let aiText = '';
+        if (chosenProvider === 'gemini') {
+          const model = String(body.model || 'gemini-2.5-flash');
+          const res = await fetch(
+            `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+            {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                contents: [{ role: 'user', parts: [{ text: promptText }] }],
+                generationConfig: { temperature: 0.1, responseMimeType: 'application/json' },
+              }),
+            }
+          );
+          const data = await res.json();
+          if (!res.ok) return jsonRes({ error: data?.error?.message || 'Gemini format failed' }, res.status);
+          aiText = data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]';
+        } else {
+          const endpoint =
+            chosenProvider === 'groq'
+              ? 'https://api.groq.com/openai/v1/chat/completions'
+              : chosenProvider === 'openrouter'
+              ? 'https://openrouter.ai/api/v1/chat/completions'
+              : 'https://api.openai.com/v1/chat/completions';
+          const defaultModel =
+            chosenProvider === 'groq' ? 'llama-3.3-70b-versatile' : chosenProvider === 'openrouter' ? 'google/gemini-2.0-flash-001' : 'gpt-4o-mini';
+          const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${apiKey}` },
+            body: JSON.stringify({
+              model: String(body.model || defaultModel),
+              messages: [{ role: 'user', content: promptText }],
+              temperature: 0.1,
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok) return jsonRes({ error: data?.error?.message || `${chosenProvider} format failed` }, res.status);
+          aiText = data?.choices?.[0]?.message?.content || '[]';
+        }
+
+        const cleaned = aiText.replace(/```json|```/gi, '').trim();
+        const start = cleaned.indexOf('[');
+        const end = cleaned.lastIndexOf(']');
+        const slice = start !== -1 && end > start ? cleaned.slice(start, end + 1) : cleaned;
+        const parsed = JSON.parse(slice);
+        const list = Array.isArray(parsed) ? parsed : [];
+        return jsonRes({ ok: true, provider: chosenProvider, items: list });
+      } catch (err) {
+        return jsonRes({ error: err.message || 'AI bulk formatting failed', requiresManualFallback: true }, 500);
+      }
+    }
+
     // 4F. Admin Subscriptions, Transactions & Student Activity Management
     if (url.pathname === '/api/admin/subscriptions') {
       if (!isAdminAuthorized(request, env)) {

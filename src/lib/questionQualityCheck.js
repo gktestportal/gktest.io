@@ -448,33 +448,79 @@ export function runFullQuestionCheck(item, existingQuestions = null) {
  */
 export function applyGrammarFixToItem(item) {
   const grammar = runGrammarCheck(item);
+  const changed = grammar.hasAutoFix;
   return {
     ...item,
     question: grammar.fixed.question || item.question,
     options: [0, 1, 2, 3].map((i) => grammar.fixed.options[i] || item.options?.[i] || ''),
     explanation: item.explanation ? grammar.fixed.explanation : item.explanation,
+    grammarApplied: item.grammarApplied || changed,
   };
 }
 
 /**
- * Augments an entire parsed bulk batch with Grammar + Answer Accuracy checks
+ * Restores a question item back to its original pre-formatted / pre-edited snapshot.
+ */
+export function restoreOriginalItem(item) {
+  const orig = item?.originalSnapshot;
+  if (!orig) return item;
+  return {
+    ...item,
+    question: orig.question || '',
+    options: [0, 1, 2, 3].map((i) => orig.options?.[i] || ''),
+    correctIndex: orig.correctIndex ?? null,
+    rawAnswer: orig.rawAnswer || '',
+    explanation: orig.explanation || '',
+    grammarApplied: false,
+    approved: false,
+  };
+}
+
+/**
+ * Computes strict structural status (GREEN | YELLOW | RED) independently from Grammar status.
+ * Blank explanation is completely valid and NEVER causes YELLOW or RED.
+ */
+export function computeStructuralValidationLevel(item, accuracy) {
+  const hasBlankReq =
+    !item.question ||
+    item.question.trim().length < 4 ||
+    item.missingOptions ||
+    item.missingAnswer ||
+    item.correctIndex === null ||
+    item.correctIndex === undefined;
+  const hasDupOpts = (accuracy?.issues || []).some((m) => /duplicates Option/i.test(m));
+
+  if (hasBlankReq || hasDupOpts) {
+    return 'red'; // Required question information missing or structurally invalid
+  }
+  const needsManualReview =
+    Boolean(item.duplicateType) ||
+    accuracy?.status === 'fail' ||
+    accuracy?.status === 'warning' ||
+    item.aiCheck?.status === 'fail';
+
+  if (needsManualReview) {
+    return 'yellow'; // Requires manual review (duplicate / explanation-answer conflict)
+  }
+  return 'green'; // Question structure valid (even with blank explanation)
+}
+
+/**
+ * Augments an entire parsed bulk batch with Grammar + Answer Accuracy + GREEN/YELLOW/RED checks
  * (duplicateType/duplicateMatch are preserved from detectBatchDuplicates).
  */
 export function evaluateBatchQuality(items = []) {
   return items.map((item) => {
     const grammar = runGrammarCheck(item);
     const accuracy = runAnswerAccuracyCheck(item);
-    const isDuplicate = Boolean(item.duplicateType);
-    const cleanForAutoPost =
-      item.status === 'valid' &&
-      !isDuplicate &&
-      accuracy.status !== 'fail' &&
-      item.aiCheck?.status !== 'fail';
+    const validationLevel = computeStructuralValidationLevel(item, accuracy);
+    const cleanForAutoPost = validationLevel === 'green';
 
     return {
       ...item,
       grammarCheck: grammar,
       accuracyCheck: accuracy,
+      validationLevel,
       cleanForAutoPost,
     };
   });
@@ -482,19 +528,27 @@ export function evaluateBatchQuality(items = []) {
 
 export function summarizeBatchQuality(items = []) {
   const evaluated = items.map((it) =>
-    it.grammarCheck && it.accuracyCheck ? it : { ...it, grammarCheck: runGrammarCheck(it), accuracyCheck: runAnswerAccuracyCheck(it) }
+    it.grammarCheck && it.accuracyCheck && it.validationLevel
+      ? it
+      : {
+          ...it,
+          grammarCheck: runGrammarCheck(it),
+          accuracyCheck: runAnswerAccuracyCheck(it),
+          validationLevel: computeStructuralValidationLevel(it, runAnswerAccuracyCheck(it)),
+        }
   );
   return {
+    greenCount: evaluated.filter((it) => it.validationLevel === 'green').length,
+    yellowCount: evaluated.filter((it) => it.validationLevel === 'yellow').length,
+    redCount: evaluated.filter((it) => it.validationLevel === 'red').length,
+    approvedCount: evaluated.filter((it) => Boolean(it.approved) && it.validationLevel !== 'red').length,
+    correctedCount: evaluated.filter((it) => Boolean(it.grammarApplied)).length,
     grammarIssues: evaluated.filter((it) => it.grammarCheck.status !== 'pass').length,
     grammarFixable: evaluated.filter((it) => it.grammarCheck.hasAutoFix).length,
-    accuracyIssues: evaluated.filter((it) => it.accuracyCheck.status === 'fail' || it.accuracyCheck.status === 'warning' || it.aiCheck?.status === 'fail').length,
-    accuracyFails: evaluated.filter((it) => it.accuracyCheck.status === 'fail' || it.aiCheck?.status === 'fail').length,
-    autoPostReady: evaluated.filter(
-      (it) =>
-        it.status === 'valid' &&
-        !it.duplicateType &&
-        it.accuracyCheck.status !== 'fail' &&
-        it.aiCheck?.status !== 'fail'
+    accuracyIssues: evaluated.filter(
+      (it) => it.accuracyCheck.status === 'fail' || it.accuracyCheck.status === 'warning' || it.aiCheck?.status === 'fail'
     ).length,
+    accuracyFails: evaluated.filter((it) => it.accuracyCheck.status === 'fail' || it.aiCheck?.status === 'fail').length,
+    autoPostReady: evaluated.filter((it) => it.validationLevel === 'green').length,
   };
 }
