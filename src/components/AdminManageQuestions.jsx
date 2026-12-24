@@ -653,7 +653,7 @@ export default function AdminManageQuestions({ onOpenBulkImport, onOpenSingleAdd
                     style={{ padding: '6px 12px', fontSize: '0.8rem', background: '#dc2626' }}
                     onClick={() => setConfirmBulkDelete(true)}
                   >
-                    <Trash2 size={14} /> Delete Selected Block ({selectedIds.length})
+                    <Trash2 size={14} /> Delete Selected ({selectedIds.length})
                   </button>
                 )}
               </div>

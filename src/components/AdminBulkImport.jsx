@@ -82,7 +82,6 @@ export default function AdminBulkImport({ onOpenManageAll }) {
   const [isPublishing, setIsPublishing] = useState(false);
   const [aiVerifying, setAiVerifying] = useState(false);
   const [autoFixGrammarOnBulk, setAutoFixGrammarOnBulk] = useState(true);
-  const [useAiVerifyOnAutoPost, setUseAiVerifyOnAutoPost] = useState(false);
   const [publishProgress, setPublishProgress] = useState(null);
   const [resultSummary, setResultSummary] = useState(null);
   const [autoCheckBanner, setAutoCheckBanner] = useState('');
@@ -292,105 +291,6 @@ export default function AdminBulkImport({ onOpenManageAll }) {
       setStatusError(err.message || 'AI verification failed.');
     } finally {
       setAiVerifying(false);
-    }
-  }
-
-  async function handleAutoCheckAndPost() {
-    setStatusError('');
-    setResultSummary(null);
-    setAutoCheckBanner('');
-    if (!rawInput.trim()) {
-      setStatusError('Please paste one or more MCQ questions into the editor first.');
-      return;
-    }
-
-    setIsParsing(true);
-    try {
-      const { items } = parseBulkQuestions(rawInput, allAdminQuestions);
-      let working = items.map((it) =>
-        autoFixGrammarOnBulk ? revalidateParsedItem(applyGrammarFixToItem(it)) : it
-      );
-      working = detectBatchDuplicates(working, allAdminQuestions);
-
-      if (useAiVerifyOnAutoPost) {
-        setAiVerifying(true);
-        try {
-          const validSlice = working.filter((it) => !it.missingOptions);
-          if (validSlice.length > 0) {
-            const aiRes = await verifyQuestionsWithAI({ items: validSlice, preferredProvider: 'gemini' });
-            if (aiRes.usedAi && aiRes.results?.length) {
-              working = applyAiVerificationResults(working, aiRes.results, aiRes.provider);
-            }
-          }
-        } catch (_) {
-          // Keep deterministic checks intact if AI fails or hits quota
-        } finally {
-          setAiVerifying(false);
-        }
-      }
-
-      const evaluated = evaluateBatchQuality(working);
-      const cleanReady = evaluated.filter((it) => it.cleanForAutoPost);
-      const flaggedItems = evaluated.filter((it) => !it.cleanForAutoPost);
-
-      if (cleanReady.length === 0) {
-        setParsedItems(evaluated);
-        setPreviewFilter('all');
-        setPageIndex(0);
-        setSubView('preview');
-        setStatusError(
-          `Auto-Check paused posting: 0 clean questions passed all checks (${flaggedItems.length} flagged for duplicate, answer mismatch, or missing fields). Review them below.`
-        );
-        return;
-      }
-
-      setIsParsing(false);
-      setIsPublishing(true);
-      setPublishProgress({ chunkIndex: 0, totalChunks: 1, processed: 0, total: cleanReady.length });
-      const catMeta = buildBatchCategoryMeta();
-      const qStats = summarizeBatchQuality(evaluated);
-      const { batchRecord, savedQuestions, failedQuestions } = await publishQuestionsInBatches({
-        questions: cleanReady.map((it) => ({ ...it, difficulty: it.difficulty || selectedDifficulty })),
-        batchMeta: {
-          ...catMeta,
-          totalDetected: evaluated.length,
-          needsReviewCount: flaggedItems.length,
-        },
-        mode: 'publish',
-        onProgress: (p) => setPublishProgress(p),
-      });
-
-      setResultSummary({
-        batchId: batchRecord.id,
-        title: batchRecord.title,
-        mode: 'publish',
-        savedCount: savedQuestions.length,
-        failedCount: failedQuestions.length,
-        skippedInvalidCount: flaggedItems.length,
-      });
-
-      const grammarFixedCount = autoFixGrammarOnBulk ? qStats.grammarFixable : 0;
-      setAutoCheckBanner(
-        `Auto-Check Complete: Posted ${savedQuestions.length} verified unique question(s)` +
-          (grammarFixedCount > 0 ? `, auto-fixed grammar on ${grammarFixedCount}` : '') +
-          (flaggedItems.length > 0 ? `, and held ${flaggedItems.length} flagged/duplicate item(s) for your review.` : ' with 0 flagged issues!')
-      );
-
-      if (flaggedItems.length > 0) {
-        setParsedItems(flaggedItems);
-        setPreviewFilter('all');
-        setPageIndex(0);
-        setSubView('preview');
-      } else {
-        setParsedItems([]);
-        setRawInput('');
-      }
-    } catch (err) {
-      setStatusError(err.message || 'Auto Check & Post failed.');
-    } finally {
-      setIsParsing(false);
-      setAiVerifying(false);
-      setIsPublishing(false);
     }
   }
 
@@ -935,24 +835,14 @@ export default function AdminBulkImport({ onOpenManageAll }) {
                   gap: 10,
                 }}
               >
-                <div style={{ display: 'flex', gap: 14, flexWrap: 'wrap', fontSize: '0.79rem', color: '#334155' }}>
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontWeight: 700 }}>
-                    <input
-                      type="checkbox"
-                      checked={autoFixGrammarOnBulk}
-                      onChange={(e) => setAutoFixGrammarOnBulk(e.target.checked)}
-                    />
-                    Auto-Correct Grammar &amp; Spelling
-                  </label>
-                  <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontWeight: 700 }}>
-                    <input
-                      type="checkbox"
-                      checked={useAiVerifyOnAutoPost}
-                      onChange={(e) => setUseAiVerifyOnAutoPost(e.target.checked)}
-                    />
-                    Run AI Answer Verification (if AI key configured)
-                  </label>
-                </div>
+                <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, cursor: 'pointer', fontWeight: 700, fontSize: '0.8rem', color: '#334155' }}>
+                  <input
+                    type="checkbox"
+                    checked={autoFixGrammarOnBulk}
+                    onChange={(e) => setAutoFixGrammarOnBulk(e.target.checked)}
+                  />
+                  Auto-Correct Grammar &amp; Spelling
+                </label>
                 <span style={{ fontSize: '0.76rem', color: '#64748b' }}>
                   Explanation is optional &bull; Keeps category selections
                 </span>
@@ -969,47 +859,14 @@ export default function AdminBulkImport({ onOpenManageAll }) {
                   Characters: <strong>{rawInput.length.toLocaleString()}</strong> &bull; Lines: <strong>{rawInput ? rawInput.split(/\r?\n/).length : 0}</strong>
                 </span>
 
-                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    onClick={handleParseQuestions}
-                    disabled={isParsing || !rawInput.trim()}
-                  >
-                    {isParsing ? <><Loader2 size={16} className="spin-icon" /> Formatting...</> : <><Play size={16} /> Format All Questions</>}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-secondary"
-                    onClick={handleAiAssistFormat}
-                    disabled={isParsing || aiVerifying || !rawInput.trim()}
-                    title="Use server AI for unstructured raw pastes (falls back cleanly if not configured)"
-                  >
-                    {aiVerifying ? <><Loader2 size={15} className="spin-icon" /> AI Formatting...</> : <><Bot size={15} /> AI Assist Format</>}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-primary"
-                    style={{ background: '#059669' }}
-                    onClick={handleAutoCheckAndPost}
-                    disabled={isParsing || isPublishing || aiVerifying || !rawInput.trim()}
-                  >
-                    {isPublishing ? (
-                      <><Loader2 size={16} className="spin-icon" /> Checking &amp; Posting...</>
-                    ) : (
-                      <><ShieldCheck size={16} /> Auto Check &amp; Post Questions</>
-                    )}
-                  </button>
-                  {parsedItems.length > 0 && (
-                    <button
-                      type="button"
-                      className="btn btn-gold"
-                      onClick={() => setSubView('preview')}
-                    >
-                      <CopyCheck size={16} /> Preview ({parsedItems.length})
-                    </button>
-                  )}
-                </div>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={handleParseQuestions}
+                  disabled={isParsing || !rawInput.trim()}
+                >
+                  {isParsing ? <><Loader2 size={16} className="spin-icon" /> Formatting...</> : <><Play size={16} /> Format All Questions</>}
+                </button>
               </div>
             </div>
           </div>
@@ -1019,7 +876,7 @@ export default function AdminBulkImport({ onOpenManageAll }) {
       {/* VIEW 2: PARSED QUESTION PREVIEW, STATS, EDITING & BULK PUBLISHING */}
       {subView === 'preview' && (
         <div style={{ display: 'grid', gap: 18 }}>
-          {/* SUMMARY KPI GRID: TOTAL / FORMATTED (GREEN) / CORRECTED / REVIEW (YELLOW) / INVALID (RED) / APPROVED */}
+          {/* CLEAN 4-KPI SUMMARY GRID */}
           <div className="admin-kpi-grid" style={{ marginBottom: 0 }}>
             <div className="admin-kpi-card">
               <div className="admin-kpi-lbl">Total Detected</div>
@@ -1029,10 +886,6 @@ export default function AdminBulkImport({ onOpenManageAll }) {
               <div className="admin-kpi-lbl">Valid (GREEN)</div>
               <div className="admin-kpi-val" style={{ color: '#059669' }}>{qualityStats.greenCount}</div>
             </div>
-            <div className="admin-kpi-card" style={{ borderTop: '3px solid #2563eb' }}>
-              <div className="admin-kpi-lbl">Corrected</div>
-              <div className="admin-kpi-val" style={{ color: '#1d4ed8' }}>{qualityStats.correctedCount}</div>
-            </div>
             <div className="admin-kpi-card" style={{ borderTop: '3px solid #f59e0b' }}>
               <div className="admin-kpi-lbl">Review (YELLOW)</div>
               <div className="admin-kpi-val" style={{ color: '#d97706' }}>{qualityStats.yellowCount}</div>
@@ -1040,10 +893,6 @@ export default function AdminBulkImport({ onOpenManageAll }) {
             <div className="admin-kpi-card" style={{ borderTop: '3px solid #dc2626' }}>
               <div className="admin-kpi-lbl">Invalid (RED)</div>
               <div className="admin-kpi-val" style={{ color: '#b91c1c' }}>{qualityStats.redCount}</div>
-            </div>
-            <div className="admin-kpi-card" style={{ borderTop: '3px solid #059669' }}>
-              <div className="admin-kpi-lbl">Approved</div>
-              <div className="admin-kpi-val" style={{ color: '#059669' }}>{qualityStats.approvedCount}</div>
             </div>
           </div>
 
@@ -1053,37 +902,25 @@ export default function AdminBulkImport({ onOpenManageAll }) {
             </div>
           )}
 
-          {/* GLOBAL FORMAT, GRAMMAR, VALIDATION & PUBLISHING TOOLBAR */}
+          {/* SINGLE CLEAN PREVIEW TOOLBAR */}
           <div className="quiz-card" style={{ display: 'grid', gap: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                 <button type="button" className="btn btn-secondary" onClick={() => setSubView('editor')}>
                   <ArrowLeft size={15} /> Back to Editor
                 </button>
-                <button type="button" className="btn btn-secondary" onClick={handleReformatInPreview}>
-                  <RefreshCw size={14} /> Format All Questions
-                </button>
-                <button type="button" className="btn btn-secondary" onClick={handleAutoFixAllGrammar}>
-                  <Sparkles size={14} /> Correct Grammar ({qualityStats.grammarFixable})
-                </button>
-                <button type="button" className="btn btn-secondary" onClick={handleValidateAll}>
-                  <CheckCircle2 size={14} /> Validate All
-                </button>
+                {qualityStats.grammarFixable > 0 && (
+                  <button type="button" className="btn btn-secondary" onClick={handleAutoFixAllGrammar}>
+                    <Sparkles size={14} /> Correct Grammar ({qualityStats.grammarFixable})
+                  </button>
+                )}
                 <button
                   type="button"
                   className="btn btn-secondary"
                   style={{ color: '#059669', borderColor: '#6ee7b7' }}
                   onClick={handleApproveAllValid}
                 >
-                  <ShieldCheck size={14} /> Approve Valid Questions ({qualityStats.greenCount})
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-secondary"
-                  disabled={aiVerifying || parsedItems.length === 0}
-                  onClick={handleRunBatchAiCheck}
-                >
-                  {aiVerifying ? <><Loader2 size={14} className="spin-icon" /> AI Checking...</> : <><Bot size={14} /> AI Fact Check</>}
+                  <ShieldCheck size={14} /> Approve Valid ({qualityStats.greenCount})
                 </button>
               </div>
 
@@ -1101,19 +938,6 @@ export default function AdminBulkImport({ onOpenManageAll }) {
                   }
                 >
                   <Upload size={15} /> Publish Approved Questions ({qualityStats.approvedCount})
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-gold"
-                  disabled={isPublishing || parsedItems.filter((it) => it.selected && it.status === 'valid').length === 0}
-                  onClick={() =>
-                    runPublishAction({
-                      targetItems: parsedItems.filter((it) => it.selected && it.status === 'valid'),
-                      mode: 'publish',
-                    })
-                  }
-                >
-                  <CheckCircle2 size={15} /> Publish Selected ({parsedItems.filter((it) => it.selected && it.status === 'valid').length})
                 </button>
                 <button
                   type="button"
@@ -1155,15 +979,13 @@ export default function AdminBulkImport({ onOpenManageAll }) {
               </div>
             )}
 
-            {/* PREVIEW FILTER CHIPS */}
+            {/* CLEAN PREVIEW FILTER CHIPS */}
             <div className="category-ribbon" style={{ marginBottom: 0 }}>
               {[
                 { id: 'all', label: `All (${parsedItems.length})` },
                 { id: 'green', label: `GREEN Valid (${qualityStats.greenCount})` },
-                { id: 'approved', label: `Approved (${qualityStats.approvedCount})` },
                 { id: 'yellow', label: `YELLOW Review (${qualityStats.yellowCount})` },
                 { id: 'red', label: `RED Invalid (${qualityStats.redCount})` },
-                { id: 'grammar', label: `Grammar Fixes (${qualityStats.grammarIssues})` },
                 { id: 'dupes', label: `Duplicates (${batchStats.duplicates})` },
               ].map((f) => (
                 <button

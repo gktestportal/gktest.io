@@ -1147,39 +1147,21 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                   </div>
                 </div>
 
-                {/* Quick Actions */}
+                {/* Quick Actions (Focused top shortcuts without duplicating every sidebar link) */}
                 <div className="quiz-card" style={{ marginBottom: 22 }}>
                   <h2 style={{ fontSize: '1.1rem', color: '#0f2744', marginBottom: 12 }}>Quick Dashboard Actions</h2>
                   <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
                     <button type="button" className="btn btn-primary" onClick={() => setActiveTab('analytics')}>
                       <BarChart3 size={15} /> Analytics
                     </button>
-                    <button type="button" className="btn btn-secondary" onClick={() => setActiveTab('ai-gen')}>
-                      <Sparkles size={15} /> AI Studio
-                    </button>
-                    <button type="button" className="btn btn-primary" style={{ background: '#059669' }} onClick={() => applyManualPresetForTab('manual-subject')}>
-                      <BookOpen size={15} /> Subject-wise MCQ ({stats.total})
-                    </button>
-                    <button type="button" className="btn btn-primary" style={{ background: '#0284c7' }} onClick={() => applyManualPresetForTab('manual-state')}>
-                      <MapPin size={15} /> State-wise MCQ
-                    </button>
-                    <button type="button" className="btn btn-primary" style={{ background: '#7c3aed' }} onClick={() => applyManualPresetForTab('manual-exam')}>
-                      <GraduationCap size={15} /> Exam-wise MCQ
-                    </button>
                     <button type="button" className="btn btn-gold" onClick={() => applyManualPresetForTab('bulk-import')}>
-                      <Upload size={15} /> Bulk Question Import
+                      <Upload size={15} /> Bulk Import
+                    </button>
+                    <button type="button" className="btn btn-primary" style={{ background: '#059669' }} onClick={() => applyManualPresetForTab('notes-to-quiz')}>
+                      <Sparkles size={15} /> Notes to Quiz
                     </button>
                     <button type="button" className="btn btn-secondary" onClick={() => applyManualPresetForTab('manage-questions')}>
-                      <Database size={15} /> Manage All Questions ({stats.total})
-                    </button>
-                    <button type="button" className="btn btn-secondary" onClick={() => setActiveTab('portals')}>
-                      <BookOpen size={15} /> Subjects
-                    </button>
-                    <button type="button" className="btn btn-secondary" onClick={() => setActiveTab('seo')}>
-                      <Send size={15} /> SEO Ping
-                    </button>
-                    <button type="button" className="btn btn-secondary" onClick={() => setActiveTab('email')}>
-                      <Mail size={15} /> Test Email
+                      <Database size={15} /> Manage All ({stats.total})
                     </button>
                   </div>
                 </div>
