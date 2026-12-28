@@ -72,7 +72,7 @@ export default function PublicHomeView({ previewMode = false }) {
   const [search, setSearch] = useState('');
   const [stateRegion, setStateRegion] = useState('All (36)');
   const [stateDirectoryQuery, setStateDirectoryQuery] = useState('');
-  const [showExplorerGrid, setShowExplorerGrid] = useState(true);
+  const [showExplorerGrid, setShowExplorerGrid] = useState(false);
 
   const [cycleNumber, setCycleNumber] = useState(1);
   const [cycleQuestions, setCycleQuestions] = useState([]);
@@ -281,19 +281,19 @@ export default function PublicHomeView({ previewMode = false }) {
         <PracticeQuerySync previewMode={previewMode} onApplyParams={handleApplyQueryParams} />
       </Suspense>
 
-      {/* SIMPLE STUDENT HERO */}
-      <section className="hero-band" style={{ padding: '28px 0 24px' }}>
-        <div className="container hero-grid">
+      {/* COMPACT STUDENT HERO */}
+      <section className="hero-band" style={{ padding: '20px 0 18px' }}>
+        <div className="container hero-grid" style={{ gap: 18 }}>
           <div>
-            <div className="hero-badge">
-              <Sparkles size={14} />
-              <span>UNTIMED PRACTICE • AUTO-SCROLL LEARNING</span>
+            <div className="hero-badge" style={{ marginBottom: 8 }}>
+              <Sparkles size={13} />
+              <span>UNTIMED PRACTICE • INSTANT EXPLANATIONS</span>
             </div>
-            <h1 className="hero-h1" style={{ fontSize: 'clamp(1.7rem, 2.8vw, 2.3rem)' }}>
+            <h1 className="hero-h1" style={{ fontSize: 'clamp(1.5rem, 2.5vw, 2.05rem)', marginBottom: 6 }}>
               Practice GK by <span>Subject, State &amp; Exam</span>
             </h1>
-            <p className="hero-sub" style={{ marginBottom: 18 }}>
-              Pick a topic, select any answer to see the explanation right away, and move straight to the next question — zero timer stress.
+            <p className="hero-sub" style={{ marginBottom: 14, fontSize: '0.94rem' }}>
+              Choose a track below and tap any option to see the answer instantly — zero timer pressure.
             </p>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
               <button
@@ -309,13 +309,13 @@ export default function PublicHomeView({ previewMode = false }) {
             </div>
           </div>
 
-          <div className="xp-card">
-            <div className="xp-top">
+          <div className="xp-card" style={{ padding: '16px 18px' }}>
+            <div className="xp-top" style={{ marginBottom: 10 }}>
               <div>
-                <div style={{ fontSize: '0.76rem', color: '#93c5fd', fontWeight: 700, textTransform: 'uppercase' }}>
+                <div style={{ fontSize: '0.72rem', color: '#93c5fd', fontWeight: 700, textTransform: 'uppercase' }}>
                   Your Rank
                 </div>
-                <div className="xp-level-title">
+                <div className="xp-level-title" style={{ fontSize: '1.05rem' }}>
                   {levelInfo.current.badge} Lv.{levelInfo.current.level}: {levelInfo.current.title}
                 </div>
               </div>
@@ -324,9 +324,10 @@ export default function PublicHomeView({ previewMode = false }) {
                   background: 'rgba(245, 158, 11, 0.2)',
                   border: '1px solid rgba(245, 158, 11, 0.45)',
                   color: '#fbbf24',
-                  padding: '6px 12px',
+                  padding: '5px 11px',
                   borderRadius: 999,
                   fontWeight: 800,
+                  fontSize: '0.84rem',
                 }}
               >
                 {points} XP
@@ -336,22 +337,22 @@ export default function PublicHomeView({ previewMode = false }) {
             <div className="xp-bar-track">
               <div className="xp-bar-fill" style={{ width: `${levelInfo.progressPercent}%` }} />
             </div>
-            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', color: '#cbd5e1' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.78rem', color: '#cbd5e1' }}>
               <span>{levelInfo.progressPercent}% to next level</span>
               <span>{levelInfo.next ? `${levelInfo.pointsToNext} pts to Lv.${levelInfo.next.level}` : 'Top Level!'}</span>
             </div>
 
-            <div className="xp-stats-row">
+            <div className="xp-stats-row" style={{ marginTop: 10, paddingTop: 10 }}>
               <div>
-                <div className="xp-stat-val">{studentStats.attempted}</div>
+                <div className="xp-stat-val" style={{ fontSize: '1.05rem' }}>{studentStats.attempted}</div>
                 <div className="xp-stat-lbl">Attempted</div>
               </div>
               <div>
-                <div className="xp-stat-val">{studentStats.accuracy}%</div>
+                <div className="xp-stat-val" style={{ fontSize: '1.05rem' }}>{studentStats.accuracy}%</div>
                 <div className="xp-stat-lbl">Accuracy</div>
               </div>
               <div>
-                <div className="xp-stat-val">🔥 {bestStreak}</div>
+                <div className="xp-stat-val" style={{ fontSize: '1.05rem' }}>🔥 {bestStreak}</div>
                 <div className="xp-stat-lbl">Best Streak</div>
               </div>
             </div>
@@ -360,11 +361,11 @@ export default function PublicHomeView({ previewMode = false }) {
       </section>
 
       {/* UNIFIED PRACTICE WORKSPACE */}
-      <section className="arena-section" id="quiz-arena" style={{ paddingTop: 24 }}>
-        <div className="container" style={{ display: 'grid', gap: 18 }}>
+      <section className="arena-section" id="quiz-arena" style={{ paddingTop: 18 }}>
+        <div className="container" style={{ display: 'grid', gap: 16 }}>
           {/* Unified Mode & Filter Card */}
-          <div className="quiz-card" id="practice-explorer" style={{ padding: '18px 20px' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 12, marginBottom: 14 }}>
+          <div className="quiz-card" id="practice-explorer" style={{ padding: '16px 18px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
               <div className="mode-tabs" role="tablist" aria-label="Practice Track Type" style={{ marginBottom: 0 }}>
                 <button
                   type="button"
@@ -412,7 +413,13 @@ export default function PublicHomeView({ previewMode = false }) {
                   style={{ padding: '7px 12px', fontSize: '0.82rem' }}
                   onClick={() => setShowExplorerGrid((v) => !v)}
                 >
-                  {showExplorerGrid ? 'Hide Cards' : 'Browse Cards'}
+                  {showExplorerGrid
+                    ? 'Hide Directory'
+                    : trackMode === 'subject'
+                    ? `Browse Subjects (${publishedSubjects.length})`
+                    : trackMode === 'state'
+                    ? `Browse States (${INDIAN_STATES.length + INDIAN_UNION_TERRITORIES.length})`
+                    : `Browse Exams (${examCards.length})`}
                 </button>
               </div>
             </div>
@@ -494,37 +501,29 @@ export default function PublicHomeView({ previewMode = false }) {
               )}
             </form>
 
-            {/* Student Personal Stats Strip */}
+            {/* Compact 1-Line Personal Practice Status Bar */}
             <div
               style={{
-                display: 'grid',
-                gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))',
-                gap: 10,
-                padding: '10px 12px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                flexWrap: 'wrap',
+                gap: '8px 16px',
+                padding: '9px 14px',
                 borderRadius: 12,
                 background: 'var(--surface-soft)',
                 border: '1px solid var(--border)',
+                fontSize: '0.82rem',
               }}
             >
-              <div>
-                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase' }}>Attempted</div>
-                <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--text-strong)' }}>{studentStats.attempted}</div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px 14px', alignItems: 'center' }}>
+                <span><strong style={{ color: 'var(--text-strong)' }}>{studentStats.attempted}</strong> <span style={{ color: 'var(--muted)' }}>Attempted</span></span>
+                <span><strong style={{ color: '#059669' }}>{studentStats.correct}</strong> <span style={{ color: 'var(--muted)' }}>Correct</span></span>
+                <span><strong style={{ color: '#dc2626' }}>{studentStats.wrong}</strong> <span style={{ color: 'var(--muted)' }}>Wrong</span></span>
+                <span><strong style={{ color: 'var(--blue-accent)' }}>{studentStats.accuracy}%</strong> <span style={{ color: 'var(--muted)' }}>Accuracy</span></span>
               </div>
-              <div>
-                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#059669', textTransform: 'uppercase' }}>Correct</div>
-                <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#059669' }}>{studentStats.correct}</div>
-              </div>
-              <div>
-                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#dc2626', textTransform: 'uppercase' }}>Wrong</div>
-                <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#dc2626' }}>{studentStats.wrong}</div>
-              </div>
-              <div>
-                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: 'var(--blue-accent)', textTransform: 'uppercase' }}>Accuracy</div>
-                <div style={{ fontSize: '1.1rem', fontWeight: 800, color: 'var(--blue-accent)' }}>{studentStats.accuracy}%</div>
-              </div>
-              <div>
-                <div style={{ fontSize: '0.7rem', fontWeight: 700, color: '#d97706', textTransform: 'uppercase' }}>Cycle Progress</div>
-                <div style={{ fontSize: '1.1rem', fontWeight: 800, color: '#d97706' }}>{cycleProgressPercent}%</div>
+              <div style={{ fontWeight: 700, color: '#d97706' }}>
+                Cycle {cycleNumber} • {cycleProgressPercent}% complete
               </div>
             </div>
 

@@ -1165,6 +1165,42 @@ html[data-theme='dark'] .mobile-drawer {
   border: 1px solid rgba(245, 158, 11, 0.35);
 }
 
+.mobile-study-bar {
+  display: none;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+  padding-bottom: 4px;
+  margin-bottom: 6px;
+  scrollbar-width: none;
+}
+
+.mobile-study-bar::-webkit-scrollbar {
+  display: none;
+}
+
+.mobile-study-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  padding: 8px 13px;
+  border-radius: 9999px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  background: var(--card);
+  color: var(--text-strong);
+  border: 1px solid var(--border);
+  text-decoration: none;
+  flex-shrink: 0;
+}
+
+.mobile-study-pill.active {
+  background: #0f2744;
+  color: #fbbf24;
+  border-color: #f59e0b;
+}
+
 @media (max-width: 520px) {
   .admin-dashboard-nav-btn span {
     display: none;
@@ -1204,7 +1240,8 @@ html[data-theme='dark'] .mobile-drawer {
   .admin-shell {
     grid-template-columns: 1fr;
   }
-  .admin-mobile-bar {
+  .admin-mobile-bar,
+  .mobile-study-bar {
     display: flex;
   }
   .admin-sidebar {

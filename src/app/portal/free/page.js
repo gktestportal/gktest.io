@@ -218,67 +218,46 @@ export default function PracticeHubPage() {
 
   return (
     <div style={{ paddingBottom: 64 }}>
-      {/* Clean Student Mock Hero */}
-      <section className="hero-band" style={{ padding: '28px 0 24px' }}>
-        <div className="container hero-grid">
+      {/* Compact Mock Simulator Header */}
+      <section className="hero-band" style={{ padding: '18px 0' }}>
+        <div className="container" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 14 }}>
           <div>
-            <div className="hero-badge">
-              <Timer size={14} />
-              <span>TIMED CBT MOCK TESTS • SUBJECT • STATE • EXAM</span>
+            <div className="hero-badge" style={{ marginBottom: 6 }}>
+              <Timer size={13} />
+              <span>TIMED CBT MOCK TESTS</span>
             </div>
-            <h1 className="hero-h1" style={{ fontSize: 'clamp(1.7rem, 2.8vw, 2.3rem)' }}>
+            <h1 className="hero-h1" style={{ fontSize: 'clamp(1.4rem, 2.3vw, 1.9rem)', marginBottom: 4 }}>
               Timed Mock <span>Exam Simulator</span>
             </h1>
-            <p className="hero-sub" style={{ marginBottom: 18 }}>
-              Choose Subject, State, or Exam, set your questions and timer, and get an instant scorecard with full solutions when you submit.
+            <p className="hero-sub" style={{ marginBottom: 0, fontSize: '0.9rem' }}>
+              Pick Subject, State, or Exam with a timer and get an instant scorecard &amp; solutions.
             </p>
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-              <Link href="/practice/" className="btn btn-secondary">
-                <Zap size={15} /> Practice Without Timer
-              </Link>
-            </div>
           </div>
 
-          <div className="xp-card">
-            <div className="xp-top">
-              <div>
-                <div style={{ fontSize: '0.74rem', color: '#93c5fd', fontWeight: 700, textTransform: 'uppercase' }}>
-                  Exam Readiness
-                </div>
-                <div className="xp-level-title">
-                  {levelInfo.current.badge} Lv.{levelInfo.current.level}: {levelInfo.current.title}
-                </div>
-              </div>
-              <div
-                style={{
-                  background: 'rgba(245, 158, 11, 0.2)',
-                  border: '1px solid rgba(245, 158, 11, 0.45)',
-                  color: '#fbbf24',
-                  padding: '5px 12px',
-                  borderRadius: 999,
-                  fontWeight: 800,
-                }}
-              >
-                {points} XP
-              </div>
+          <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+            <div
+              style={{
+                background: 'rgba(15, 39, 68, 0.85)',
+                border: '1px solid rgba(245, 158, 11, 0.38)',
+                color: '#f8fafc',
+                padding: '8px 14px',
+                borderRadius: 12,
+                fontSize: '0.82rem',
+                fontWeight: 700,
+                display: 'flex',
+                gap: 12,
+                flexWrap: 'wrap',
+                alignItems: 'center',
+              }}
+            >
+              <span>{levelInfo.current.badge} Lv.{levelInfo.current.level}</span>
+              <span style={{ color: '#fbbf24' }}>{points} XP</span>
+              <span>{studentStats.accuracy}% Acc</span>
+              <span>🔥 {streak}</span>
             </div>
-            <div className="xp-bar-track">
-              <div className="xp-bar-fill" style={{ width: `${levelInfo.progressPercent}%` }} />
-            </div>
-            <div className="xp-stats-row">
-              <div>
-                <div className="xp-stat-val">{studentStats.attempted}</div>
-                <div className="xp-stat-lbl">Attempted</div>
-              </div>
-              <div>
-                <div className="xp-stat-val">{studentStats.accuracy}%</div>
-                <div className="xp-stat-lbl">Accuracy</div>
-              </div>
-              <div>
-                <div className="xp-stat-val">🔥 {streak}</div>
-                <div className="xp-stat-lbl">Streak</div>
-              </div>
-            </div>
+            <Link href="/practice/" className="btn btn-secondary" style={{ padding: '8px 14px', fontSize: '0.84rem' }}>
+              <Zap size={14} /> Untimed Practice
+            </Link>
           </div>
         </div>
       </section>

@@ -114,31 +114,46 @@ export default function SiteWorkspaceShell({ children }) {
 
   return (
     <div className="site-workspace-shell">
-      {/* Mobile Left-Sidebar Toggle */}
-      <div className="admin-mobile-bar">
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {isAdmin ? <ShieldCheck size={18} color="#fbbf24" /> : <BookOpen size={18} color="#fbbf24" />}
-          <div>
-            <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#ffffff' }}>
-              {isAdmin ? 'Admin Panel' : 'Study Menu'}
-            </div>
-            <div style={{ fontSize: '0.7rem', color: '#93c5fd' }}>
-              {isAdmin ? `${userRole.toUpperCase()} Workspace` : 'Practice & Mocks'}
+      {/* Mobile Navigation: instant 1-row quick study pills for public users, full collapsible bar for Admins */}
+      {isAdmin ? (
+        <div className="admin-mobile-bar">
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <ShieldCheck size={18} color="#fbbf24" />
+            <div>
+              <div style={{ fontSize: '0.88rem', fontWeight: 800, color: '#ffffff' }}>Admin Panel</div>
+              <div style={{ fontSize: '0.7rem', color: '#93c5fd' }}>{userRole.toUpperCase()} Workspace</div>
             </div>
           </div>
+          <button
+            type="button"
+            className="btn btn-gold"
+            style={{ padding: '7px 12px', fontSize: '0.8rem' }}
+            onClick={() => setMobileOpen((v) => !v)}
+            aria-expanded={mobileOpen}
+            aria-label="Toggle Left Navigation Sidebar"
+          >
+            {mobileOpen ? <X size={16} /> : <Menu size={16} />}
+            <span>{mobileOpen ? 'Close' : 'Menu'}</span>
+          </button>
         </div>
-        <button
-          type="button"
-          className="btn btn-gold"
-          style={{ padding: '7px 12px', fontSize: '0.8rem' }}
-          onClick={() => setMobileOpen((v) => !v)}
-          aria-expanded={mobileOpen}
-          aria-label="Toggle Left Navigation Sidebar"
-        >
-          {mobileOpen ? <X size={16} /> : <Menu size={16} />}
-          <span>{mobileOpen ? 'Close' : 'Menu'}</span>
-        </button>
-      </div>
+      ) : (
+        <nav className="mobile-study-bar" aria-label="Quick Study Menu">
+          {courseItems.map((item) => {
+            const Icon = ICON_MAP[item.iconKey] || BookOpen;
+            const active = pathname === item.href || (item.href !== '/' && pathname?.startsWith(item.href.replace(/\/$/, '')));
+            return (
+              <Link
+                key={item.id}
+                href={item.href}
+                className={`mobile-study-pill ${active ? 'active' : ''}`}
+              >
+                <Icon size={14} />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+      )}
 
       {/* Left-Hand Sidebar: Course List + Role-Gated Admin Dashboard List */}
       <aside className={`admin-sidebar ${mobileOpen ? '' : 'mobile-collapsed'}`} aria-label="Left Navigation Sidebar">
@@ -193,7 +208,9 @@ export default function SiteWorkspaceShell({ children }) {
                 const Icon = ICON_MAP[item.iconKey] || LayoutDashboard;
                 const isActive = (pathname === '/' || pathname?.startsWith('/admin')) && activeTab === item.id;
                 const prevSubGroup = idx > 0 ? adminTabs[idx - 1].subGroup : undefined;
-                const showSubGroupHeader = item.subGroup && item.subGroup !== prevSubGroup;
+                const sectionLabel = item.subGroup || (item.id === 'providers' ? 'Site Tools' : undefined);
+                const prevLabel = prevSubGroup || (idx > 0 && ['providers', 'seo', 'email'].includes(adminTabs[idx - 1].id) ? 'Site Tools' : undefined);
+                const showSubGroupHeader = sectionLabel && sectionLabel !== prevLabel;
                 return (
                   <React.Fragment key={item.id}>
                     {showSubGroupHeader && (
@@ -210,7 +227,7 @@ export default function SiteWorkspaceShell({ children }) {
                           borderTop: '1px solid rgba(255,255,255,0.1)',
                         }}
                       >
-                        {item.subGroup}
+                        {sectionLabel}
                       </div>
                     )}
                     <button

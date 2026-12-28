@@ -163,6 +163,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
   const [activeTab, setActiveTab] = useState('overview');
   const [publicViewport, setPublicViewport] = useState('desktop'); // 'desktop' | 'tablet' | 'mobile'
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
+  const [showOverviewBreakdown, setShowOverviewBreakdown] = useState(false);
   const [editingId, setEditingId] = useState(null);
 
   // AI Provider configs
@@ -1029,7 +1030,9 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                 {sidebarTabs.map((item, idx) => {
                   const Icon = item.icon;
                   const prevSubGroup = idx > 0 ? sidebarTabs[idx - 1].subGroup : undefined;
-                  const showSubGroupHeader = item.subGroup && item.subGroup !== prevSubGroup;
+                  const sectionLabel = item.subGroup || (item.id === 'providers' ? 'Site Tools' : undefined);
+                  const prevLabel = prevSubGroup || (idx > 0 && ['providers', 'seo', 'email'].includes(sidebarTabs[idx - 1].id) ? 'Site Tools' : undefined);
+                  const showSubGroupHeader = sectionLabel && sectionLabel !== prevLabel;
                   return (
                     <React.Fragment key={item.id}>
                       {showSubGroupHeader && (
@@ -1046,7 +1049,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                             borderTop: '1px solid rgba(255,255,255,0.1)',
                           }}
                         >
-                          {item.subGroup}
+                          {sectionLabel}
                         </div>
                       )}
                       <button
@@ -1177,7 +1180,7 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                   </div>
 
                   {/* Private Attempt KPI Strip */}
-                  <div className="admin-kpi-grid" style={{ marginBottom: 18 }}>
+                  <div className="admin-kpi-grid" style={{ marginBottom: 14 }}>
                     <div className="admin-kpi-card">
                       <div className="admin-kpi-lbl">Published / Drafts</div>
                       <div className="admin-kpi-val">{stats.publishedCount} <span style={{ fontSize: '0.95rem', color: '#64748b' }}>/ {stats.draftCount}d</span></div>
@@ -1187,12 +1190,12 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                       <div className="admin-kpi-val">{stats.totalAttempts}</div>
                     </div>
                     <div className="admin-kpi-card">
-                      <div className="admin-kpi-lbl">Correct Attempts</div>
-                      <div className="admin-kpi-val" style={{ color: '#059669' }}>{stats.correctAttempts}</div>
-                    </div>
-                    <div className="admin-kpi-card">
-                      <div className="admin-kpi-lbl">Wrong Attempts</div>
-                      <div className="admin-kpi-val" style={{ color: '#dc2626' }}>{stats.wrongAttempts}</div>
+                      <div className="admin-kpi-lbl">Correct / Wrong</div>
+                      <div className="admin-kpi-val" style={{ fontSize: '1.45rem' }}>
+                        <span style={{ color: '#059669' }}>{stats.correctAttempts}</span>
+                        <span style={{ color: '#94a3b8', margin: '0 4px' }}>/</span>
+                        <span style={{ color: '#dc2626' }}>{stats.wrongAttempts}</span>
+                      </div>
                     </div>
                     <div className="admin-kpi-card">
                       <div className="admin-kpi-lbl">Attempt Accuracy</div>
@@ -1200,66 +1203,84 @@ export default function AdminDashboardWorkspace({ hideSidebar = false, onOpenPub
                     </div>
                   </div>
 
-                  {/* Questions by Difficulty + Most Practised Subjects/Topics */}
-                  <div className="admin-form-grid" style={{ marginBottom: 20 }}>
-                    <div style={{ padding: 14, borderRadius: 12, border: '1px solid var(--border)', background: 'var(--surface-soft)' }}>
-                      <h3 style={{ fontSize: '0.95rem', color: '#0f2744', marginBottom: 10 }}>Questions by Difficulty</h3>
-                      <div style={{ display: 'grid', gap: 6, fontSize: '0.84rem' }}>
-                        {stats.byDifficulty.map((d) => (
-                          <div key={d.name} style={{ display: 'flex', justifyContent: 'space-between' }}>
-                            <span>{d.name}</span>
-                            <strong>{d.count} MCQs</strong>
-                          </div>
-                        ))}
-                      </div>
-                    </div>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                    <span style={{ fontSize: '0.84rem', color: '#64748b' }}>
+                      {stats.byCategory.length} active subjects &bull; {stats.byTopic.length} topics indexed
+                    </span>
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      style={{ padding: '7px 14px', fontSize: '0.82rem' }}
+                      onClick={() => setShowOverviewBreakdown((v) => !v)}
+                    >
+                      {showOverviewBreakdown ? 'Hide Subject & Topic Breakdown' : 'View Subject & Topic Breakdown'}
+                    </button>
+                  </div>
 
-                    <div style={{ padding: 14, borderRadius: 12, border: '1px solid var(--border)', background: 'var(--surface-soft)' }}>
-                      <h3 style={{ fontSize: '0.95rem', color: '#0f2744', marginBottom: 10 }}>Most Practised Subjects</h3>
-                      {stats.mostPractisedSubjects.length === 0 ? (
-                        <div style={{ fontSize: '0.82rem', color: '#64748b' }}>No student attempts recorded yet.</div>
-                      ) : (
-                        <div style={{ display: 'grid', gap: 6, fontSize: '0.84rem' }}>
-                          {stats.mostPractisedSubjects.slice(0, 5).map((s) => (
-                            <div key={s.name || s.subject} style={{ display: 'flex', justifyContent: 'space-between' }}>
-                              <span>{s.name || s.subject}</span>
-                              <strong>{s.attempts || s.count} attempts</strong>
+                  {showOverviewBreakdown && (
+                    <div style={{ marginTop: 18, paddingTop: 18, borderTop: '1px solid var(--border)' }}>
+                      {/* Questions by Difficulty + Most Practised Subjects/Topics */}
+                      <div className="admin-form-grid" style={{ marginBottom: 20 }}>
+                        <div style={{ padding: 14, borderRadius: 12, border: '1px solid var(--border)', background: 'var(--surface-soft)' }}>
+                          <h3 style={{ fontSize: '0.95rem', color: '#0f2744', marginBottom: 10 }}>Questions by Difficulty</h3>
+                          <div style={{ display: 'grid', gap: 6, fontSize: '0.84rem' }}>
+                            {stats.byDifficulty.map((d) => (
+                              <div key={d.name} style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                <span>{d.name}</span>
+                                <strong>{d.count} MCQs</strong>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div style={{ padding: 14, borderRadius: 12, border: '1px solid var(--border)', background: 'var(--surface-soft)' }}>
+                          <h3 style={{ fontSize: '0.95rem', color: '#0f2744', marginBottom: 10 }}>Most Practised Subjects</h3>
+                          {stats.mostPractisedSubjects.length === 0 ? (
+                            <div style={{ fontSize: '0.82rem', color: '#64748b' }}>No student attempts recorded yet.</div>
+                          ) : (
+                            <div style={{ display: 'grid', gap: 6, fontSize: '0.84rem' }}>
+                              {stats.mostPractisedSubjects.slice(0, 5).map((s) => (
+                                <div key={s.name || s.subject} style={{ display: 'flex', justifyContent: 'space-between' }}>
+                                  <span>{s.name || s.subject}</span>
+                                  <strong>{s.attempts || s.count} attempts</strong>
+                                </div>
+                              ))}
                             </div>
-                          ))}
+                          )}
                         </div>
-                      )}
-                    </div>
 
-                    <div style={{ padding: 14, borderRadius: 12, border: '1px solid var(--border)', background: 'var(--surface-soft)' }}>
-                      <h3 style={{ fontSize: '0.95rem', color: '#0f2744', marginBottom: 10 }}>Topic Question Counts (Top 12)</h3>
-                      <div style={{ display: 'grid', gap: 5, fontSize: '0.8rem', maxHeight: 150, overflowY: 'auto' }}>
-                        {stats.byTopic.slice(0, 12).map((t) => (
-                          <div key={t.name} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.name}</span>
-                            <strong style={{ flexShrink: 0 }}>{t.count} MCQs</strong>
+                        <div style={{ padding: 14, borderRadius: 12, border: '1px solid var(--border)', background: 'var(--surface-soft)' }}>
+                          <h3 style={{ fontSize: '0.95rem', color: '#0f2744', marginBottom: 10 }}>Topic Question Counts (Top 12)</h3>
+                          <div style={{ display: 'grid', gap: 5, fontSize: '0.8rem', maxHeight: 150, overflowY: 'auto' }}>
+                            {stats.byTopic.slice(0, 12).map((t) => (
+                              <div key={t.name} style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{t.name}</span>
+                                <strong style={{ flexShrink: 0 }}>{t.count} MCQs</strong>
+                              </div>
+                            ))}
                           </div>
-                        ))}
+                        </div>
+                      </div>
+
+                      <h3 style={{ fontSize: '0.98rem', color: '#0f2744', marginBottom: 10 }}>Questions by Subject ({stats.byCategory.length})</h3>
+                      <div style={{ display: 'grid', gap: 10 }}>
+                        {stats.byCategory.map((cat) => {
+                          const pct = stats.total > 0 ? Math.round((cat.count / stats.total) * 100) : 0;
+                          return (
+                            <div key={cat.name}>
+                              <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.86rem', fontWeight: 600, color: '#334155', marginBottom: 4 }}>
+                                <span>{cat.name}</span>
+                                <span>{cat.count} MCQs ({pct}%)</span>
+                              </div>
+                              <div style={{ height: 8, background: '#e2e8f0', borderRadius: 9999, overflow: 'hidden' }}>
+                                <div style={{ width: `${Math.max(4, pct)}%`, height: '100%', background: 'linear-gradient(90deg, #1d4ed8, #f59e0b)' }} />
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
                     </div>
-                  </div>
-
-                  <h3 style={{ fontSize: '0.98rem', color: '#0f2744', marginBottom: 10 }}>Questions by Subject ({stats.byCategory.length})</h3>
-                  <div style={{ display: 'grid', gap: 10 }}>
-                    {stats.byCategory.map((cat) => {
-                      const pct = stats.total > 0 ? Math.round((cat.count / stats.total) * 100) : 0;
-                      return (
-                        <div key={cat.name}>
-                          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.86rem', fontWeight: 600, color: '#334155', marginBottom: 4 }}>
-                            <span>{cat.name}</span>
-                            <span>{cat.count} MCQs ({pct}%)</span>
-                          </div>
-                          <div style={{ height: 8, background: '#e2e8f0', borderRadius: 9999, overflow: 'hidden' }}>
-                            <div style={{ width: `${Math.max(4, pct)}%`, height: '100%', background: 'linear-gradient(90deg, #1d4ed8, #f59e0b)' }} />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
+                  )}
                 </div>
               </>
             )}

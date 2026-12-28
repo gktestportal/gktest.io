@@ -200,26 +200,26 @@ export default function NotesQuizPage() {
         <AdminNotesToQuiz />
       ) : (
         <>
-          {/* HERO FOR BOTH USERS & ADMINS (SELF-PRACTICE FROM OWN NOTES ONLY) */}
-          <div className="hero-banner" style={{ marginBottom: 18 }}>
-            <div className="hero-tag" style={{ marginBottom: 10 }}>
+          {/* COMPACT HERO FOR BOTH USERS & ADMINS */}
+          <div className="hero-banner" style={{ marginBottom: 14, padding: '18px 22px' }}>
+            <div className="hero-tag" style={{ marginBottom: 6 }}>
               NOTES TO QUIZ CONVERTER
             </div>
-            <h1 style={{ fontSize: 'clamp(1.45rem, 3vw, 2.05rem)', margin: '0 0 8px' }}>
+            <h1 style={{ fontSize: 'clamp(1.3rem, 2.5vw, 1.8rem)', margin: '0 0 4px' }}>
               Turn PDF Study Notes into Instant Practice MCQs
             </h1>
-            <p style={{ margin: 0, maxWidth: 680, opacity: 0.94 }}>
-              Upload your PDF or text notes to generate MCQs, correct answers, and explanations for your personal practice right here.
+            <p style={{ margin: 0, maxWidth: 680, opacity: 0.9, fontSize: '0.9rem' }}>
+              Upload a PDF or paste text notes below to generate MCQs, answer keys, and explanations.
             </p>
           </div>
 
           {/* STEP 1: PDF UPLOAD & NOTES INPUT */}
-          <div className="quiz-card" style={{ marginBottom: 20, borderTop: '4px solid #2563eb' }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+          <div className="quiz-card" style={{ marginBottom: 18, borderTop: '4px solid #2563eb', padding: 18 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
               <div>
-                <h2 style={{ fontSize: '1.15rem', color: 'var(--navy)', margin: 0 }}>1. Upload PDF Notes or Paste Text</h2>
-                <p style={{ margin: '2px 0 0', fontSize: '0.84rem', color: 'var(--muted)' }}>
-                  Supports text-based PDFs (up to 60 pages), `.txt`, `.md`, or pasted study notes.
+                <h2 style={{ fontSize: '1.1rem', color: 'var(--navy)', margin: 0 }}>Upload PDF or Paste Study Notes</h2>
+                <p style={{ margin: '2px 0 0', fontSize: '0.82rem', color: 'var(--muted)' }}>
+                  Supports PDF (up to 60 pages), `.txt`, `.md`, or pasted text.
                 </p>
               </div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>

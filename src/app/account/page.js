@@ -166,8 +166,8 @@ export default function AccountPage() {
           {accessContext.authenticated && (
             <div
               style={{
-                background: '#eff6ff',
-                border: '1.5px solid #bfdbfe',
+                background: 'var(--blue-soft)',
+                border: '1.5px solid var(--border)',
                 padding: 16,
                 borderRadius: 12,
                 marginBottom: 20,
